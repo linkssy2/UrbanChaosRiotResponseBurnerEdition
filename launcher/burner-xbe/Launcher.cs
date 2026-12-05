@@ -23,6 +23,7 @@ sealed class LauncherBanner : Panel {
 
 class BurnerLauncher : Form {
     static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
+    static readonly bool RecompManaged=Environment.GetEnvironmentVariable("RECOMPLAUNCHER")=="1";
     readonly Label status=new Label(), heading=new Label(), description=new Label();
     readonly ProgressBar progress=new ProgressBar();
     readonly Panel pages=new Panel();
@@ -155,6 +156,7 @@ class BurnerLauncher : Form {
         Add(manageUpdates,TextLabel("LAUNCHER UPDATES",12),34);
         Add(manageUpdates,TextLabel("Check for a newer Burner Edition release. Saves, settings and installed add-ons are preserved.",9),68);
         updates=MakeButton("CHECK FOR UPDATES",async(s,e)=>await UpdateRelease());Add(manageUpdates,updates,48);
+        if(RecompManaged){updates.Text="MANAGED BY RECOMPLAUNCHER";updates.Enabled=false;}
         Add(manageSupport,TextLabel("SUPPORT",12),34);
         Add(manageSupport,TextLabel("Enable logging before reproducing a problem, then share the relevant logs manually.",9),58);
         diagnostics=MakeButton("DIAGNOSTIC LOGGING: OFF",async(s,e)=>await Operation("diagnostics"," --logging "+(diagnosticLogging?"off":"on")));Add(manageSupport,diagnostics,48);
@@ -165,7 +167,7 @@ class BurnerLauncher : Form {
         var feedback=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Margin=new Padding(0,10,0,4)};feedback.RowStyles.Add(new RowStyle(SizeType.Absolute,20));feedback.RowStyles.Add(new RowStyle(SizeType.Percent,100));feedback.RowStyles.Add(new RowStyle(SizeType.Absolute,8));
         feedback.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         var statusTitle=TextLabel("STATUS",8);statusTitle.ForeColor=Color.FromArgb(172,183,144);feedback.Controls.Add(statusTitle,0,0);status.Text="Checking game data...";status.Dock=DockStyle.Fill;status.Font=new Font("Segoe UI",9);status.Margin=Padding.Empty;feedback.Controls.Add(status,0,1);progress.Dock=DockStyle.Fill;progress.Visible=false;progress.Margin=Padding.Empty;feedback.Controls.Add(progress,0,2);layout.Controls.Add(feedback,0,2);
-        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,122));footer.Controls.Add(TextLabel("v0.21  /  WINDOWS + PROTON\nOriginal disc files are not included.",9),0,0);
+        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,122));footer.Controls.Add(TextLabel("v0.3  /  WINDOWS + PROTON\nOriginal disc files are not included.",9),0,0);
         cancel=MakeButton("QUIT",(s,e)=>{if(busy&&!running&&cancelPath!=null){File.WriteAllText(cancelPath,"");status.Text="Cancelling safely...";cancel.Enabled=false;}else if(!busy)Close();});footer.Controls.Add(cancel,1,0);layout.Controls.Add(footer,0,3);
         ApplyStatus(new Dictionary<string,object>{{"ready",false}});ShowPage(home);
 #if !LAUNCHER_PREVIEW
@@ -194,6 +196,7 @@ class BurnerLauncher : Form {
             await Task.Run(()=>p.WaitForExit());string error=await errors;if(p.ExitCode!=0&&!String.IsNullOrWhiteSpace(error))status.Text="Setup could not finish. "+error.Trim();return p.ExitCode;}
     }
     async Task UpdateRelease(){
+        if(RecompManaged){status.Text="RecompLauncher manages updates for this installation.";return;}
         if(busy)return;busy=true;running=false;updatePrepared=false;SetEnabled();status.Text="Checking GitHub for a newer release...";
         try{
             var result=await ReadWorker("check-updates");var row=Row(result.Item2);status.Text=Field(row,"message","Could not check for updates. You can keep playing.");
@@ -227,7 +230,7 @@ class BurnerLauncher : Form {
             if(!first){MessageBox.Show("Burner Edition is already open.","Burner Edition");return 1;}
             try{
 #if !LAUNCHER_PREVIEW
-                if(BurnerUpdates.SetupProcess.TryRecover(Root))return 0;
+                if(!RecompManaged&&BurnerUpdates.SetupProcess.TryRecover(Root))return 0;
 #endif
 #if DIRECT
                 var statusResult=ReadWorker("status").GetAwaiter().GetResult();

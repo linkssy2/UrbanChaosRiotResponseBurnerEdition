@@ -4,6 +4,9 @@ import hashlib
 import struct
 
 PINS=(
+    (0x2b9ba0,59,'d3359cf0476a2993edd138465933d3fcc841de78808362e4f03f6f99f44df3ff'),
+    (0x48f508,8,'321a295ae9880463659151cd54447e1db3abdc3fbd7c59e20e2494823a8e674b'),
+    (0x48f4d0,24,'936e3c6569333f567c90c6d8e2b4b43cb98b35f1bb263537c15a0894681253b2'),
     (0xd6070,371,'2ab2e1dbd3df4c76280d93cf62312b588dd348573640d8554b4dec77f1232b9b'),
     (0x41f50,36,'cd528813330e132d8e50a8be20e189735977eae9ad9f8985f9552d71b5a9422b'),
     (0x44c178,4,'2238f30df488055daf5e8f362cf904e370011a172d20df193c1b7ae8e5db8e01'),
@@ -66,7 +69,7 @@ def prepare(area):
         section=next(s for s in sections if s[1]<=va and va+size<=s[1]+s[4])
         offset=section[3]+va-section[1]
         assert hashlib.sha256(xbe[offset:offset+size]).hexdigest()==digest,hex(va)
-    for name in ('xbe_coop_body.h','xbe_coop_body.cpp'):
+    for name in ('xbe_coop_body.h','xbe_coop_body.cpp','xbe_leg_geometry.h','xbe_leg_mesh.h'):
         (area/'src/common'/name).write_text((local/name).read_text())
     hooks={
         19:[('\t// 000C1E74 cmp edi, 0x03','\tTrialCoopBodyAction(ctx,base);\n')],
@@ -94,6 +97,13 @@ def prepare(area):
         # Shared hook text must be removed before inserting any of its call sites.
         for hook in dict.fromkeys(hook for _,hook in seams):
             source=source.replace(hook,'')
+        if chunk==23:
+            # The normal update and its emitted continuation share this native spawn boundary.
+            hook='\tif(TrialFirstPersonBodySpawnEffectSuppressed(ctx,base))goto loc_000E7735;\n'
+            source=source.replace(hook,'')
+            anchor='\t// 000E76D2 mov ecx, [0x0051C4DC]'
+            assert source.count(anchor)==2
+            source=source.replace(anchor,hook+anchor)
         if chunk==19:
             start=source.index('X86_FUNC(__imp__sub_000C1E60) {')
             end=source.index('\nX86_WEAK_FUNC(sub_000C1E60',start)
@@ -131,6 +141,17 @@ def prepare(area):
         source=source.replace('#include "x86_recomp_shared.h"\n','#include "x86_recomp_shared.h"\n'+include,1)
         path.write_text(source)
     test=(local/'test_xbe_coop_body.cpp').read_text()
+    source=(area/'generated/game/x86_recomp.23.cpp').read_text()
+    first=source.index('\t// 000E76BE mov ecx, [ebx+0x260]')
+    last=source.index('\t// 000E76D2 mov ecx, [0x0051C4DC]',first)
+    gate=source[first:last]
+    hook='\tif(TrialFirstPersonBodySpawnEffectSuppressed(ctx,base))goto loc_000E7735;\n'
+    assert gate.count(hook)==1
+    prefix='\n\tX86_LOAD_FLAGS();\n\tuint32_t ca=0,cb=0;\n'
+    tail='\tctx.edx=1;return;\nloc_000E7735:\n\tctx.edx=0;\n}\n'
+    test=test.replace('// ORIGINAL_BODY_SPAWN_GATE',
+        'X86_FUNC(OriginalBodySpawnGate) {'+prefix+gate.replace(hook,'')+tail+
+        'X86_FUNC(SinglePlayerBodySpawnGate) {'+prefix+gate+tail)
     source=(area/'generated/game/x86_recomp.21.cpp').read_text()
     first=source.index('\t// 000D608F lea edi, [esi+0x498]')
     last=source.index('\t// 000D60D6 mov ecx, [esi+0x890]',first)
@@ -161,7 +182,7 @@ def prepare(area):
                           ('// ORIGINAL_BODY_ACTION_SOUND',action_sounds)]:
         assert test.count(marker)==1
         test=test.replace(marker,source)
-    for unit,address,marker in [(19,'000C1EDF','// ORIGINAL_BODY_ACTION_TAIL'),
+    for unit,address,marker in [(73,'002B9BA0','// ORIGINAL_BLOB_ADMISSION'),(19,'000C1EDF','// ORIGINAL_BODY_ACTION_TAIL'),
             (5,'00041F50','// ORIGINAL_INVENTORY_SHIELD_GATE'),
             (23,'000E4300','// ORIGINAL_BODY_TRANSFORM'),
             (23,'000E7800','// ORIGINAL_BODY_CROUCH'),(23,'000E4600','// ORIGINAL_BODY_VISIBILITY'),

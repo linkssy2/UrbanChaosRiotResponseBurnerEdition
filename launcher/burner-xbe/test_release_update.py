@@ -27,6 +27,7 @@ def package(root, version, changed=b'old', platform='windows'):
              'tools/release_download.py': b'# fixture download', 'tools/release_check.py': b'# fixture check'}
     if changed != b'old':
         blobs['tools/new-file.txt'] = changed
+        blobs['recomplauncher.json'] = b'{"format":1}'
     else:
         blobs['tools/obsolete.txt'] = b'obsolete'
     files = {}

@@ -372,7 +372,7 @@ static const HitRecord* FindGraphicsHit(unsigned index){
     return nullptr;
 }
 static HitRecord GraphicsHit(unsigned index){
-    CHECK(index<23&&index!=11&&index!=12);
+    CHECK(index<23&&index!=12);
     for(unsigned attempt=0;attempt<8;++attempt){
         if(const auto* hit=FindGraphicsHit(index))return *hit;
         GraphicsWheel(attempt==0?100.f:-1.f);
@@ -381,7 +381,7 @@ static HitRecord GraphicsHit(unsigned index){
 }
 static void CheckGraphicsHits(){
     CHECK(hits.size()>5&&hits.size()<26);
-    CHECK(!FindGraphicsHit(11)&&!FindGraphicsHit(12));
+    CHECK(!FindGraphicsHit(12));
     CHECK(std::find(menu_text.begin(),menu_text.end(),trial_language::Ui("Lighting resolution"))==menu_text.end());
     CHECK(std::find(menu_text.begin(),menu_text.end(),trial_language::Ui("Half light shading where supported; depth stays full resolution."))==menu_text.end());
     for(size_t i=hits.size()-3;i<hits.size();++i)CHECK(hits[i].name=="row");
@@ -406,15 +406,15 @@ static void CheckGraphicsScrolling(){
     CheckGraphicsHits();CHECK(!FindGraphicsHit(0)&&FindGraphicsHit(15)&&FindGraphicsHit(17));
     const auto& after=hits[hits.size()-3];
     CHECK(apply.id==after.id&&apply.a.x==after.a.x&&apply.a.y==after.a.y&&apply.b.x==after.b.x&&apply.b.y==after.b.y);
-    for(unsigned row=0;row<23;++row){if(row==11||row==12)continue;GraphicsHit(row);CheckGraphicsHits();}
+    for(unsigned row=0;row<23;++row){if(row==12)continue;GraphicsHit(row);CheckGraphicsHits();}
     GraphicsWheel(100);CHECK(FindGraphicsHit(0)&&!FindGraphicsHit(17));
     // Keyboard focus reveals later groups; returning from the footer wraps to Display.
     const auto first=GraphicsHit(0);ClickPoint(first.a.x+2,first.a.y+2);Move(0,0);
-    const unsigned order[]={0,1,2,5,6,7,20,3,4,9,8,21,22,10,19,13,14,15,18,16,17};
+    const unsigned order[]={0,1,2,5,6,7,20,3,4,9,8,21,22,10,19,13,14,15,18,16,17,11};
     for(unsigned i=1;i<std::size(order);++i){
         Key(ImGuiKey_DownArrow);const auto* hit=FindGraphicsHit(order[i]);
         CHECK(hit&&selections.size()==1&&std::abs(selections[0].y-hit->a.y)<.01f);
-        CHECK(!FindGraphicsHit(11)&&!FindGraphicsHit(12));
+        CHECK(!FindGraphicsHit(12));
     }
     for(unsigned i=0;i<4;++i)Key(ImGuiKey_DownArrow);
     CHECK(FindGraphicsHit(0)&&!FindGraphicsHit(17));
@@ -1848,6 +1848,12 @@ static void CheckSize(unsigned width,unsigned height){
     Click(24);CHECK(draft.gameplay_blur&&!Dirty());
     ChangeSetting(21);Click(23);CHECK(!live.gameplay_blur&&!Dirty());
     ChangeSetting(21);Click(23);CHECK(live.gameplay_blur&&!Dirty());
+    CHECK(draft.first_person_body&&live.first_person_body);
+    ChangeSetting(11);CHECK(!draft.first_person_body&&live.first_person_body&&Dirty());
+    fail_apply=true;Click(23);fail_apply=false;CHECK(Dirty()&&live.first_person_body);
+    Click(24);CHECK(draft.first_person_body&&!Dirty());
+    ChangeSetting(11);Click(23);CHECK(!live.first_person_body&&!Dirty());
+    ChangeSetting(11);Click(23);CHECK(live.first_person_body&&!Dirty());
     CHECK(draft.frame_ghosting&&live.frame_ghosting);
     ChangeSetting(22);CHECK(!draft.frame_ghosting&&live.frame_ghosting&&Dirty());
     fail_apply=true;Click(23);fail_apply=false;CHECK(Dirty()&&live.frame_ghosting&&live.gameplay_blur);
@@ -2005,7 +2011,7 @@ static void CheckSize(unsigned width,unsigned height){
     pad(8);CHECK(!draft.death_convulsions&&live.death_convulsions&&Dirty());
     pad(4);CHECK(draft.death_convulsions);pad(2);pad(2);pad(2); // Camera: world FOV -> weapon FOV -> HD UI.
     const bool old_hd=live.hd_ui;pad(8);CHECK(draft.hd_ui!=old_hd&&live.hd_ui==old_hd&&Dirty());
-    pad(2); // Reticle is the final Camera and HUD row.
+    pad(2); // Reticle follows HD UI.
     const auto old_reticle=live.reticle_scale;pad(8);
     CHECK(reticle_page&&draft.reticle_scale==old_reticle);pad(8);
     CHECK(draft.reticle_scale==old_reticle+5&&live.reticle_scale==old_reticle&&Dirty());
@@ -2017,7 +2023,7 @@ static void CheckSize(unsigned width,unsigned height){
     for(unsigned i=0;i<4;++i)pad(1);pad(8);CHECK(draft.world_textures!=live.world_textures);
     for(unsigned i=0;i<8;++i)pad(1);const auto old_fmv=live.fmv_scale;pad(8);
     CHECK(draft.fmv_scale!=old_fmv&&live.fmv_scale==old_fmv&&Dirty());
-    for(unsigned i=0;i<15;++i)pad(2); // All groups -> pinned Apply.
+    for(unsigned i=0;i<16;++i)pad(2); // All groups, including first-person body -> pinned Apply.
     const auto saved=applied;pad(0,255);CHECK(applied==saved+1&&live.hd_ui!=old_hd&&!Dirty());
     pad(0,0,255);CHECK(!PanelOpen());EmptyAction();keyboard_mode=1;
     Publish(levels);pad(0x200);action=Take();CHECK(action.kind==UC_HF_DIFFICULTY);
@@ -2050,7 +2056,7 @@ static void CheckSize(unsigned width,unsigned height){
     TrialFrontendPublish(moving_options);DrawFrame();CHECK(!PanelOpen()&&hits.size()==options.source.count+3);
     TrialFrontendPublish({});DrawFrame();CHECK(hits.empty()&&!TrialGraphicsOpen());
     // Render, effects, world/weapon FOV, FMV scaling, HD, four fog modes, RMB flow, controller Apply.
-    CHECK(applied==before+22);
+    CHECK(applied==before+24);
     std::printf("PASS %ux%u: menu strips, profile targets, typed names, 17 level hits, draft/apply/discard, release gates and stale screen revocation\n",width,height);
 }
 static void CheckHealthOptions(){
@@ -2371,7 +2377,7 @@ static void CheckSettingsHelpLayout(){
                 draft.fmv_scale=variant%3;draft.ragdolls=variant%3;draft_fog_mode=variant;
                 trial_graphics::textures_available=variant!=3;
                 for(unsigned row=0;row<23;++row){
-                    if(row==11||row==12)continue;
+                    if(row==12)continue;
                     Move(0,0);const auto hit=GraphicsHit(row);
                     Move(hit.a.x+3*sx,hit.a.y+3*sy);CheckSettingsHelpBounds("Burner graphics");
                 }
@@ -2417,6 +2423,12 @@ int main(){
         output=size;auto f=MakeList(2);f.list_kind=0;f.source.kind=UC_HF_OBJECTIVES;f.source.count=1;
         f.source.back_action=0x17;f.source.rows[0].row=f.source.owner;
         Publish(f);CheckStrip(3);
+        UcHybridFrontendAction no_action{};
+        TrialFrontendObjectivesInput(true);CHECK(!TrialFrontendTakeAction(no_action)); // Held opener cannot close the new screen.
+        TrialFrontendObjectivesInput(false);TrialFrontendObjectivesInput(true);
+        CHECK(Take().kind==UC_HF_BACK);
+        TrialFrontendObjectivesInput(true);CHECK(!TrialFrontendTakeAction(no_action)); // No auto-repeat.
+        TrialFrontendObjectivesInput(false);
         for(unsigned i=0;i<3;++i){Click(i);const auto a=Take();CHECK(a.kind==(i==0?UC_HF_LEFT:i==1?UC_HF_BACK:UC_HF_RIGHT));}
         Key(ImGuiKey_UpArrow);CHECK(Take().kind==UC_HF_LEFT);
         Key(ImGuiKey_DownArrow);CHECK(Take().kind==UC_HF_RIGHT);
@@ -2468,7 +2480,7 @@ int main(){
         keyboard_mode=1;
     }
     std::printf("UI totals: input changes=%u, applies=%u, frames=%u\n",input_changes,applied-before_ui,frames);
-    CHECK(input_changes>10&&applied==before_ui+110&&frames>100);
+    CHECK(input_changes>10&&applied==before_ui+120&&frames>100);
     CheckHealthOptions();
     CheckPerPlayerSettings();
     CheckOwnedPauseNavigation();

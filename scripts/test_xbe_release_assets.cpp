@@ -15,6 +15,7 @@
 #include "app/app.h"
 #include "core/log.h"
 #include "kernel/disc.h"
+#include "xbe_recomplauncher.h"
 #define CHECK(x) do{if(!(x)){std::fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x);std::exit(1);}}while(0)
 
 static std::vector<std::wstring> messages;
@@ -72,6 +73,19 @@ static void Reject(){
     CHECK((message_flags[0]&MB_TYPEMASK)==MB_OK);
 }
 int wmain(int argc,wchar_t** argv){
+    const auto fallback=std::filesystem::path(L"C:/game/runtime");
+    SetEnvironmentVariableW(L"RECOMPLAUNCHER",nullptr);
+    CHECK(TrialRecompRuntimeDirectory(fallback)==fallback);
+    SetEnvironmentVariableW(L"RECOMPLAUNCHER",L"1");
+    SetEnvironmentVariableW(L"RECOMPLAUNCHER_DATA",L"Z:/games/space and unicode \u00e9/recompdata");
+    CHECK(TrialRecompRuntimeDirectory(fallback)==std::filesystem::path(L"Z:/games/space and unicode \u00e9/recompdata/GameData/xbe-runtime"));
+    for(const wchar_t* bad:{L"relative",L"C:/game/../escape",L""}){
+        SetEnvironmentVariableW(L"RECOMPLAUNCHER_DATA",bad);bool rejected=false;
+        try{TrialRecompRuntimeDirectory(fallback);}catch(const std::runtime_error&){rejected=true;}
+        CHECK(rejected);
+    }
+    SetEnvironmentVariableW(L"RECOMPLAUNCHER",nullptr);
+    SetEnvironmentVariableW(L"RECOMPLAUNCHER_DATA",nullptr);
     CHECK(argc==3);
     const fs::path retail=fs::absolute(argv[1]),legacy=fs::absolute(argv[2]);
     CHECK(fs::is_regular_file(retail)&&fs::is_regular_file(legacy));

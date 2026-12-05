@@ -19,6 +19,11 @@ MANIFEST = 'package-manifest.json'
 WRAPPERS = ('burner.sh', 'README-linux.txt')
 
 
+def require_self_update():
+    if os.environ.get('RECOMPLAUNCHER') == '1':
+        raise ValueError('RecompLauncher manages updates for this installation.')
+
+
 def relative_path(name):
     if not isinstance(name, str) or not name or len(name) > 1024 or '\\' in name:
         raise ValueError('Invalid update path')
@@ -51,7 +56,7 @@ def safe(root, name):
 
 def owned(name, platform):
     return (name in (MANIFEST, 'Burner Edition Setup.exe', 'Play Burner Edition.exe',
-                     'README.txt', 'cover.png', 'assets/README.txt') or
+                     'README.txt', 'cover.png', 'assets/README.txt', 'recomplauncher.json') or
             name.startswith(('tools/', 'runtime/', 'licenses/')) or
             (platform == 'linux' and name in WRAPPERS))
 
@@ -186,6 +191,7 @@ def package_files(root, platform):
 
 
 def prepare(root, current_version, platform, notify=lambda *a, **k: None, check_cancel=lambda: None):
+    require_self_update()
     import release_download
     root = Path(root).absolute()
     scratch = safe(root, STAGE)
@@ -254,6 +260,7 @@ def prepare(root, current_version, platform, notify=lambda *a, **k: None, check_
 
 
 def recover(root):
+    require_self_update()
     root = Path(root).absolute()
     value = transaction(root)
     if not value or value['phase'] not in ('prepared', 'applying'):
@@ -279,6 +286,7 @@ def recover(root):
 
 
 def apply(root):
+    require_self_update()
     root = Path(root).absolute()
     value = transaction(root)
     if not value or value['phase'] != 'prepared':
@@ -361,6 +369,7 @@ def game_running():
 
 
 def launch_worker(root, install_root, launcher_pid=None, *, restart=True, interactive=False):
+    require_self_update()
     root = Path(root).absolute()
     runner = safe(root, STAGE + '/runner')
     ready = safe(root, STAGE + '/worker-ready.json')
@@ -385,6 +394,7 @@ def launch_worker(root, install_root, launcher_pid=None, *, restart=True, intera
 
 
 def main(argv=None):
+    require_self_update()
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument('--apply', type=Path)
@@ -474,12 +484,17 @@ def platform(root):
 
 
 def check(root):
+    require_self_update()
     import release_check
     return release_check.check(read(safe(root, MANIFEST))['version'], platform(root))
 
 
 def bootstrap(root):
     """Do not import possibly mixed worker modules after an interrupted update."""
+    if os.environ.get('RECOMPLAUNCHER') == '1':
+        if pending(root):
+            raise ValueError('Finish the interrupted Burner update outside RecompLauncher first.')
+        return False
     if not pending(root):
         if safe(root, STAGE).exists():
             try:
@@ -507,6 +522,7 @@ def bootstrap(root):
 
 def native_update(root, *, download):
     """Linux uses native file operations so shell permissions survive replacement."""
+    require_self_update()
     root = Path(root).absolute()
     cancelled = False
     def cancel(signum, frame):

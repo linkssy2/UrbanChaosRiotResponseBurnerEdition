@@ -3,6 +3,7 @@
 #include "core/input.h"
 
 namespace trial_controls {
+bool ObjectivesDown(bool keyboard,const input::Pad&,unsigned player,bool mouse_active);
 struct Draft {
     // 0..30 replaces the native stick deadzone; 31 preserves the original curve.
     unsigned keyboard[25][2]{}, controller[24][2]{}, deadzone[2]{31,31}, sensitivity=400, invert_mouse=0;

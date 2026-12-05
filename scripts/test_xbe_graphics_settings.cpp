@@ -55,6 +55,7 @@ static std::string Table() {
         "\ndeath_convulsions="+std::to_string(TrialDeathConvulsions)+
         "\ngameplay_blur="+std::to_string(TrialGameplayBlur)+
         "\nframe_ghosting="+std::to_string(TrialFrameGhosting)+
+        "\nfirst_person_body="+std::to_string(TrialFirstPersonBody)+
         "\nhd_ui="+std::to_string(TrialHdUi)+"\nreticle_scale="+std::to_string(TrialReticleScale)+
         "\nweapon_fov_scale="+std::to_string(TrialWeaponFovScale)+"\nfmv_scale="+std::to_string(TrialFmvScale)+
         "\nplayer2_field_of_view="+std::to_string(TrialPlayer2FieldOfView)+
@@ -194,6 +195,7 @@ int main() {
     draft.death_convulsions=false;assert(trial_graphics::DeathConvulsions());
     draft.gameplay_blur=false;assert(trial_graphics::GameplayBlur());
     draft.frame_ghosting=false;assert(trial_graphics::FrameGhosting());
+    assert(trial_graphics::FirstPersonBody()&&draft.first_person_body);draft.first_person_body=false;
     assert(trial_graphics::Apply(draft,message));
     assert(app::display_posts==1&&app::settings.render_percent==150&&app::settings.aniso==16);
     assert(app::settings.fps_cap==120&&!app::settings.vsync&&app::settings.join_ip=="retained");
@@ -211,9 +213,11 @@ int main() {
     assert(saved.find("death_convulsions=0")!=std::string::npos&&!trial_graphics::DeathConvulsions());
     assert(saved.find("gameplay_blur=0")!=std::string::npos&&!trial_graphics::GameplayBlur());
     assert(saved.find("frame_ghosting=0")!=std::string::npos&&!trial_graphics::FrameGhosting());
+    assert(saved.find("first_person_body=0")!=std::string::npos&&!trial_graphics::FirstPersonBody());
     trial_graphics::Initialize();assert(!trial_graphics::Snapshot().death_convulsions&&!trial_graphics::DeathConvulsions());
     assert(!trial_graphics::Snapshot().gameplay_blur&&!trial_graphics::GameplayBlur());
     assert(!trial_graphics::Snapshot().frame_ghosting&&!trial_graphics::FrameGhosting());
+    assert(!trial_graphics::Snapshot().first_person_body&&!trial_graphics::FirstPersonBody());
     assert(saved.find("msaa_samples=4")!=std::string::npos&&trial_graphics::MsaaSamples()==4);
     assert(saved.find("ragdoll_amount=2")!=std::string::npos&&!trial_graphics::SceneryLighting()&&!trial_graphics::CharacterLighting());
     assert(trial_graphics::CharacterQuality()==1&&trial_graphics::RagdollMode()==2);

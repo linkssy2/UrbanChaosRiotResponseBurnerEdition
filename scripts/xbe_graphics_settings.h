@@ -21,6 +21,7 @@ extern bool TrialWorldTextures;
 extern bool TrialDeathConvulsions;
 extern bool TrialGameplayBlur;
 extern bool TrialFrameGhosting;
+extern bool TrialFirstPersonBody;
 extern uint32_t TrialCharacterQuality, TrialRagdollMode;
 namespace trial_graphics {
 // Zero retains the authored state color. Values are stable settings-file IDs.
@@ -42,6 +43,7 @@ struct Draft {
     bool death_convulsions = true;
     bool gameplay_blur = true;
     bool frame_ghosting = true;
+    bool first_person_body = true;
 };
 // Presets reuse the persisted receiver controls; legacy custom combinations stay intact.
 inline uint32_t LightingPreset(const Draft& d) {
@@ -93,6 +95,7 @@ uint32_t RagdollMode(); // 0 original, 1 more, 2 retain until mission teardown
 bool DeathConvulsions();
 bool GameplayBlur();
 bool FrameGhosting();
+bool FirstPersonBody();
 bool Apply(const Draft& draft, std::string& message);
 bool Apply(const Draft& draft, std::string& message, unsigned player);
 // Validation is separate from the platform's fullscreen-mode availability test.

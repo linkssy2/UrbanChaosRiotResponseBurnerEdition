@@ -14,7 +14,11 @@ SUFFIX = {'windows': 'Windows-x64.zip', 'linux': 'Linux-Proton.tar.gz'}
 
 def version(text):
     match = re.fullmatch(r'[vV]?([0-9]{1,4})\.([0-9]{1,4})(?:\.([0-9]{1,4}))?', text) if isinstance(text, str) else None
-    return tuple(int(value or 0) for value in match.groups()) if match else None
+    if not match:
+        return None
+    number = tuple(int(value or 0) for value in match.groups())
+    # Public 0.3 follows 0.21; order this label as 0.30 to prevent downgrade prompts.
+    return (0, 30, number[2]) if number[:2] == (0, 3) else number
 
 
 def format_message(result, language='en'):

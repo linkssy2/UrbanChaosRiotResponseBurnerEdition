@@ -269,8 +269,6 @@ try:
  prepare_pc_prompt_guest(AREA)
  from prepare_xbe_frontend import prepare as prepare_frontend
  prepare_frontend(AREA)
- from prepare_xbe_cheats import prepare as prepare_cheats
- prepare_cheats(AREA)
  from prepare_xbe_level_details import prepare as prepare_level_details
  prepare_level_details(AREA)
  from prepare_xbe_frontend_fonts import prepare as prepare_frontend_fonts
@@ -474,7 +472,7 @@ int main(){uint32_t r=0;if(uc_ds_ref(r,false)!=0||uc_ds_ref(r,true)!=1||uc_ds_re
  assert info.count('.init = nullptr,')==1
  info=info.replace('.init = nullptr,','.init = trial_graphics::Initialize,')
  info=info.replace('#include "xbe_graphics_settings.h"','#include "xbe_graphics_settings.h"\n#include "xbe_language.h"')
- info=info.replace('{"ragdoll_amount", nullptr, &TrialRagdollMode}', '{"death_convulsions", &TrialDeathConvulsions, nullptr}, {"gameplay_blur", &TrialGameplayBlur, nullptr}, {"frame_ghosting", &TrialFrameGhosting, nullptr}, {"ragdoll_amount", nullptr, &TrialRagdollMode}')
+ info=info.replace('{"ragdoll_amount", nullptr, &TrialRagdollMode}', '{"death_convulsions", &TrialDeathConvulsions, nullptr}, {"gameplay_blur", &TrialGameplayBlur, nullptr}, {"frame_ghosting", &TrialFrameGhosting, nullptr}, {"first_person_body", &TrialFirstPersonBody, nullptr}, {"ragdoll_amount", nullptr, &TrialRagdollMode}')
  info=info.replace('{"ragdoll_amount", nullptr, &TrialRagdollMode}',
                    '{"ragdoll_amount", nullptr, &TrialRagdollMode}, {"language", nullptr, &TrialLanguage}, {"world_textures", &TrialWorldTextures, nullptr}, {"hd_ui", &TrialHdUi, nullptr}, {"reticle_scale", nullptr, &TrialReticleScale}, {"reticle_normal_color", nullptr, &TrialReticleColors[0][0]}, {"reticle_enemy_color", nullptr, &TrialReticleColors[0][1]}, {"reticle_friendly_color", nullptr, &TrialReticleColors[0][2]}, {"reticle_spin_color", nullptr, &TrialReticleColors[0][3]}, {"player2_reticle_normal_color", nullptr, &TrialReticleColors[1][0]}, {"player2_reticle_enemy_color", nullptr, &TrialReticleColors[1][1]}, {"player2_reticle_friendly_color", nullptr, &TrialReticleColors[1][2]}, {"player2_reticle_spin_color", nullptr, &TrialReticleColors[1][3]}, {"weapon_fov_scale", nullptr, &TrialWeaponFovScale}, {"player2_field_of_view", nullptr, &TrialPlayer2FieldOfView}, {"player2_weapon_fov_scale", nullptr, &TrialPlayer2WeaponFovScale}, {"fmv_scale", nullptr, &TrialFmvScale}')
  info=info.replace('#include "xbe_graphics_settings.h"','#include "xbe_graphics_settings.h"\n#include "xbe_audio_output.h"\n#include "xbe_health_settings.h"\n#include "xbe_cheats.h"')
@@ -576,6 +574,10 @@ int main(){uint32_t r=0;if(uc_ds_ref(r,false)!=0||uc_ds_ref(r,true)!=1||uc_ds_re
  prepare_entity_pool(AREA)
  from prepare_xbe_entity_capacity import prepare as prepare_entity_capacity
  prepare_entity_capacity(AREA)
+ # Fixtures first pin the retail reload/selection bodies. Apply the intentional
+ # ammo-cheat changes afterward and execute them in the dedicated cheat fixture.
+ from prepare_xbe_cheats import prepare as prepare_cheats
+ prepare_cheats(AREA)
  zlib_dll=Path(os.environ.get('UCRR_ZLIB_DLL','C:/Users/Administrator/.cache/codex-runtimes/codex-primary-runtime/dependencies/native/git/mingw64/bin/zlib1.dll'))
  assert zlib_dll.is_file(),f'Missing zlib dependency: {zlib_dll}'
  (AREA/'CMakeLists.txt').write_text('''cmake_minimum_required(VERSION 3.25)

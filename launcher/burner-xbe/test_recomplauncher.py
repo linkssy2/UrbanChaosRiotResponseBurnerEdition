@@ -1,0 +1,83 @@
+"""Synthetic disc/import, replay, launch and updater isolation checks; no live game."""
+from pathlib import Path
+import io,json,os,sys,tempfile,unittest
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import import_game as worker
+import recomplauncher as entry
+import release_update as updater
+from test_setup import make_iso,digest
+
+
+class RecompLauncherTests(unittest.TestCase):
+    def test_import_replay_cancel_recovery_and_direct_launch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)/'package space';(root/'tools').mkdir(parents=True);(root/'runtime').mkdir()
+            files={'Default.xbe':b'fixture-xbe','scene.ent':b'fixture-scene'}
+            (root/'tools/disc-manifest.json').write_text(json.dumps({'files':{n:dict(size=len(v),sha256=digest(v)) for n,v in files.items()}}))
+            for n in worker.RUNTIME_FILES:(root/'runtime'/n).write_bytes(('test-'+n).encode())
+            info={'version':'test','files':{n:worker.sha(root/'runtime'/n) for n in worker.RUNTIME_FILES}}
+            (root/'tools/runtime-manifest.json').write_text(json.dumps(info))
+            data_root=root/'recompdata';data=data_root/'GameData'
+            iso=Path(temp)/'disc space.iso';make_iso(iso,files)
+            with patch.dict(os.environ,{'RECOMPLAUNCHER':'1','RECOMPLAUNCHER_DATA':str(data_root)}),patch.object(worker,'ROOT',root),patch.object(worker,'progress'),patch.object(worker.subprocess,'Popen') as process:
+                self.assertEqual(worker.selected_data(root/'wrong'),data)
+                self.assertEqual(entry.main(['prepare','--game='+str(iso)]),0)
+                process.assert_not_called()
+                self.assertFalse((data/'xbe-runtime'/worker.RUNTIME_NAME).exists())
+                state=data/'xbe-runtime';(state/'hdd').mkdir();(state/'hdd/profile').write_bytes(b'save')
+                (state/'settings.toml').write_text('first_person_body = false\nunknown = 7\n')
+                iso.unlink() # updates must work without the disc
+                self.assertEqual(entry.main(['prepare']),0)
+                self.assertEqual((state/'hdd/profile').read_bytes(),b'save')
+                self.assertIn('unknown = 7',(state/'settings.toml').read_text())
+                # Killed publication: preceding complete assets stay recoverable.
+                (data/'installed').rename(data/'.previous-test')
+                self.assertEqual(entry.main(['prepare']),0)
+                process.return_value.stderr=io.BytesIO(b'');process.return_value.wait.return_value=0
+                self.assertEqual(entry.main(['play']),0)
+                args,kwargs=process.call_args
+                self.assertEqual(args[0],[str(root/'runtime'/worker.RUNTIME_NAME)])
+                self.assertEqual(kwargs['cwd'],state.resolve())
+                self.assertEqual(kwargs['env']['RECOMPLAUNCHER_DATA'],str(data_root))
+                self.assertEqual(Path(kwargs['env']['UCRR_GAME_ASSETS']).resolve(),(data/'installed/game_files').resolve())
+                # Failed preparation removes readiness, retains saves and returns failure.
+                with patch.object(worker,'launch',side_effect=ValueError('fixture resource failure')):
+                    self.assertEqual(entry.main(['prepare']),1)
+                self.assertFalse((data/'recomplauncher-ready.json').exists())
+                self.assertEqual((state/'hdd/profile').read_bytes(),b'save')
+                self.assertEqual(entry.main(['prepare']),0)
+                (data/'installed/game_files/scene.ent').unlink()
+                self.assertEqual(entry.main(['prepare']),1)
+
+    def test_managed_update_paths_reject_before_io(self):
+        with patch.dict(os.environ,{'RECOMPLAUNCHER':'1'}):
+            for call in (lambda:updater.check('missing'),lambda:updater.prepare('missing','0','windows'),
+                         lambda:updater.apply('missing'),lambda:updater.recover('missing'),
+                         lambda:updater.launch_worker('missing','missing'),lambda:updater.main(['--check','missing']),
+                         lambda:updater.native_update('missing',download=True)):
+                with self.assertRaisesRegex(ValueError,'RecompLauncher manages updates'):call()
+            with patch.object(updater,'pending',return_value=False):self.assertFalse(updater.bootstrap('missing'))
+            with patch.object(updater,'pending',return_value=True):
+                with self.assertRaisesRegex(ValueError,'interrupted'):updater.bootstrap('missing')
+
+    def test_data_path_and_manifest(self):
+        import package
+        bundled = package.sources(Path('runtime.exe'))
+        self.assertEqual(bundled['recomplauncher.json'], package.REPO / 'recomplauncher.json')
+        self.assertIn('tools/recomplauncher.py', bundled)
+        with patch.dict(os.environ,{'RECOMPLAUNCHER':'1','RECOMPLAUNCHER_DATA':'relative'}):
+            with self.assertRaises(ValueError):worker.selected_data()
+        root=Path(__file__).resolve().parents[2]
+        manifest=json.loads((root/'recomplauncher.json').read_text())
+        self.assertEqual(manifest['repo'],'linkssy2/UrbanChaosRiotResponseBurnerEdition')
+        self.assertEqual(manifest['start']['program'],manifest['prepare']['program'])
+        self.assertNotIn('{input:game}',' '.join(manifest['start']['args']))
+        for p in manifest['saves']:self.assertTrue(p.startswith('{data}/GameData/xbe-runtime/'))
+        for setting in manifest['settings']:
+            for choice in setting['choices']:
+                import tomllib
+                parsed=tomllib.loads('\n'.join(k+' = '+v for k,v in choice['set'].items()))
+                self.assertTrue(parsed)
+
+if __name__=='__main__':unittest.main()

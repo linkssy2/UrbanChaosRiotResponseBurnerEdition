@@ -1,4 +1,4 @@
-# Burner Edition 0.21 build status
+# Burner Edition 0.3 build status
 
 This is an inspection/contribution snapshot of the active source closure, not a
 self-contained clean-build kit. The current builder still requires qualified
@@ -40,7 +40,7 @@ Keep Windows as `Windows-x64.zip` and Linux/Proton as `Linux-Proton.tar.gz`;
 the published updater selects those exact suffixes. Preserve executable mode
 0755 for `burner.sh`. Full instructions are Markdown under `tools/`; retain
 `README.txt`, `assets/README.txt` and `README-linux.txt` as compatibility pointers.
-Test the published 0.20 updater against both final archives, including a native
+Test the published 0.21 updater against both final archives, including a native
 Linux replay for permissions and unchanged user state.
 
 Use the same Steam shortcut and prefix for setup/play. The terminal wrapper is
@@ -55,12 +55,11 @@ The body-shield recipe likewise derives its models from authenticated local
 `shield.lst`, `40-01.ent` and `12-01.ent`; neither the source archive nor the
 binary packages contain those original models or the derived model archive.
 
-Version 0.21 reuses the capacity-fix runtime
-`df46572720fd9cdaf1d40b49af19de09ff382d9330c79aaef03f285966e74fb1`.
-Its complete normal release build passed 241 stages, including 193 test steps.
-The source export checks runtime inputs against that build's frozen source
-receipt and records release-only launcher/documentation changes separately.
-This audit does not establish a fresh-disc clean bootstrap.
+Version 0.3 is rebuilt from frozen maintained sources. The runtime SHA-256 is
+`1e7650850e0de333f684d1b892507a660283870dd61541ee2f7ff85437c009da`. The full normal regression build and separate
+package checks are recorded in the release evidence. Source export checks active
+runtime inputs against that build receipt. A fresh-disc clean bootstrap remains
+unverified.
 
 Focused fixtures register and retire 3,075 entities across all four grown world
 lists, exercise pool growth through 4,097 nodes, and verify successful character
@@ -77,3 +76,9 @@ replay with Forever enabled remains unconfirmed. Live Windows long-session,
 mission-transition/save-load and Proton/Steam Deck gameplay acceptance remain
 separate from offline checks. Native Linux fixture results do not establish
 Proton video, audio, controls or gameplay compatibility.
+
+## RecompLauncher
+
+Both packages include recomplauncher.json and tools/recomplauncher.py. Easy Setup verifies and imports the user-owned disc locally. Persistent data lives under RECOMPLAUNCHER_DATA/GameData; the executable remains in the package runtime directory. The normal launcher remains supported, with its existing data location. Existing standalone saves are not migrated automatically. RecompLauncher owns updates in managed installations. Linux runs the shared Windows entry point through the selected Proton.
+
+The normal Windows and Proton archives both include the RecompLauncher manifest; do not create separate integration downloads. Published v0.21 rejects the root manifest, so the first standalone transition is manual via Use Existing Install. See CHANGES-0.3.md. Later update validation includes the manifest.

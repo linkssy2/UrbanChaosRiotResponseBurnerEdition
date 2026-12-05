@@ -441,6 +441,16 @@ bool HealthPackDown(bool keyboard,const input::Pad& p,unsigned player,bool mouse
     std::lock_guard guard(input_lock);LoadHealth(player);
     return BindingDown(health_binding[player][keyboard?0:1],keyboard,p,mouse_active);
 }
+bool ObjectivesDown(bool keyboard,const input::Pad& p,unsigned player,bool mouse_active){
+    if(player>1||(player&&keyboard))return false;
+    std::lock_guard guard(input_lock);
+    if(keyboard){
+        const unsigned bindings[2]={xbox_KeyboardBinding(9,0),xbox_KeyboardBinding(9,1)};
+        return BindingDown(bindings,true,p,mouse_active);
+    }
+    if(player){LoadSecond();return BindingDown(second_controller.binding[9],false,p,false);}
+    controller_init();return BindingDown(controller_config.binding[9],false,p,false);
+}
 bool HealPartnerDown(bool mouse_active){
     std::lock_guard guard(input_lock);LoadPartner();
     return BindingDown(partner_binding,true,input::Pad{},mouse_active);

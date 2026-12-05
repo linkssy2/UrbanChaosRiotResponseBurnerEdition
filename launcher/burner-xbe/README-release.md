@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.21
+# Urban Chaos: Riot Response - Burner Edition 0.3
 
 HD HUD is still a work in progress and has known prompt/display issues.
 Turn HD UI Off to use the original HUD, which works normally.
@@ -10,13 +10,19 @@ XboxXBERecomp: https://github.com/TGP482/XboxXBERecomp
 
 ## This Update
 
-- Extend entity storage and its update, render and cleanup lists when their
-  original limits fill, addressing additional Angel Heights minigun crash paths.
-- Guard muzzle-flash creation and updates against missing or stale entities.
-- Keep Forever ragdolls available without changing corpse-retention settings.
+- RecompLauncher setup, launch, graphics settings and save-backup paths are now
+  included in both packages. Under RecompLauncher, saves/settings live in
+  `recompdata/GameData/xbe-runtime`; its updater manages releases. Existing
+  standalone installations keep their original paths. No automatic save migration
+  is performed between these separate installations.
+- First-person body view follows the selected co-op character.
+- Graphics > First-person body turns the view on or off for both players.
+  It defaults to On, saves your choice, and applies without restarting.
+- Objectives can be closed with the same button used to open them.
+- Unlimited ammo covers guns and throwables.
 
-The capacity fix passed automated stress checks with 3,075 registered entities.
-The tester's replay with Forever enabled and live Proton gameplay remain pending.
+The previous entity-capacity and muzzle-flash crash fixes remain included.
+Co-op character/action coverage and live Proton gameplay still need testing.
 
 The No HUD scope fix, dead-enemy blood pools with ledge clipping, TV electrocution
 audio correction and updated launcher cover remain included. Knocked-out enemies
@@ -29,6 +35,20 @@ https://github.com/linkssy2/UrbanChaosRiotResponseBurnerEdition/releases
 Co-op is experimental. Full-campaign progression, all character/action combinations,
 helicopter sections and Proton co-op still need gameplay testing. The reported
 co-op aiming offset was corrected and confirmed in the user's test.
+
+## Updating from v0.21
+
+The v0.21 standalone updater cannot accept the new RecompLauncher integration
+files. This first upgrade requires a manual download of the normal v0.3 package.
+Close the game, extract the complete package to a new folder, then open Setup >
+SELECT GAME > USE EXISTING INSTALL and select the previous package or its
+GameData folder. Saves, settings and add-ons stay in that selected folder.
+Keep the old folder available; do not delete it after linking the new launcher.
+Keep any ISO used directly in its original location as well.
+
+The same package supports standalone use and RecompLauncher. No separate
+RecompLauncher download is needed. Managed installations use RecompLauncher's
+own update flow and data folder; they do not automatically adopt standalone saves.
 
 ## Install
 Linux package users: follow README-linux.md and its recommended Steam setup.

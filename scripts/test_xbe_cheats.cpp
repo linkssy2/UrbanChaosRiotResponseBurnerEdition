@@ -1,6 +1,7 @@
 // Native code-entry/toggle/reset paths plus the production host/guest queue.
 #undef NDEBUG
 #include <array>
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -43,6 +44,13 @@ void x86_icall(X86Context& ctx,uint8_t*,uint32_t target){
 }
 // NATIVE_CHEAT_CONTRACTS
 #include "../common/xbe_cheats_native.inc"
+// Execute the patched production reload routines with authored item definitions.
+X86_FUNC(sub_000442D0){ctx.eax=0x4e55d0+cheat_test::Word(ctx.esp+4)*0xf0;ctx.esp+=4;}
+X86_FUNC(sub_00044160){ctx.eax=cheat_test::Word(ctx.ecx+0x28);ctx.esp+=4;}
+X86_FUNC(sub_00044210){ctx.eax=cheat_test::Word(ctx.ecx+0x24);ctx.esp+=4;}
+X86_FUNC(sub_000434B0){ctx.eax=0;ctx.esp+=8;}
+X86_FUNC(sub_00043890){ctx.eax=1;ctx.esp+=8;}
+// AMMO_RELOAD_CONTRACTS
 namespace cheat_test {
 X86Context Context(){
     X86Context c{};c.esp=S;c.eax=11;c.ebx=13;c.ecx=17;c.edx=19;c.esi=23;c.edi=29;c.ebp=31;
@@ -183,7 +191,37 @@ void CustomOption(){
     TrialCorpseShield=false;trial_cheats::Initialize();
 }
 }
+void CheckUnlimitedAmmo(){
+    using namespace cheat_test;
+    constexpr unsigned categories[]={2,2,0,0,0,0,0,0,1,2,0,1,1,1,1,2,0,0,0,0,0,0,0,0,0,0,1};
+    unsigned checks=0;
+    for(unsigned enabled:{0u,1u,255u})for(unsigned item=0;item<27;++item)
+    for(unsigned reserve:{0u,2u,90u})for(unsigned loaded:{0u,3u,10u}){
+        Seed();Data()[P+0x187]=uint8_t(enabled);
+        const unsigned definition=0x4e55d0+item*0xf0,weapon=0x610000,storage=0x611000;
+        Put(definition+8,categories[item]);Put(definition+0x24,10);Put(definition+0x28,5);
+        Put(weapon+4,item);Put(weapon+0xc,loaded);Put(weapon+0x10,storage);Put(storage,reserve);
+        Data()[weapon+0x50]=1;
+        const unsigned amount=enabled&&categories[item]==0?10-loaded:std::min(10-loaded,reserve);
+        auto c=Context();c.ecx=weapon;sub_00043C00(c,Data());
+        assert(c.eax==amount&&c.esp==S+4&&Word(storage)==reserve&&Word(weapon+0xc)==loaded);
+        c=Context();c.ecx=weapon;sub_00043C80(c,Data());
+        assert(c.esp==S+4&&c.esi==23&&c.edi==29);
+        assert(Word(weapon+0xc)==loaded+amount&&!Data()[weapon+0x50]);
+        assert(Word(storage)==(enabled&&categories[item]==0?reserve:reserve-amount));
+        if(loaded){
+            Put(weapon+0xc,loaded);c=Context();c.esi=weapon;c.edi=definition;c.eax=item;
+            ShotConsumption(c,Data());
+            const bool preserved=(enabled&&categories[item]==1)||item==24||item==25||item==26;
+            assert(Word(weapon+0xc)==loaded-unsigned(!preserved));
+            assert(c.esp==S); // Throw/fire continuation remains in the original function.
+        }
+        ++checks;
+    }
+    std::printf("Unlimited ammo: %u production reload cases (all items, empty reserves, disabled cheat) passed\n",checks);
+}
 int main(){
+    CheckUnlimitedAmmo();
     cheat_test::Parity();cheat_test::StaleRequests();cheat_test::PermissionAndReset();cheat_test::CustomOption();
     std::puts("Cheats: profile-shared native toggles, discovery, sound refresh, stale contexts, permissions and reset policy passed");
 }

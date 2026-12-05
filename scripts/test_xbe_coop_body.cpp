@@ -5,10 +5,29 @@
 #include <cassert>
 #include <cstdio>
 #include <vector>
+#include <fstream>
+#define NOMINMAX
+#include <windows.h>
 #include "kernel/kernel.h"
-namespace kernel {static std::array<uint8_t,0x800000> memory{};}
-namespace mem {bool IsCommitted(uint32_t p){return p<kernel::memory.size();}}
+namespace kernel {
+struct TestMemory {
+    uint8_t* base=static_cast<uint8_t*>(VirtualAlloc(nullptr,size_t(1)<<32,MEM_RESERVE,PAGE_NOACCESS));
+    TestMemory(){assert(base);assert(VirtualAlloc(base,0x800000,MEM_COMMIT,PAGE_READWRITE));assert(VirtualAlloc(base+0x80000000u,0x800000,MEM_COMMIT,PAGE_READWRITE));}
+    ~TestMemory(){VirtualFree(base,0,MEM_RELEASE);}
+    uint8_t* data(){return base;}
+    void fill(uint8_t v){std::memset(base,v,0x800000);std::memset(base+0x80000000u,v,0x800000);}
+};
+static TestMemory memory;
+}
+namespace mem {bool IsCommitted(uint32_t p){return p<0x800000||(p>=0x80000000u&&p<0x80800000u);}}
+namespace mem {
+uint32_t AllocContiguous(uint32_t,uint32_t,uint32_t,uint32_t){return 0x80780000u;}
+void FreeContiguous(uint32_t){}
+uint32_t VirtualFromPhysical(uint32_t p){return p<0x4000000u?p|0x80000000u:p;}
+}
 #include "../common/xbe_coop_body.cpp"
+static bool first_person_body_enabled=true;
+namespace trial_graphics {bool FirstPersonBody(){return first_person_body_enabled;}}
 static constexpr uint32_t owners[]={0x610000,0x612000},objects[]={0x650000,0x652000};
 uint32_t TrialCoopPlayer(unsigned i){return i<2?owners[i]:0;}
 static bool turret_mounted[2]{};
@@ -42,6 +61,8 @@ X86_FUNC(sub_002D5CCD){++flare_frees;ctx.esp+=4;}
 // ORIGINAL_BODY_TRANSFORM
 // ORIGINAL_BODY_CROUCH
 // ORIGINAL_BODY_VISIBILITY
+// ORIGINAL_BODY_SPAWN_GATE
+// ORIGINAL_BLOB_ADMISSION
 X86_FUNC(sub_000E4300){__imp__sub_000E4300(ctx,base);}
 X86_FUNC(sub_000E7800){__imp__sub_000E7800(ctx,base);}
 // ORIGINAL_BODY_SYNC_CALLER
@@ -183,7 +204,7 @@ bool DrawAdmitted(uint32_t entity){
     return Word(B(),queue+4)==1;
 }
 void Setup(){
-    kernel::memory.fill(0);for(auto& p:bodies)p={};for(auto& p:retiring)p={};trial_coop::Reset();
+    first_person_body_enabled=true;TrialCoopBodiesReset();kernel::memory.fill(0);trial_coop::Reset();
     creates=loads=events=weapons=begins=ends=0;skin={};turret_mounted[0]=turret_mounted[1]=false;
     retires=0;retired_ids.clear();attachment_parent_reads=flare_cleanup=flare_frees=0;replacement_factory=failed_factory=false;
     native_actions=native_action_plays=sound_plays=body_action_calls=0;
@@ -670,9 +691,155 @@ void CheckAuthoredBodyVisibility(){
     {TrialCoopBodyView view;view.Select(c,B());assert(!DrawAdmitted(objects[0])&&!DrawAdmitted(objects[1]));}
     assert(DrawAdmitted(objects[0])&&DrawAdmitted(objects[1]));
     puts("co-op authored-camera body visibility: both owned bodies/children, exact restoration, original render-loop admission, reentry/unwind, unready partner and killcam/ragdoll exclusions passed (offline)");
+    Setup();trial_coop::ResourcesReady(true);
+    c={};c.esp=0x7f0000;TrialFirstPersonBodyStarted(c,B(),owners[0]);
+    AttachRender(objects[0],0,1);c.edi=owners[0];c.esi=0x690000;Put(B(),c.esi+0x210,0);
+    for(bool enabled:{false,true})for(unsigned state:{0u,12u})for(uint8_t ragdoll:{uint8_t(0),uint8_t(1)}){
+        first_person_body_enabled=enabled;Put(B(),owners[0]+0x170,state);B()[objects[0]+0x198]=ragdoll;
+        {TrialCoopBodyView view;view.Select(c,B());assert(!DrawAdmitted(objects[0]));}
+        assert(DrawAdmitted(objects[0]));
+    }
+    first_person_body_enabled=true;
+    puts("single-player extra body: non-gameplay camera hides alive/dead/ragdoll states with toggle on/off; visibility restored (offline)");
+    const auto admitted=[](uint32_t shadow){
+        X86Context g{};g.ecx=shadow+8;g.esp=0x7c0000;
+        Put(B(),g.esp+4,0x7c0100);Put(B(),g.esp+8,0x7c0104);Put(B(),g.esp+12,0x7c0108);
+        Put(B(),0x44c174,0);__imp__sub_002B9BA0(g,B());assert(g.esp==0x7c0010);
+        return Word(B(),0x7c0100)!=0;
+    };
+    for(bool coop:{false,true}){
+        Setup();trial_coop::ResourcesReady(true);c={};c.esp=0x7f0000;
+        if(coop){trial_coop::Request();trial_coop::SetActive(true);TrialCoopBodiesEnsure(c,B());}
+        else TrialFirstPersonBodyStarted(c,B(),owners[0]);
+        for(unsigned i=0;i<(coop?2u:1u);++i){
+            const uint32_t shadow=0x6b0000+i*0x100;
+            Put(B(),objects[i]+0x1b4,shadow);Put(B(),shadow,0x48f508);Put(B(),shadow+8,0x48f4d0);Put(B(),shadow+0x4c,0x3f400000);
+        }
+        for(unsigned i=0;i<(coop?2u:1u);++i)for(bool enabled:{false,true}){
+            first_person_body_enabled=enabled;c.edi=owners[i];c.esi=0x690000+i*0x1000;
+            const uint32_t own=0x6b0000+i*0x100,peer=0x6b0000+(1-i)*0x100;
+            assert(admitted(own));
+            {TrialCoopBodyView view;view.Select(c,B());assert(!admitted(own));if(coop)assert(admitted(peer));
+                {TrialCoopBodyView nested;nested.Select(c,B());assert(!admitted(own));}
+                assert(!admitted(own));
+            }
+            assert(admitted(own)&&Word(B(),own+0x4c)==0x3f400000);
+            Put(B(),c.esi+0x210,0);
+            {TrialCoopBodyView cinematic;cinematic.Select(c,B());assert(admitted(own));}
+            Put(B(),c.esi+0x210,2);
+        }
+    }
+    first_person_body_enabled=true;
+    puts("native blob-shadow admission: own first-person shadow hidden, partner/cinematic unchanged, nested restoration and toggle on/off passed (offline)");
 }
 }
-int main(){
+void CheckLegFixture(const char* path){
+    std::ifstream input(path,std::ios::binary);assert(input);
+    uint32_t size=0,expected=0;input.read(reinterpret_cast<char*>(&size),4);input.read(reinterpret_cast<char*>(&expected),4);
+    assert(size>0x10000&&size<0x400000);std::vector<uint8_t> original(size);input.read(reinterpret_cast<char*>(original.data()),size);assert(input);
+    Setup();std::memcpy(B()+0x10000,original.data()+0x10000,size-0x10000);
+    std::memcpy(B()+0x80010000u,original.data()+0x10000,size-0x10000);
+    const uint32_t fixture_node=Word(B(),Word(B(),0x10038)+0x34);
+    const uint32_t physical_skin=Word(B(),Word(B(),fixture_node+0x3c)+4),skin_bytes=Word(B(),fixture_node+8)*8;
+    assert(physical_skin+skin_bytes<=size);
+    // Physical VB addresses must resolve through the high virtual alias. Poison
+    // the unrelated low address so the former direct-read implementation fails.
+    std::memset(B()+physical_skin,0xff,skin_bytes);std::memset(original.data()+physical_skin,0xff,skin_bytes);
+    X86Context c{};c.esp=0x7f0000;
+    // Single-player gets the original T-Zero body without enabling co-op.
+    trial_coop::ResourcesReady(true);TrialFirstPersonBodyStarted(c,B(),owners[0]);
+    assert(creates==1&&skin[0]==0x45bcf8&&!trial_coop::Active()&&!trial_coop::Requested());
+    TrialFirstPersonBodyStarted(c,B(),owners[0]);assert(creates==1);
+    c.esi=owners[0];c.eax=0;TrialCoopBodyResolve(c,B());assert(c.eax==objects[0]);
+    AttachRender(objects[0],0,1);const uint32_t render=RenderHandle(objects[0]);Put(B(),render+0x68,0x10000);
+    c.edi=owners[0];c.esi=0x690000;
+    const uint32_t native_camera=Word(B(),owners[0]+0x308);
+    // Native row-matrix world placement, including a non-axis-aligned heading.
+    const std::array<float,16> body_matrix{1,0,0,0, 0,1,0,0, 0,0,1,0, 100,75,200,1};
+    std::memcpy(B()+render+0x20,body_matrix.data(),64);
+    const std::array<float,16> camera_matrix{.8f,0,-.6f,0, .36f,.8f,.48f,0, .48f,-.6f,.64f,0, 100,245,200,1};
+    std::memcpy(B()+c.esi+0x10,camera_matrix.data(),64);
+    {TrialCoopBodyView view;view.Select(c,B());
+        assert(DrawAdmitted(objects[0]));assert(Word(B(),render+0x68)!=0x10000);
+        std::array<float,16> placed{};std::memcpy(placed.data(),B()+render+0x20,64);
+        assert(std::abs(placed[12]-73.f)<.001f&&placed[13]==75.f&&std::abs(placed[14]-164.f)<.001f);
+        // Camera/body headings deliberately differ: the original pose already
+        // includes the aim delta, so the render scope must not rotate it again.
+        assert(!std::memcmp(placed.data(),body_matrix.data(),48));
+        const uint32_t replacement=Word(B(),render+0x68);
+        const uint32_t group=Word(B(),replacement+0x38),node=Word(B(),group+0x34),batches=Word(B(),node+0x24);
+        size_t triangles=0;
+        for(unsigned i=0;i<Word(B(),node+12);++i){
+            std::vector<uint16_t> indices;const uint32_t pb=Word(B(),batches+i*33+13);
+            assert(trial_legs::Triangles(B()+pb,Word(B(),batches+i*33+21),Word(B(),node+8),indices));triangles+=indices.size()/3;
+        }
+        assert(triangles==expected);
+        {TrialCoopBodyView nested;nested.Select(c,B());assert(DrawAdmitted(objects[0]));}
+        assert(Word(B(),render+0x68)==replacement);
+        assert(!std::memcmp(B()+render+0x20,placed.data(),64));
+    }
+    assert(Word(B(),render+0x68)==0x10000&&Word(B(),owners[0]+0x308)==native_camera);
+    assert(!std::memcmp(B()+render+0x20,body_matrix.data(),64));
+    assert(!std::memcmp(B()+c.esi+0x10,camera_matrix.data(),64));
+    first_person_body_enabled=false;
+    {TrialCoopBodyView view;view.Select(c,B());assert(!DrawAdmitted(objects[0]));assert(Word(B(),render+0x68)==0x10000);assert(!std::memcmp(B()+render+0x20,body_matrix.data(),64));}
+    assert(DrawAdmitted(objects[0]));first_person_body_enabled=true;
+    {TrialCoopBodyView view;view.Select(c,B());assert(DrawAdmitted(objects[0])&&Word(B(),render+0x68)!=0x10000);}
+    // The extra single-player body is never part of the native death camera.
+    const uint32_t follow=Word(B(),c.esi+0x210);
+    Put(B(),c.esi+0x210,0);
+    for(bool enabled:{false,true})for(unsigned state:{0u,12u})for(uint8_t ragdoll:{uint8_t(0),uint8_t(1)}){
+        first_person_body_enabled=enabled;Put(B(),owners[0]+0x170,state);B()[objects[0]+0x198]=ragdoll;
+        {TrialCoopBodyView view;view.Select(c,B());
+            assert(!DrawAdmitted(objects[0]));
+            assert(Word(B(),render+0x68)==0x10000);
+            assert(!std::memcmp(B()+render+0x20,body_matrix.data(),64));
+        }
+        assert(DrawAdmitted(objects[0]));
+    }
+    Put(B(),c.esi+0x210,follow);Put(B(),owners[0]+0x170,0);B()[objects[0]+0x198]=0;first_person_body_enabled=true;
+    assert(!std::memcmp(B()+0x10000,original.data()+0x10000,size-0x10000));
+    printf("first-person original asset filter/restoration passed: %s (%u triangles)\n",path,expected);
+}
+int main(int argc,char** argv){
+    for(bool coop:{false,true})for(bool enabled:{false,true}){
+        Setup();first_person_body_enabled=enabled;
+        if(coop)trial_coop::Request();trial_coop::SetActive(coop);trial_coop::ResourcesReady(true);
+        X86Context c{};c.esp=0x680000;
+        if(coop)TrialCoopBodiesEnsure(c,B());else TrialFirstPersonBodyStarted(c,B(),owners[0]);
+        assert(Live(B(),bodies[0]));c.ebx=objects[0];
+        for(unsigned tick=1;tick<=10;++tick){
+            Put(B(),c.ebx+0x260,tick-1);OriginalBodySpawnGate(c,B());
+            assert(c.edx==(tick==5)&&Word(B(),c.ebx+0x260)==tick);
+            Put(B(),c.ebx+0x260,tick-1);SinglePlayerBodySpawnGate(c,B());
+            assert(c.edx==(coop&&tick==5)&&Word(B(),c.ebx+0x260)==tick);
+        }
+        if(!coop){
+            assert(TrialFirstPersonBodySpawnEffectSuppressed(c,B()));
+            c.ebx=objects[1];assert(!TrialFirstPersonBodySpawnEffectSuppressed(c,B()));c.ebx=objects[0];
+            Put(B(),c.ebx+0x54,999);assert(!TrialFirstPersonBodySpawnEffectSuppressed(c,B()));Put(B(),c.ebx+0x54,200);
+            trial_coop::Request();assert(!TrialFirstPersonBodySpawnEffectSuppressed(c,B()));trial_coop::Reset();
+            TrialCoopBodiesReset();assert(!TrialFirstPersonBodySpawnEffectSuppressed(c,B()));
+        }
+    }
+    puts("spawn effect: original fifth-update trigger suppressed only for owned single-player body; co-op, unrelated/stale bodies and counter progression preserved");
+    {
+        using namespace trial_legs;
+        for(unsigned count:{3u,6u,315u,318u,8193u}){
+            std::vector<uint16_t> indices(count);for(unsigned i=0;i<count;++i)indices[i]=uint16_t(i%100);
+            auto packet=Packet(indices);std::vector<uint16_t> decoded;
+            assert(Triangles(reinterpret_cast<const uint8_t*>(packet.data()),packet.size()*4,100,decoded)&&decoded==indices);
+            packet[0]=0;assert(!Triangles(reinterpret_cast<const uint8_t*>(packet.data()),packet.size()*4,100,decoded));
+        }
+        std::array<int,192> palette;palette.fill(-1);palette[96]=0;palette[99]=1;
+        const std::vector<bool> hidden{false,true};
+        uint8_t skin_data[]{0,0,3,0,0,0,255,0};bool hide=true;
+        assert(HiddenVertex(skin_data,palette,hidden,hide)&&!hide);
+        skin_data[6]=254;skin_data[7]=1;assert(HiddenVertex(skin_data,palette,hidden,hide)&&!hide);
+        skin_data[6]=127;skin_data[7]=128;assert(HiddenVertex(skin_data,palette,hidden,hide)&&hide);
+        skin_data[6]=254;
+        skin_data[7]=2;assert(!HiddenVertex(skin_data,palette,hidden,hide));
+    }
     CheckBodyRecreate();
     CheckReviveAttachmentLifetime();
     CheckUnreadyView();
@@ -735,5 +902,6 @@ int main(){
         c.ecx=objects[0];TrialCoopBodyDestroyed(c,B());c.eax=321;TrialCoopBodyResolve(c,B());assert(c.eax==321);
         c.ecx=owners[1];TrialCoopBodyDestroyed(c,B());c.esi=owners[1];TrialCoopBodyResolve(c,B());assert(c.eax==321);
     }
+    for(int i=1;i<argc;++i)CheckLegFixture(argv[i]);
     puts("co-op body ownership, creation gates, original transform/crouch/visibility, weapon handoff, render admission/restoration and original unready-view black-clear regression passed (offline)");
 }

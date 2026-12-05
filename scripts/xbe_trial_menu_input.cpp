@@ -544,6 +544,12 @@ void TrialInputPad(int port,input::Pad& pad){
         intro_gate.Keyboard(intro_keys,focused());
     }
     const int menu_port=trial_coop::PauseOwner()==1?1:0;
+    if(port==menu_port){
+        const bool objectives=focused()&&!controls_capture[port].active&&
+            (trial_controls::ObjectivesDown(false,pad,unsigned(port),false)||
+             (!port&&trial_controls::ObjectivesDown(true,pad,0,true)));
+        TrialFrontendObjectivesInput(objectives);
+    }
     if(port==menu_port&&focused())TrialCoopMenuPad(controller_connected,pad.buttons|(pad.analog[2]>30?0x100u:0u)|(pad.analog[3]>30?0x200u:0u),pad.analog[0],pad.analog[1],pad.lx,pad.ly);
     if(TrialGraphicsOpen()){
         if(port<2){TrialHealthPackInput(port,false,false);TrialAimInput(port,false,false);TrialRagdollDragInput(port,false);trial_player_actions::Cancel(port);}

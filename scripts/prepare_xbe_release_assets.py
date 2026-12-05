@@ -225,3 +225,10 @@ def prepare(sdk,area):
         (Path(__file__).parent/'test_xbe_disc_files.cpp').read_text())
     files=target/'files.cpp'
     files.write_text(patch_files(files.read_text()))
+    (target/'xbe_recomplauncher.h').write_text((Path(__file__).parent/'xbe_recomplauncher.h').read_text())
+    main=target/'main.cpp'
+    text=main.read_text()
+    text=once(text,'#include "app/app.h"','#include "app/app.h"\n#include "xbe_recomplauncher.h"')
+    text=once(text,'    return std::filesystem::path(p).parent_path();',
+        '    static const auto directory=TrialRecompRuntimeDirectory(std::filesystem::path(p).parent_path());\n    return directory;')
+    main.write_text(text)

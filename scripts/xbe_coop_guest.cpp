@@ -312,6 +312,7 @@ void TrialCoopDeathRumble(const X86Context& c,uint8_t* b,uint32_t sequence){
 }
 
 void TrialCoopPlayerStarted(X86Context& ctx,uint8_t* b,uint32_t owner){
+    TrialFirstPersonBodyStarted(ctx,b,owner);
     if(!trial_coop::Requested()||!b||Read(b,0x51c4dc)!=world)return;
     if(owner==players[1]&&CameraReady(b,owner)&&CameraReady(b,players[0])){
         trial_coop::SetActive(true);

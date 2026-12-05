@@ -12,4 +12,5 @@ void TrialGraphicsMenuContext(uint32_t manager, uint32_t screen, uint32_t owner,
 void TrialGraphicsInputChanged();
 void TrialFrontendPad(uint32_t buttons,uint8_t confirm,uint8_t back,int16_t x,int16_t y);
 void TrialCoopMenuPad(bool connected,uint32_t buttons,uint8_t confirm,uint8_t back,int16_t x,int16_t y);
+void TrialFrontendObjectivesInput(bool down);
 bool TrialCoopMenuOpen();

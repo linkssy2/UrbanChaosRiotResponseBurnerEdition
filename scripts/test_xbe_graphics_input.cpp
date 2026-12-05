@@ -61,6 +61,8 @@ bool TrialGraphicsOpen(){return test_open;}
 void TrialFrontendPad(uint32_t,uint8_t,uint8_t,int16_t,int16_t){}
 bool menu_pad_connected=false;unsigned menu_pad_buttons=0,menu_pad_calls=0;
 bool coop_menu_open=false;
+bool objectives_down=false;
+void TrialFrontendObjectivesInput(bool down){objectives_down=down;}
 bool TrialCoopMenuOpen(){return coop_menu_open;}
 void TrialCoopMenuPad(bool connected,uint32_t buttons,uint8_t,uint8_t,int16_t,int16_t){
     menu_pad_connected=connected;menu_pad_buttons=buttons;++menu_pad_calls;
@@ -1254,4 +1256,16 @@ int main(){
     CheckMenuDeviceHandoff();
     CheckCaptureMessages();
     CheckWeaponWheelInput();
+    // The objectives toggle samples the configured action before menu input
+    // is cleared, including a rebound keyboard key and controller button.
+    trial_coop::SetActive(false);trial_coop::ResetPauseOwner();
+    ReleaseAll();intro_gate={};test_open=true;test_focused=true;menu_mode=true;
+    trial_controls::CancelCapture(0);
+    keyboard_config.binding[9][0]='J';keyboard_config.binding[9][1]=0;
+    physical_keys['J']=true;Poll(0);assert(objectives_down);
+    physical_keys['J']=false;Poll(0);assert(!objectives_down);
+    controller_config.binding[9][0]=9;controller_config.binding[9][1]=0;
+    {input::Pad p{};p.connected=true;p.buttons=16;Poll(0,p);assert(objectives_down);}
+    Poll(0);assert(!objectives_down);
+    test_open=false;
 }

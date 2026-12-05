@@ -23,6 +23,7 @@ namespace mem {bool IsCommitted(uint32_t page){return page<kernel::memory.size()
 #undef fflush
 #endif
 void TrialCoopBodiesEnsure(X86Context&,uint8_t*){}
+void TrialFirstPersonBodyStarted(X86Context&,uint8_t*,uint32_t){}
 static unsigned death_resets=0,downed_camera_resets=0,body_resets=0,shield_resets=0,progression_resets=0,interaction_resets=0,reward_resets=0,ko_reward_resets=0,turret_resets=0;
 static unsigned spin_resets=0;
 void TrialCoopDeathReset(){++death_resets;}

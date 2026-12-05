@@ -9,7 +9,7 @@ inline constexpr unsigned RetailCount=10,CorpseShield=RetailCount,Count=RetailCo
 inline constexpr const char* Names[Count]={
     "Mini-gun", "All levels and emergencies", "Disco mode", "Terror mode",
     "Enhanced stun gun", "Pistol Mk. 4", "Squeaky voices", "Burning bullets",
-    "Headless mode", "Assault Rifle Mk. 3 / infinite shells", "Burner body shield"
+    "Headless mode", "Unlimited ammo", "Burner body shield"
 };
 inline constexpr const char* Codes[RetailCount]={
     "MINIFUN", "KEYTOTHECITY", "DANCINGFEET", "BURNERSREVENGE", "FRYINGTIME",

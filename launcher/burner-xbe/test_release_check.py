@@ -47,6 +47,15 @@ class ReleaseAssertions(unittest.TestCase):
 
 
 class ReleaseSelectionTests(ReleaseAssertions):
+    def test_public_03_follows_021_without_downgrade_prompts(self):
+        for platform in SUFFIX:
+            rows = [release('v0.21'), release('v0.3'), release('v0.19')]
+            self.assertEqual(release_check.select_release(rows, '0.21', platform)['latest_version'], '0.3')
+            self.assertEqual(release_check.select_release(rows, '0.3', platform)['status'], 'current')
+            self.assertEqual(release_check.select_release([release('v0.21')], '0.3', platform)['status'], 'current')
+            self.assertEqual(release_check.select_release([release('v0.31')], '0.3', platform)['status'], 'available')
+            self.assertEqual(release_check.select_release([release('v0.3.1')], '0.3', platform)['status'], 'available')
+
     def test_versions_are_numeric_and_have_two_or_three_ascii_components(self):
         for text, expected in (('0.6', (0, 6, 0)), ('v0.6.1', (0, 6, 1)),
                                ('V1.20.3', (1, 20, 3)), ('0.10', (0, 10, 0))):

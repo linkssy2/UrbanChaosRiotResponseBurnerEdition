@@ -19,7 +19,7 @@ const char* const control_help[]={
     "Hold to raise the riot shield. Release to lower it; Fire attacks with the shield raised.",
     "Fire or attack. Hold to use the stun gun or charge a throw, then release to throw.",
     "Pause gameplay. Escape always pauses; a custom key also works. Enter stays menu-only.",
-    "View mission objectives. Scroll with the menu directions and use Back to close.",
+    "Open or close mission objectives. Scroll with the menu directions; Back also closes them.",
     "Crouch using the game's selected hold or toggle behavior.",
     "Zoom with supported weapons, including while using the shield.",
     "Issue the available context action to a teammate. Original Xbox D-pad up.",

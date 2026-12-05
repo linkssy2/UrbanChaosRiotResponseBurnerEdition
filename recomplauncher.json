@@ -1,0 +1,22 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Urban Chaos: Riot Response - Burner Edition",
+  "repo": "linkssy2/UrbanChaosRiotResponseBurnerEdition",
+  "inputs": [{"id": "game", "label": "Your supported original Xbox Urban Chaos ISO/XISO", "help": "The importer verifies the supported disc revision before installing. No game files are downloaded.", "role": "game", "formats": [{"type": "file", "extensions": ["iso", "xiso"]}], "check": {"xdvdfs": "default.xbe"}}],
+  "prepare": {"program": ["tools/python/python.exe"], "args": ["-B", "{install}/tools/recomplauncher.py", "prepare", "--game={input:game}"], "label": "Importing your Xbox disc and preparing game resources", "done": ["{data}/GameData/recomplauncher-ready.json"], "keeps_copy": true},
+  "start": {"program": ["tools/python/python.exe"], "args": ["-B", "{install}/tools/recomplauncher.py", "play"]},
+  "config": [{"id": "main", "format": "toml", "file": [{"path": "{data}/GameData/xbe-runtime/settings.toml"}]}],
+  "saves": ["{data}/GameData/xbe-runtime/hdd", "{data}/GameData/xbe-runtime/settings.toml", "{data}/GameData/xbe-runtime/xboxrecomp.ini"],
+  "folders": {"game": [{"path": "{data}/GameData/installed/game_files"}], "saves": [{"path": "{data}/GameData/xbe-runtime/hdd"}], "logs": [{"path": "{data}/GameData/logs"}]},
+  "settings": [
+    {"id": "display", "label": "Display mode", "group": "Graphics", "defaults": {"display_mode": "\"borderless\""}, "choices": [{"label": "Borderless", "set": {"display_mode": "\"borderless\""}}, {"label": "Windowed", "set": {"display_mode": "\"windowed\""}}, {"label": "Fullscreen", "set": {"display_mode": "\"fullscreen\""}}]},
+    {"id": "fps", "label": "Frame-rate limit", "group": "Graphics", "help": "30 FPS is the original rate. Higher rates may expose gameplay timing issues.", "defaults": {"fps_cap": "60"}, "choices": [{"label": "30", "set": {"fps_cap": "30"}}, {"label": "60", "set": {"fps_cap": "60"}}, {"label": "120", "set": {"fps_cap": "120"}}, {"label": "144", "set": {"fps_cap": "144"}}, {"label": "240", "set": {"fps_cap": "240"}}, {"label": "Unlimited", "set": {"fps_cap": "0"}}]},
+    {"id": "vsync", "label": "V-Sync", "group": "Graphics", "defaults": {"vsync": "true"}, "choices": [{"label": "On", "set": {"vsync": "true"}}, {"label": "Off", "set": {"vsync": "false"}}]},
+    {"id": "scale", "label": "Render scale", "group": "Graphics", "defaults": {"render_percent": "100"}, "choices": [{"label": "50%", "set": {"render_percent": "50"}}, {"label": "75%", "set": {"render_percent": "75"}}, {"label": "100%", "set": {"render_percent": "100"}}, {"label": "150%", "set": {"render_percent": "150"}}, {"label": "200%", "set": {"render_percent": "200"}}]},
+    {"id": "msaa", "label": "Anti-aliasing", "group": "Graphics", "defaults": {"msaa_samples": "1"}, "choices": [{"label": "Off", "set": {"msaa_samples": "1"}}, {"label": "2x MSAA", "set": {"msaa_samples": "2"}}, {"label": "4x MSAA", "set": {"msaa_samples": "4"}}]},
+    {"id": "body", "label": "First-person body", "group": "Graphics", "help": "Show your body when looking down; shared by both co-op players.", "defaults": {"first_person_body": "true"}, "choices": [{"label": "On", "set": {"first_person_body": "true"}}, {"label": "Off", "set": {"first_person_body": "false"}}]},
+    {"id": "ghosting", "label": "Frame ghosting", "group": "Graphics", "defaults": {"frame_ghosting": "true"}, "choices": [{"label": "On", "set": {"frame_ghosting": "true"}}, {"label": "Off", "set": {"frame_ghosting": "false"}}]},
+    {"id": "hd_ui", "label": "HD HUD", "group": "Graphics", "help": "Work in progress; turn off to use the original HUD.", "defaults": {"hd_ui": "false"}, "choices": [{"label": "On", "set": {"hd_ui": "true"}}, {"label": "Off", "set": {"hd_ui": "false"}}]}
+  ]
+}

@@ -42,7 +42,20 @@ def read_record(path, root):
     return value
 
 
+def state_root():
+    if os.environ.get('RECOMPLAUNCHER') == '1':
+        value = os.environ.get('RECOMPLAUNCHER_DATA', '')
+        path = Path(value)
+        if not value or not path.is_absolute() or '..' in path.parts:
+            raise ValueError('RecompLauncher must supply an absolute data directory.')
+        unlinked_path(path, root=path)
+        return path
+    return ROOT
+
+
 def selected_data(explicit=None):
+    if os.environ.get('RECOMPLAUNCHER') == '1':
+        return state_root() / 'GameData'
     if explicit is not None:
         data = Path(explicit).absolute()
     else:
@@ -359,7 +372,7 @@ def import_iso(iso_path, data, cancel, *, direct=False):
             raise ValueError('Keep the source ISO outside the managed installed folder before selecting it.')
         source = iso_path.stat()
         marker = {'version': 1, 'disc_manifest': sha(ROOT / 'tools/disc-manifest.json'),
-                  'files': len(required), 'importer': 'burner-xbe-0.21',
+                  'files': len(required), 'importer': 'burner-xbe-0.3',
                   'source_mode': 'iso' if direct else 'extracted'}
         if direct:
             marker.update(iso_path=str(iso_path), iso_size=source.st_size,
@@ -440,7 +453,7 @@ def installation_status(data):
     result = {'ready': False, 'source_mode': '', 'iso_path': '', 'data': str(data),
               'message': 'Select your supported Xbox ISO or an existing installation.',
               'skip_startup': skip_startup_enabled()}
-    result.update(diagnostics.status(ROOT))
+    result.update(diagnostics.status(state_root()))
     try:
         record = source_record(data)
         result['source_mode'] = record.get('source_mode', 'extracted')
@@ -753,7 +766,7 @@ def language_settings(data, selected=None):
 
 
 def startup_path():
-    path = ROOT / 'GameData/.skip-startup'
+    path = state_root() / 'GameData/.skip-startup'
     unlinked_path(path, root=ROOT)
     if path.exists():
         info = path.stat()
@@ -795,7 +808,7 @@ def startup_settings(value=None):
             '. Applies next game session. When on, skips intro videos and Press Start to profile selection; mission videos are unchanged.'}
 
 
-def launch(data, language=None, *, interactive=False):
+def launch(data, language=None, *, interactive=False, prepare_only=False):
     """Keep new runtime settings/hdd separate; diagnostic environment never leaks in."""
     unlinked_path(data, root=data)
     state = auto_setup(data, ROOT / ('.cancel-auto-' + uuid.uuid4().hex), interactive=interactive)
@@ -810,7 +823,8 @@ def launch(data, language=None, *, interactive=False):
         raise ValueError('The runtime directory must stay inside the game data folder.')
     runtime.mkdir(parents=True, exist_ok=True)
     seed = info.get('shader_seed', {})
-    files = {**info['files'], **info.get('artwork', {}),
+    managed = os.environ.get('RECOMPLAUNCHER') == '1'
+    files = {**({} if managed else info['files']), **info.get('artwork', {}),
              **{'shader-seed/' + name: digest for name, digest in seed.items()}}
     seed_directory = runtime / 'shader-seed'
     unlinked_path(seed_directory, root=data)
@@ -849,6 +863,8 @@ def launch(data, language=None, *, interactive=False):
         bundle = spanish_bundle(info)
         if bundle is not None:
             validate(data, sha(bundle[0]))
+    if prepare_only:
+        return
     env = {k: v for k, v in os.environ.items()
            if not k.upper().startswith(('UCRR_', 'XBE_', 'XBOX_LOG_')) and k.upper() != 'BURNER_AIM_LOG'}
     env['UCRR_GAME_ASSETS'] = str(data / 'installed/game_files')
@@ -857,7 +873,7 @@ def launch(data, language=None, *, interactive=False):
     if skip_startup_enabled():
         env['UCRR_SKIP_STARTUP'] = '1'
     # Only the saved launcher choice enables public logging, never inherited probes.
-    session = diagnostics.Session(ROOT, 'game', diagnostics.GAME_LIMIT)
+    session = diagnostics.Session(state_root(), 'game', diagnostics.GAME_LIMIT)
     if session.stream is not None:
         env['UCRR_SESSION_LOG'] = '1'
         session.append('Version: ' + info['version'] + '\nRuntime SHA256: ' + info['files'][RUNTIME_NAME] + '\n')
@@ -870,7 +886,8 @@ def launch(data, language=None, *, interactive=False):
             session.append('Settings could not be logged: ' + str(error) + '\n')
     try:
         with open(os.devnull, 'wb') as null:
-            proc = subprocess.Popen([str(runtime / RUNTIME_NAME)], cwd=runtime, env=env,
+            executable = ROOT / 'runtime' / RUNTIME_NAME if managed else runtime / RUNTIME_NAME
+            proc = subprocess.Popen([str(executable)], cwd=runtime, env=env,
                                     stdout=null, stderr=subprocess.PIPE,
                                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             tail = deque(maxlen=32)
@@ -918,7 +935,7 @@ def main():
     interactive = '--interactive' in sys.argv[1:]
     action = 'Setup'
     try:
-        diagnostics.start(ROOT, action)
+        diagnostics.start(state_root(), action)
         args = parser.parse_args()
         action = args.action
         diagnostics.record('Action=' + action)
@@ -929,7 +946,7 @@ def main():
             if args.interactive:
                 setup_feedback.notify(state['message'])
             return 0
-        data = ROOT / 'GameData' if action in ('use-installation', 'startup') else selected_data(args.data)
+        data = state_root() / 'GameData' if action in ('use-installation', 'startup') else selected_data(args.data)
         if args.interactive and action in ('import', 'use-iso', 'textures', 'download-textures', 'voices'):
             setup_feedback.notify('Press OK to start ' + {'import': 'ISO import.', 'use-iso': 'direct ISO setup. Keep the ISO in place for future play.',
                 'textures': 'HD texture installation.', 'download-textures': 'HD texture download and installation from GitHub.', 'voices': 'Spanish voice installation.'}[action] +
@@ -977,8 +994,8 @@ def main():
                 print(json.dumps({'event': 'release_ready', 'message': 'Update verified; applying after setup closes.', 'version': result['version']}), flush=True)
                 return 0
             elif action == 'diagnostics':
-                state = diagnostics.configure(ROOT, args.logging) if args.logging is not None else diagnostics.status(ROOT)
-                diagnostics.start(ROOT, action)
+                state = diagnostics.configure(state_root(), args.logging) if args.logging is not None else diagnostics.status(state_root())
+                diagnostics.start(state_root(), action)
                 print(json.dumps(state))
             elif action == 'startup':
                 print(json.dumps(startup_settings(args.skip_startup)))

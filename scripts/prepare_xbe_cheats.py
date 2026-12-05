@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib
 import struct
+import re
 
 PINS=(
     (0x501728,200,'96df99adc077fb67129317aaf98dbff3ee84580c851eb5698e6a4032e7d1a138'),
@@ -13,8 +14,43 @@ PINS=(
     (0x64310,197,'7ff768039eaccc9ce67096e057f7cdeda4bae7dc85cc800af11664e74ce46534'),
 )
 INCLUDE='#include "xbe_cheats_native.inc"\n'
+AMMO_OVERRIDE='\t// Burner Edition: unlimited gun reserves; retain magazine reloads.\n\tif (X86_MEM8(0x515437u)) ctx.eax=0;\n'
+UPGRADE_OVERRIDE='\t// Burner Edition: ammo cheat does not grant rifle upgrades.\n\tctx.ecx &= 0xFFFFFF00u;\n'
+THROW_OVERRIDE='\t// Burner Edition: preserve owned throwable stock after a successful throw.\n\tif (X86_MEM8(0x515437u) && X86_MEM32(ctx.edi+8u)==1u) goto loc_00043D64;\n'
+
+def ammo_transform(source, unit, undo=False):
+    if undo:
+        return source.replace(AMMO_OVERRIDE,'').replace(UPGRADE_OVERRIDE,'').replace(THROW_OVERRIDE,'')
+    assert all(hook not in source for hook in (AMMO_OVERRIDE,UPGRADE_OVERRIDE,THROW_OVERRIDE))
+    if unit==5:
+        for name,digest in (('00043C00','4a9fbca06aa4621a31f73d77961e485958500120ff20f169390f9ed4e533ad25'),
+                            ('00043C80','16ed8287212dfc72a5c8e334f2f442a04c23c130e9140cf0a3a8ebd3fd0333fe'),
+                            ('00043CE0','66780a0bb3aed116a15d30abaa47f09223e2a86644c4b7542d24f1974cd571d7')):
+            body=re.search(r'X86_FUNC\(__imp__sub_'+name+r'\) \{.*?(?=\nX86_WEAK_FUNC)',source,re.S)
+            assert body and hashlib.sha256(body[0].encode()).hexdigest()==digest,name
+        # These two branches have already proved definition.category == gun.
+        # Zero reserve factor is the game's existing unlimited-reserve contract.
+        for address in ('00043C2A','00043CBE'):
+            marker='\t// '+address+' neg eax\n'
+            assert source.count(marker)==1
+            source=source.replace(marker,AMMO_OVERRIDE+marker)
+        marker='\t// 00043D13 cmp eax, 0x19\n'
+        assert source.count(marker)==1
+        source=source.replace(marker,THROW_OVERRIDE+marker)
+    elif unit==7:
+        for address in ('00054DE4','0005541E','0005547F'):
+            marker=('\t// '+address+' mov cl, [eax+0x187]\n'
+                    '\t{ uint32_t ea = (uint32_t)(ctx.eax + 0x187u); ctx.ecx = (ctx.ecx & 0xFFFFFF00u) | (uint8_t)(X86_MEM8(ea)); }\n')
+            assert source.count(marker)==1,address
+            source=source.replace(marker,marker+UPGRADE_OVERRIDE)
+    return source
 
 def unprepare(area):
+    for unit in (5,7):
+        path=Path(area)/f'generated/game/x86_recomp.{unit}.cpp'
+        if path.exists():
+            source=path.read_text();clean=ammo_transform(source,unit,undo=True)
+            if clean!=source:path.write_text(clean)
     path=Path(area)/'generated/game/x86_recomp.66.cpp'
     if path.exists():
         source=path.read_text();clean=source.replace(INCLUDE,'')
@@ -75,3 +111,20 @@ def prepare(area):
     test=(local/'test_xbe_cheats.cpp').read_text();marker='// NATIVE_CHEAT_CONTRACTS'
     assert test.count(marker)==1
     (area/'src/compat/test_cheats.cpp').write_text(test.replace(marker,'\n'.join(pieces)))
+    ammo_bodies=[]
+    for unit in (5,7):
+        path=area/f'generated/game/x86_recomp.{unit}.cpp'
+        source=ammo_transform(path.read_text(),unit,undo=True)
+        patched=ammo_transform(source,unit)
+        assert ammo_transform(patched,unit,undo=True)==source
+        if unit==5:
+            for name in ('00043C00','00043C80'):
+                body=re.search(r'X86_FUNC\(__imp__sub_'+name+r'\) \{.*?(?=\nX86_WEAK_FUNC)',patched,re.S)[0]
+                ammo_bodies.append(body.replace('__imp__sub_'+name,'sub_'+name,1))
+            begin=patched.index(THROW_OVERRIDE)
+            end=patched.index('loc_00043D64:',begin)
+            ammo_bodies.append('X86_FUNC(ShotConsumption) {\n'+prefix+
+                               patched[begin:end]+'loc_00043D64:\n return;\n}\n')
+        path.write_text(patched)
+    fixture=(area/'src/compat/test_cheats.cpp').read_text()
+    (area/'src/compat/test_cheats.cpp').write_text(fixture.replace('// AMMO_RELOAD_CONTRACTS','\n'.join(ammo_bodies)))

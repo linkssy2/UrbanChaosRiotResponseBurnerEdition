@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.21
+# Urban Chaos: Riot Response - Burner Edition 0.3
 
 Windows and experimental Linux/Proton share a statically recompiled Xbox game
 runtime built on XboxXBERecomp, with maintained Urban Chaos adapters. Linux runs
@@ -10,22 +10,19 @@ regression tests and shared asset recipes. It excludes original disc data,
 generated game code, private captures, player state and the retired runtime.
 A fresh checkout does not yet reproduce the complete executable. See
 [build status](docs/BUILDING.md), [source map](docs/CODE_MAP.md),
-[changes](docs/CHANGES-0.21.md) and
+[changes](docs/CHANGES-0.3.md) and
 [runtime maintenance](docs/XBE-RUNTIME-MAINTENANCE.md).
 Dependency identities and backports are recorded in `dependencies.lock.json`.
 
-Version 0.21 addresses additional Angel Heights minigun-sequence crash paths
-by extending entity registration and the matching update, render and cleanup
-lists beyond their original limits. It also guards optional muzzle flashes
-against missing or stale owners. Forever ragdolls remain available without
-changing the selected retention setting or forcibly removing retained bodies.
-The tester reported that turning Forever off prevented the crash; a replay of
-this candidate with Forever enabled remains unconfirmed.
-
-The runtime passed 193 automated test steps, including registration and cleanup
-of 3,075 entities. New capacity fixtures also passed on native Linux. These
-checks do not establish a complete gameplay replay, long-session/save-load
-acceptance or live Proton/Steam Deck compatibility. Co-op remains experimental.
+Version 0.3 adds first-person body view with a persistent Graphics toggle,
+matching selected co-op characters. Objectives toggle closed using their opening
+button, and unlimited ammo covers guns and throwables. Prior crash fixes remain.
+Wall-lighting depth correction now covers both reported Forshaw ladders. The
+first-person body stays hidden during single-player death presentation, and its
+ground shadow is hidden in its owner's view while remaining visible to a co-op
+partner. The user confirmed that flickering stopped at both ladder locations.
+The user accepted body rendering in the preceding private Windows candidate.
+Final package and live Proton gameplay acceptance remain separate.
 Previous fixes and features remain included.
 
 Supply your own supported Xbox disc. Optional Spanish voices are prepared from

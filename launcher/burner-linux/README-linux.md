@@ -1,10 +1,26 @@
-# Urban Chaos: Riot Response - Burner Edition 0.21
+# Urban Chaos: Riot Response - Burner Edition 0.3
 ## Experimental Linux / Proton Package
+
+RecompLauncher can run the bundled Windows setup/play entry point through its
+selected Proton. The packaged `recomplauncher.json` describes the ISO input,
+graphics settings and saves. Data is kept in `recompdata/GameData` under that
+installation, separate from standalone launcher data. This integration has
+automated checks; live RecompLauncher/Proton gameplay remains unverified.
 
 This runs the same Windows x64 game through Proton; this is not a native port.
 Windows and Linux/Proton use the same runtime, installation recipes and optional
 HD texture pack. These setup changes have automated checks; live Linux testing
 of this build remains pending.
+
+## Updating from v0.21
+
+The v0.21 standalone updater cannot accept the new integration files. Download
+and extract the complete v0.3 Linux/Proton archive into a new folder. Configure
+the existing Steam shortcut for that folder using the instructions below, then
+use the Use Existing Install command to select the previous package or GameData.
+Restore the normal launch command afterward. Keep the old data folder and any
+ISO used directly; saves, settings and add-ons remain there. Keep the existing
+Steam shortcut/Proton prefix. No separate RecompLauncher archive is required.
 
 QUICK START THROUGH STEAM (RECOMMENDED)
 You need Linux x86-64, Steam, an installed Proton version, working Vulkan drivers

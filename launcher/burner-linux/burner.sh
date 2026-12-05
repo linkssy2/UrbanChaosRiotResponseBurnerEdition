@@ -80,6 +80,10 @@ fi
 # Resolve the script itself so a desktop symlink keeps the real package/prefix.
 entry=$(readlink -f -- "${BASH_SOURCE[0]}") || fail 'Could not locate the launcher. Run burner.sh from the extracted package.'
 root=$(CDPATH= cd -- "$(dirname -- "$entry")" && pwd -P)
+if [[ ${RECOMPLAUNCHER:-} == 1 ]]; then
+    case "$action" in update|check-updates|recover-update) fail 'RecompLauncher manages updates for this installation.' ;; esac
+    [[ ! -f "$root/.launcher-update/transaction.json" ]] || fail 'Finish the interrupted Burner update outside RecompLauncher first.'
+fi
 # Run updates outside Proton; replacing the shell through Wine loses Unix modes.
 updater="$root/tools/release_update.py"
 if [[ -f "$root/.launcher-update/transaction.json" ]]; then

@@ -82,7 +82,7 @@ void TrialCoopPreload(X86Context& c,uint8_t* b){
     if(loading)return;
     TrialCoopTurretAssetsReset();
     trial_coop::ResourcesReady(false);
-    if(!trial_coop::Requested()||!b||c.esp<0x18000)return;
+    if(!b||c.esp<0x18000)return;
     loaded=0;effects_seen=0;
     unsigned parsed_effects=0;
 #ifndef UC_BURNER_RELEASE

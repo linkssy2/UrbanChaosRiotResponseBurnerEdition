@@ -11,7 +11,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-VERSION = '0.21'
+VERSION = '0.3'
 SDK = REPO / 'build/upstream-review-xboxxbe-20261014'
 RUNTIME_NAME = 'UrbanChaosXbeTrial.exe'
 RUNTIME_FILES = (RUNTIME_NAME, 'zlib1.dll', 'libusb-1.0.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
@@ -189,6 +189,8 @@ def sha(path):
 
 def sources(runtime):
     result = {
+        'recomplauncher.json': REPO / 'recomplauncher.json',
+        'tools/recomplauncher.py': HERE / 'recomplauncher.py',
         'tools/import_game.py': HERE / 'import_game.py',
         'tools/setup_feedback.py': HERE / 'setup_feedback.py',
         'tools/diagnostics.py': HERE / 'diagnostics.py',
