@@ -282,11 +282,18 @@ void TrialCoopPauseImGuiInput(){
     std::lock_guard guard(app::UiLock());
     static int previous=-1;
     static bool mouse_was_disabled=false,mouse_blocked=false;
+    static bool guide_was_open=false,keyboard_nav_was_enabled=false;
     const int owner=trial_coop::PauseOwner();
-    const bool block_mouse=owner==1||(owner<0&&(menu_mode||TrialGraphicsOpen())&&!TrialCoopMenuOpen()&&!xbox_KeyboardMode());
+    const bool block_mouse=!TrialOnlineGuideOpen()&&(owner==1||(owner<0&&(menu_mode||TrialGraphicsOpen())&&!TrialCoopMenuOpen()&&!xbox_KeyboardMode()));
     if(ImGui::GetCurrentContext()){
         auto& io=ImGui::GetIO();
+        if(TrialOnlineGuideOpen()&&!guide_was_open){
+            keyboard_nav_was_enabled=(io.ConfigFlags&ImGuiConfigFlags_NavEnableKeyboard)!=0;
+            io.ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard;
+        }else if(!TrialOnlineGuideOpen()&&guide_was_open&&!keyboard_nav_was_enabled)io.ConfigFlags&=~ImGuiConfigFlags_NavEnableKeyboard;
+        guide_was_open=TrialOnlineGuideOpen();
         // Our explicit pad navigation owns X; ImGui's hold-X window switcher does not.
+        // The Win32 backend still feeds regular Gamepad keys to the Guide.
         io.ConfigFlags&=~ImGuiConfigFlags_NavEnableGamepad;
         if(block_mouse){
             if(!mouse_blocked)mouse_was_disabled=(io.ConfigFlags&ImGuiConfigFlags_NoMouse)!=0;
@@ -376,6 +383,12 @@ void TrialMenuKeysEnd(){
     menu_key_taps.End();menu_key_update=false;
 }
 uint64_t ucrr_host_menu_milliseconds(){return GetTickCount64();}
+bool TrialMenuFooterClick(float left,float top,float right,float bottom){
+    std::lock_guard guard(input_lock);
+    if(trial_coop::PauseBlocksKeyboard()||!xbox_KeyboardMode()||!menu_mode||!focused()||TrialGraphicsOpen()||
+       !click_pending||release_keys[VK_LBUTTON]||click_x<left||click_x>right||click_y<top||click_y>bottom)return false;
+    click_pending=false;return true;
+}
 int ucrr_host_menu_pointer(float* x,float* y,int* click){
     std::lock_guard guard(input_lock);*click=0;
     if(trial_coop::PauseBlocksKeyboard()||!xbox_KeyboardMode()||!menu_mode||!focused()||TrialGraphicsOpen()){click_pending=false;return 0;}
@@ -416,7 +429,7 @@ void TrialInputPublish(){
 }
 bool TrialInputMessage(void*,uint32_t msg,uintptr_t wp,intptr_t lp,intptr_t* result){
     std::lock_guard guard(input_lock);
-    if(trial_coop::PauseBlocksMessage(msg)){click_pending=false;dx=dy=0;*result=0;return true;}
+    if(!TrialOnlineGuideOpen()&&trial_coop::PauseBlocksMessage(msg)){click_pending=false;dx=dy=0;*result=0;return true;}
     ControlsCaptureMessage(msg,wp,lp);
     if(TrialAudioTraceHotkey(msg,uint32_t(wp),uint64_t(lp),focused(),gameplay&&!menu_mode&&!TrialGraphicsOpen())){
         auto path=(app::ExeDir()/("audio-trace-"+std::to_string(GetTickCount64())+".csv")).string();

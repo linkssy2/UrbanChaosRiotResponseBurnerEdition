@@ -13,6 +13,8 @@ static HWND game_window=reinterpret_cast<HWND>(1);
 static constexpr UINT kPauseRelease=WM_APP+72;
 static unsigned posts=0;
 static bool menu_mode=false,graphics_open=false,coop_open=false,keyboard_mode=true;
+static bool guide_open=false;
+static bool TrialOnlineGuideOpen(){return guide_open;}
 static bool TrialGraphicsOpen(){return graphics_open;}
 static bool TrialCoopMenuOpen(){return coop_open;}
 static int xbox_KeyboardMode(){const int owner=trial_coop::PauseOwner();return owner<0?keyboard_mode:owner==0;}
@@ -67,12 +69,62 @@ static void MenuPointerReturn(){
     assert(hovered&&io.MouseDelta.x==10&&io.MouseDelta.y==0);
     menu_mode=false;ImGui::DestroyContext();
 }
+static void GuidePadInput(){
+    ImGui::CreateContext();auto& io=ImGui::GetIO();io.IniFilename=nullptr;
+    io.DisplaySize={640,480};io.DeltaTime=1.f/60;io.Fonts->Build();
+    io.BackendFlags|=ImGuiBackendFlags_HasGamepad;
+    trial_coop::Reset();guide_open=true;menu_mode=true;keyboard_mode=false;
+    auto frame=[&]{
+        TrialCoopPauseImGuiInput();ImGui::NewFrame();
+        ImGui::Begin("Guide");ImGui::TextUnformatted("Explicit controller navigation");ImGui::End();
+    };
+    frame();ImGui::Render();
+    for(auto key:{ImGuiKey_GamepadDpadUp,ImGuiKey_GamepadDpadDown,ImGuiKey_GamepadDpadLeft,
+        ImGuiKey_GamepadDpadRight,ImGuiKey_GamepadFaceDown,ImGuiKey_GamepadFaceRight,ImGuiKey_GamepadL1,ImGuiKey_GamepadR1}){
+        io.AddKeyEvent(key,true);frame();assert(ImGui::IsKeyPressed(key,false));
+        assert(!(io.ConfigFlags&(ImGuiConfigFlags_NavEnableGamepad|ImGuiConfigFlags_NoMouse)));ImGui::Render();
+        io.AddKeyEvent(key,false);frame();assert(!ImGui::IsKeyDown(key));ImGui::Render();
+    }
+    io.AddKeyEvent(ImGuiKey_GamepadFaceLeft,true);
+    for(unsigned i=0;i<60;++i){frame();assert(ImGui::IsKeyDown(ImGuiKey_GamepadFaceLeft)&&!GImGui->NavWindowingTarget);ImGui::Render();}
+    guide_open=false;menu_mode=false;keyboard_mode=true;TrialCoopPauseImGuiInput();ImGui::DestroyContext();
+}
+static LRESULT CALLBACK CloseWindowProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
+    // HOST_CLOSE_HELPER
+    if(trial_coop::PauseBlocksMessage(msg))return 0;
+    // Match the frontend's keyboard capture, including system keys.
+    if(msg>=WM_KEYFIRST&&msg<=WM_KEYLAST)return 0;
+    if(msg==WM_DESTROY){PostQuitMessage(0);return 0;}
+    return DefWindowProcW(hwnd,msg,wp,lp);
+}
+static void NativeClose(){
+    WNDCLASSW wc{};wc.lpfnWndProc=CloseWindowProc;wc.hInstance=GetModuleHandleW(nullptr);
+    wc.lpszClassName=L"BurnerCloseRegression";assert(RegisterClassW(&wc));
+    for(int owner:{-1,0,1}){
+        trial_coop::SetActive(true);trial_coop::ResetPauseOwner();if(owner>=0)Enter(unsigned(owner));
+        HWND window=CreateWindowW(wc.lpszClassName,L"",WS_OVERLAPPEDWINDOW,0,0,100,100,nullptr,nullptr,wc.hInstance,nullptr);
+        assert(window);
+        SendMessageW(window,WM_KEYDOWN,VK_F4,0);assert(IsWindow(window));
+        SendMessageW(window,WM_SYSKEYDOWN,VK_F4,LPARAM(1)<<29);
+        MSG message{};bool quit=false;
+        while(PeekMessageW(&message,nullptr,0,0,PM_REMOVE)){
+            if(message.message==WM_QUIT){quit=true;break;}
+            TranslateMessage(&message);DispatchMessageW(&message);
+        }
+        assert(!IsWindow(window)&&quit);
+    }
+    assert(UnregisterClassW(wc.lpszClassName,wc.hInstance));trial_coop::Reset();
+}
 int main(){
     ImGui::CreateContext();trial_coop::SetActive(true);
     Dirty();Enter(1);TrialCoopPauseImGuiInput();
     auto& io=ImGui::GetIO();assert(!GImGui->InputEventsQueue.Size&&!io.MouseDown[0]);
     assert(!io.KeysData[ImGuiKey_A-ImGuiKey_NamedKey_BEGIN].Down&&posts==1);
     assert(io.ConfigFlags&ImGuiConfigFlags_NoMouse); // Win32's polled cursor fallback cannot hover P2 rows.
+    guide_open=true;TrialCoopPauseImGuiInput();assert(!(io.ConfigFlags&ImGuiConfigFlags_NoMouse));
+    assert(io.ConfigFlags&ImGuiConfigFlags_NavEnableKeyboard);
+    guide_open=false;TrialCoopPauseImGuiInput();assert(io.ConfigFlags&ImGuiConfigFlags_NoMouse);
+    assert(!(io.ConfigFlags&ImGuiConfigFlags_NavEnableKeyboard));
     Dirty();TrialCoopPauseImGuiInput();assert(GImGui->InputEventsQueue.Size&&posts==1); // no per-frame clearing
     Enter(0);TrialCoopPauseImGuiInput();assert(!GImGui->InputEventsQueue.Size&&!io.MouseDown[0]&&posts==2);
     assert(!(io.ConfigFlags&ImGuiConfigFlags_NoMouse));
@@ -100,5 +152,7 @@ int main(){
     ImGui::DestroyContext();
     WindowSwitcher(false,-1);for(int owner:{-1,0,1})WindowSwitcher(true,owner);
     MenuPointerReturn();
-    std::puts("Pause ImGui: owner handoff and mouse isolation; original hold-X window-switcher reproduced and disabled in gameplay and both pause owners.");
+    GuidePadInput();
+    NativeClose();
+    std::puts("Pause ImGui: owner handoff and mouse isolation; hold-X window-switcher disabled while explicit Guide D-pad/A/B/LB/RB input survives.");
 }

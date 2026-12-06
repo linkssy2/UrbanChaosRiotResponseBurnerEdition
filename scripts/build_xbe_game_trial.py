@@ -25,6 +25,8 @@ def run(name,args):
  report['steps'].append(dict(name=name,exit=p.returncode));save()
  assert p.returncode==0,(AREA/(name+'.log')).read_text()[-5000:]
 try:
+ from prepare_xbe_cheat_policy import unprepare as unprepare_cheat_policy
+ unprepare_cheat_policy(AREA)
  report['runtime_built']=False
  report['runtime_compiled']=False
  report['deferred_tests']=[]
@@ -269,6 +271,12 @@ try:
  prepare_pc_prompt_guest(AREA)
  from prepare_xbe_frontend import prepare as prepare_frontend
  prepare_frontend(AREA)
+ from prepare_xbe_online_resume import prepare as prepare_online_resume
+ prepare_online_resume(AREA)
+ from prepare_xbe_multiplayer_menu import prepare as prepare_multiplayer_menu
+ prepare_multiplayer_menu(AREA)
+ from prepare_xbe_online_menu import prepare as prepare_online_menu
+ prepare_online_menu(AREA)
  from prepare_xbe_level_details import prepare as prepare_level_details
  prepare_level_details(AREA)
  from prepare_xbe_frontend_fonts import prepare as prepare_frontend_fonts
@@ -283,6 +291,12 @@ try:
  prepare_audio_config(SDK, AREA)
  from prepare_xbe_language import prepare as prepare_language
  prepare_language(SDK, AREA)
+ from prepare_xbe_online_des import prepare as prepare_online_des
+ prepare_online_des(AREA)
+ from prepare_xbe_online_modexp import prepare as prepare_online_modexp
+ prepare_online_modexp(AREA)
+ from prepare_xbe_online_console import prepare as prepare_online_console
+ prepare_online_console(AREA)
  from prepare_xbe_file_query_efficiency import prepare as prepare_file_query_efficiency
  prepare_file_query_efficiency(AREA)
  from prepare_xbe_heap_probe import prepare as prepare_heap_probe
@@ -433,10 +447,15 @@ HLE_STDCALL(UrbanChaos_StreamPitch, 2) { return VoicePitch(a); }
 int main(){uint32_t r=0;if(uc_ds_ref(r,false)!=0||uc_ds_ref(r,true)!=1||uc_ds_ref(r,true)!=2||uc_ds_ref(r,false)!=1||uc_ds_ref(r,false)!=0)return 1;r=UINT32_MAX;if(uc_ds_ref(r,true)!=UINT32_MAX)return 2;return 0;}
 ''')
  (AREA/'src/common').mkdir(parents=True,exist_ok=True)
+ import shutil
+ shutil.copytree(ROOT/'scripts/rexliveless',AREA/'src/common/rexliveless',dirs_exist_ok=True)
  from prepare_xbe_cursor import prepare as prepare_cursor
  from prepare_xbe_graphics_input import prepare as prepare_graphics_input
  for name in ('xbe_trial_menu_input.cpp','xbe_trial_hud.cpp','xbe_trial_graphics_ui.cpp','xbe_trial_graphics_ui.h',
               'xbe_weapon_wheel_ui.cpp','xbe_weapon_wheel_ui.h',
+              'xbe_xrevive_popups.h','xbe_xrevive_popups_ui.inc',
+              'xbe_online_game_menu.h','xbe_online_achievements.h','xbe_online_account_disk.h','xbe_online_restart.h',
+              'xbe_online_guide.h','xbe_online_guide_ui.inc','xbe_online_guide_input.h','xbe_online_json.h','xbe_online_session.h','xbe_online_account.h','xbe_online_console.h','xbe_online_gamerpic.h','xbe_online_gamerpic_image.h','xbe_rex_guide_ui.inc',
               'xbe_coop_controls.cpp','xbe_coop_controls.h','xbe_player_actions.h',
               'xbe_coop_preview.h','xbe_coop_preview.cpp','xbe_coop_preview_assets.h','xbe_coop_preview_assets.cpp',
               'xbe_window_keys.h','xbe_menu_key_taps.h','xbe_controls.h','xbe_controls_backend.inc','xbe_controls_capture.h','xbe_controls_ui.inc','xbe_language_ui.inc','xbe_cheats_ui.inc',
@@ -504,6 +523,8 @@ int main(){uint32_t r=0;if(uc_ds_ref(r,false)!=0||uc_ds_ref(r,true)!=1||uc_ds_re
  prepare_screen_sampling(AREA)
  from prepare_xbe_hd_ui import prepare as prepare_hd_ui
  prepare_hd_ui(AREA)
+ from prepare_xbe_guide_picture import prepare as prepare_guide_picture
+ prepare_guide_picture(AREA)
  from prepare_xbe_world_textures import prepare as prepare_world_textures
  prepare_world_textures(AREA,SDK)
  from prepare_xbe_coop_blur import prepare as prepare_coop_blur
@@ -513,6 +534,12 @@ int main(){uint32_t r=0;if(uc_ds_ref(r,false)!=0||uc_ds_ref(r,true)!=1||uc_ds_re
  restore_generated(AREA)
  from prepare_xbe_release_assets import prepare as prepare_release_assets
  prepare_release_assets(SDK, AREA)
+ from prepare_xbe_online_disk import prepare as prepare_online_disk
+ prepare_online_disk(AREA)
+ from prepare_xbe_xnet import prepare as prepare_xnet
+ prepare_xnet(AREA, SDK)
+ from prepare_xbe_online_guest_net import prepare as prepare_online_guest_net
+ prepare_online_guest_net(AREA, SDK)
  from prepare_xbe_coop_aim_blur import prepare as prepare_coop_aim_blur
  prepare_coop_aim_blur(AREA)
  from prepare_xbe_coop_aim_blur_render import prepare as prepare_coop_aim_blur_render
@@ -578,6 +605,8 @@ int main(){uint32_t r=0;if(uc_ds_ref(r,false)!=0||uc_ds_ref(r,true)!=1||uc_ds_re
  # ammo-cheat changes afterward and execute them in the dedicated cheat fixture.
  from prepare_xbe_cheats import prepare as prepare_cheats
  prepare_cheats(AREA)
+ from prepare_xbe_cheat_policy import prepare as prepare_cheat_policy
+ prepare_cheat_policy(AREA)
  zlib_dll=Path(os.environ.get('UCRR_ZLIB_DLL','C:/Users/Administrator/.cache/codex-runtimes/codex-primary-runtime/dependencies/native/git/mingw64/bin/zlib1.dll'))
  assert zlib_dll.is_file(),f'Missing zlib dependency: {zlib_dll}'
  (AREA/'CMakeLists.txt').write_text('''cmake_minimum_required(VERSION 3.25)
@@ -616,6 +645,9 @@ configure_file("${UC_ZLIB_DLL}" "${CMAKE_CURRENT_BINARY_DIR}/zlib1.dll" COPYONLY
 file(GLOB XBE_HOST_SOURCES CONFIGURE_DEPENDS src/common/*.cpp)
 list(FILTER XBE_HOST_SOURCES EXCLUDE REGEX "/test_[^/]*[.]cpp$")
 list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/runtime/xdk/dsound.cpp$")
+list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/runtime/xdk/xnet.cpp$")
+list(APPEND XBE_HOST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/compat/xnet.cpp")
+list(APPEND XBE_HOST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/common/xbe_online_guest_net.cpp")
 list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/runtime/audio/xaudio2.cpp$")
 list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/runtime/xdk/d3d8.cpp$")
 list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/runtime/gpu/d3d12.cpp$")
@@ -930,6 +962,8 @@ target_link_libraries(test_hd_ui_prompts PRIVATE gdi32 user32)
 add_executable(test_hd_ui_gpu src/compat/test_hd_ui_gpu.cpp)
 target_include_directories(test_hd_ui_gpu PRIVATE src/compat src "'''+(SDK/'runtime').as_posix()+'''")
 target_link_libraries(test_hd_ui_gpu PRIVATE d3d12 dxgi d3dcompiler)
+add_executable(test_guide_picture_gpu src/compat/test_guide_picture_gpu.cpp)
+target_link_libraries(test_guide_picture_gpu PRIVATE d3d12 dxgi)
 add_executable(test_coop_blur_gpu src/compat/test_coop_blur_gpu.cpp)
 target_include_directories(test_coop_blur_gpu PRIVATE src/compat src/common src "'''+(SDK/'runtime').as_posix()+'''")
 target_link_libraries(test_coop_blur_gpu PRIVATE d3d12 dxgi d3dcompiler)
@@ -968,6 +1002,8 @@ add_executable(test_filter src/compat/test_filter.cpp)
 target_include_directories(test_filter PRIVATE src "'''+(SDK/'runtime').as_posix()+'''")
 add_executable(test_frontend src/compat/test_frontend.cpp)
 target_include_directories(test_frontend PRIVATE src src/common src/compat generated/game "'''+ROOT.as_posix()+'''" "'''+(SDK/'runtime').as_posix()+'''")
+add_executable(test_online_menu src/compat/test_online_menu.cpp)
+target_include_directories(test_online_menu PRIVATE src/common "'''+(ROOT/'scripts').as_posix()+'''")
 add_executable(test_cheats src/compat/test_cheats.cpp)
 target_include_directories(test_cheats PRIVATE src src/common src/compat generated/game "'''+ROOT.as_posix()+'''" "'''+(SDK/'runtime').as_posix()+'''")
 add_executable(test_level_details src/compat/test_level_details.cpp)
@@ -979,10 +1015,43 @@ target_link_libraries(test_frontend_fonts PRIVATE uc_native_texture gdi32 window
 add_executable(test_weapon_wheel_ui src/compat/test_weapon_wheel_ui.cpp src/common/xbe_weapon_wheel_ui.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp)
 target_include_directories(test_weapon_wheel_ui PRIVATE src/common src/compat "'''+(SDK/'runtime').as_posix()+'''" ${imgui_SOURCE_DIR})
+add_executable(test_online_guide "'''+(ROOT/'scripts/test_xbe_online_guide.cpp').as_posix()+'''"
+ ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp)
+target_include_directories(test_online_guide PRIVATE "'''+(ROOT/'scripts').as_posix()+'''" ${imgui_SOURCE_DIR})
+target_link_libraries(test_online_guide PRIVATE winhttp shell32 user32 windowscodecs ole32 comdlg32 bcrypt)
+add_executable(test_online_session "'''+(ROOT/'scripts/test_xbe_online_session.cpp').as_posix()+'''")
+add_executable(test_online_des "'''+(ROOT/'scripts/test_xbe_online_des.cpp').as_posix()+'''")
+target_link_libraries(test_online_des PRIVATE bcrypt)
+add_executable(test_online_des_exports src/compat/test_online_des_exports.cpp)
+add_executable(test_online_modexp src/compat/test_online_modexp.cpp)
+target_include_directories(test_online_modexp PRIVATE src/common)
+add_executable(test_online_console src/compat/test_online_console.cpp)
+target_include_directories(test_online_console PRIVATE src/common)
+add_executable(test_online_ethernet "'''+(ROOT/'scripts/test_xbe_online_ethernet.cpp').as_posix()+'''")
+add_executable(test_online_account_disk "'''+(ROOT/'scripts/test_xbe_online_account_disk.cpp').as_posix()+'''")
+target_link_libraries(test_online_account_disk PRIVATE bcrypt)
+add_executable(prepare_online_account_image "'''+(ROOT/'scripts/prepare_xbe_account_image.cpp').as_posix()+'''")
+target_link_libraries(prepare_online_account_image PRIVATE bcrypt advapi32)
+add_executable(test_online_guest_net src/compat/test_online_guest_net.cpp)
+add_executable(test_online_peer_route "'''+(ROOT/'scripts/test_xbe_online_peer_route.cpp').as_posix()+'''")
+add_executable(test_online_nat "'''+(ROOT/'scripts/test_xbe_online_nat.cpp').as_posix()+'''")
+target_link_libraries(test_online_nat PRIVATE bcrypt)
+add_executable(test_online_net_diagnostics "'''+(ROOT/'scripts/test_xbe_online_net_diagnostics.cpp').as_posix()+'''")
+target_include_directories(test_online_guest_net PRIVATE src/common "'''+(SDK/'runtime').as_posix()+'''")
+target_link_libraries(test_online_guest_net PRIVATE ws2_32 winhttp bcrypt)
+target_include_directories(test_online_des_exports PRIVATE src/common)
+target_link_libraries(test_online_des_exports PRIVATE bcrypt)
+add_executable(test_xnet_address "'''+(ROOT/'scripts/test_xbe_xnet_address.cpp').as_posix()+'''")
+target_include_directories(test_xnet_address PRIVATE src/common)
+add_executable(test_xnet_registration src/compat/test_xnet_registration.cpp)
+target_include_directories(test_xnet_registration PRIVATE src/common)
+add_executable(test_xrevive_popups "'''+(ROOT/'scripts/test_xbe_xrevive_popups.cpp').as_posix()+'''"
+    ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp)
+target_include_directories(test_xrevive_popups PRIVATE "'''+(ROOT/'scripts').as_posix()+'''" ${imgui_SOURCE_DIR})
 add_executable(test_menu_style src/compat/test_menu_style.cpp src/compat/xbe_audio_settings.cpp src/compat/xbe_health_settings.cpp src/compat/xbe_frontend_fonts.cpp src/compat/xbe_hd_ui.cpp src/compat/xbe_pc_prompt_art.cpp "'''+(ROOT/'native/font.c').as_posix()+'''"
     ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp)
 target_include_directories(test_menu_style PRIVATE src/common src/compat "'''+ROOT.as_posix()+'''" "'''+(SDK/'runtime').as_posix()+'''" ${imgui_SOURCE_DIR})
-target_link_libraries(test_menu_style PRIVATE uc_native_texture gdi32 user32 windowscodecs ole32 bcrypt)
+target_link_libraries(test_menu_style PRIVATE winhttp shell32 comdlg32 uc_native_texture gdi32 user32 windowscodecs ole32 bcrypt)
 add_executable(test_coop_preview "'''+(ROOT/'scripts/test_xbe_coop_preview.cpp').as_posix()+'''" src/common/xbe_coop_preview.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp)
 target_include_directories(test_coop_preview PRIVATE src/common ${imgui_SOURCE_DIR})
@@ -1019,7 +1088,7 @@ if(UC_BURNER_RELEASE)
     target_compile_definitions(UrbanChaosXbeTrial PRIVATE UC_BURNER_RELEASE)
 endif()
 target_compile_definitions(UrbanChaosXbeTrial PRIVATE UC_PRESENT_SURFACE_LAYOUT=2)
-target_link_libraries(UrbanChaosXbeTrial PRIVATE SDL3::SDL3 bcrypt gdi32 uc_native_texture uc_native_preview windowscodecs ole32)
+target_link_libraries(UrbanChaosXbeTrial PRIVATE winhttp shell32 comdlg32 SDL3::SDL3 bcrypt gdi32 uc_native_texture uc_native_preview windowscodecs ole32)
 # Generated GPU headers must precede the pinned SDK in every game translation unit.
 target_include_directories(UrbanChaosXbeTrial BEFORE PRIVATE src)
 target_include_directories(UrbanChaosXbeTrial PRIVATE "'''+ROOT.as_posix()+'''" src/compat src/common)
@@ -1184,6 +1253,30 @@ target_include_directories(UrbanChaosXbeTrial PRIVATE "'''+ROOT.as_posix()+'''" 
  run('build-entity-body',['cmake','--build',AREA/'out-msvc','--target','test_entity_body','-j','4'])
  run('test-entity-body',[AREA/'out-msvc/test_entity_body.exe'])
  run('test-weapon-wheel-ui',[AREA/'out-msvc/test_weapon_wheel_ui.exe'])
+ run('build-online-guide',['cmake','--build',AREA/'out-msvc','--target','test_online_guide','-j','4'])
+ run('test-online-guide',[AREA/'out-msvc/test_online_guide.exe'])
+ run('build-online-session',['cmake','--build',AREA/'out-msvc','--target','test_online_session','-j','4'])
+ run('test-online-session',[AREA/'out-msvc/test_online_session.exe'])
+ run('build-online-des',['cmake','--build',AREA/'out-msvc','--target','test_online_des','test_online_des_exports','-j','4'])
+ run('test-online-des',[AREA/'out-msvc/test_online_des.exe'])
+ run('test-online-des-exports',[AREA/'out-msvc/test_online_des_exports.exe'])
+ run('build-online-modexp',['cmake','--build',AREA/'out-msvc','--target','test_online_modexp','-j','4'])
+ run('test-online-modexp',[AREA/'out-msvc/test_online_modexp.exe'])
+ run('build-online-console',['cmake','--build',AREA/'out-msvc','--target','test_online_console','-j','4'])
+ run('test-online-console',[AREA/'out-msvc/test_online_console.exe'])
+ run('build-online-ethernet',['cmake','--build',AREA/'out-msvc','--target','test_online_ethernet','test_online_guest_net','test_online_peer_route','test_online_nat','test_online_net_diagnostics','-j','4'])
+ run('test-online-nat',[AREA/'out-msvc/test_online_nat.exe'])
+ run('test-online-net-diagnostics',[AREA/'out-msvc/test_online_net_diagnostics.exe'])
+ run('test-online-peer-route',[AREA/'out-msvc/test_online_peer_route.exe'])
+ run('test-online-ethernet',[AREA/'out-msvc/test_online_ethernet.exe'])
+ run('test-online-guest-net',[AREA/'out-msvc/test_online_guest_net.exe'])
+ run('build-online-account-disk',['cmake','--build',AREA/'out-msvc','--target','test_online_account_disk','prepare_online_account_image','-j','4'])
+ run('test-online-account-disk',[AREA/'out-msvc/test_online_account_disk.exe'])
+ run('build-xnet',['cmake','--build',AREA/'out-msvc','--target','test_xnet_address','test_xnet_registration','-j','4'])
+ run('test-xnet-address',[AREA/'out-msvc/test_xnet_address.exe'])
+ run('test-xnet-registration',[AREA/'out-msvc/test_xnet_registration.exe'])
+ run('build-xrevive-popups',['cmake','--build',AREA/'out-msvc','--target','test_xrevive_popups','-j','4'])
+ run('test-xrevive-popups',[AREA/'out-msvc/test_xrevive_popups.exe'])
  run('test-weapon-wheel-blur-gpu',[AREA/'out-msvc/test_weapon_wheel_blur_gpu.exe'])
  run('test-weapon-wheel-blur-warp',[AREA/'out-msvc/test_weapon_wheel_blur_gpu.exe','--warp'])
  run('test-movement-inertia',[AREA/'out-msvc/test_movement_inertia.exe'])
@@ -1209,6 +1302,9 @@ target_include_directories(UrbanChaosXbeTrial PRIVATE "'''+ROOT.as_posix()+'''" 
  run('test-hd-ui-prompts',[AREA/'out-msvc/test_hd_ui_prompts.exe'])
  run('test-hd-ui-hardware',[AREA/'out-msvc/test_hd_ui_gpu.exe'])
  run('test-hd-ui-warp',[AREA/'out-msvc/test_hd_ui_gpu.exe','--warp'])
+ run('build-guide-picture-gpu',['cmake','--build',AREA/'out-msvc','--target','test_guide_picture_gpu','-j','4'])
+ run('test-guide-picture-hardware',[AREA/'out-msvc/test_guide_picture_gpu.exe'])
+ run('test-guide-picture-warp',[AREA/'out-msvc/test_guide_picture_gpu.exe','--warp'])
  run('test-coop-blur-hardware',[AREA/'out-msvc/test_coop_blur_gpu.exe'])
  run('test-coop-blur-warp',[AREA/'out-msvc/test_coop_blur_gpu.exe','--warp'])
  run('test-hd-ui-missing',[AREA/'out-msvc/test_hd_ui.exe','--missing'])
@@ -1219,6 +1315,8 @@ target_include_directories(UrbanChaosXbeTrial PRIVATE "'''+ROOT.as_posix()+'''" 
  run('test-prompt-handoff',[AREA/'out-msvc/test_prompt_handoff.exe'])
  run('test-state-costs',[AREA/'out-msvc/test_state_costs.exe'])
  run('test-frontend',[AREA/'out-msvc/test_frontend.exe'])
+ run('build-online-menu',['cmake','--build',AREA/'out-msvc','--target','test_online_menu','-j','4'])
+ run('test-online-menu',[AREA/'out-msvc/test_online_menu.exe'])
  run('test-cheats',[AREA/'out-msvc/test_cheats.exe'])
  run('test-level-details',[AREA/'out-msvc/test_level_details.exe'])
  run('test-frontend-fonts',[AREA/'out-msvc/test_frontend_fonts.exe'])

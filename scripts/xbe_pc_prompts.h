@@ -9,6 +9,8 @@
 struct TrialPromptInput {
     unsigned bindings[13]{};
     char labels[13][64]{};
+    unsigned navigation_bindings[4]{};
+    char navigation_labels[4][64]{};
     long x=0,y=0;
     unsigned direction=0;
     bool held=false;
@@ -67,6 +69,8 @@ struct PointerActivity {
 };
 inline bool Equal(const TrialPromptInput& a,const TrialPromptInput& b) {
     return !std::memcmp(a.bindings,b.bindings,sizeof(a.bindings))&&
+           !std::memcmp(a.navigation_bindings,b.navigation_bindings,sizeof(a.navigation_bindings))&&
+           !std::memcmp(a.navigation_labels,b.navigation_labels,sizeof(a.navigation_labels))&&
            !std::memcmp(a.labels,b.labels,sizeof(a.labels))&&a.x==b.x&&a.y==b.y&&
            a.direction==b.direction&&a.held==b.held&&a.controller==b.controller&&a.family==b.family;
 }

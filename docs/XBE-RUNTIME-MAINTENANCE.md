@@ -1,5 +1,22 @@
 # Burner Edition: current runtime
 
+## December 5: HD artwork delivery through normal updates
+
+Local paired 0.3.1 candidates and real published-v0.3 updater replays are in
+`build/release-0.3.1-hd-update-20261205/`. Both normal archives contain the same
+Guide24 runtime and 102 approved PNGs / 184 mappings. All 27 new multiplayer images
+arrive through the existing updater and next-launch installation copy; HD On/Off,
+saves, game-file fixtures and optional packs are preserved. Windows and native
+Linux replay passed independently; native shell permissions and the Windows
+independent helper handoff were checked. Full evidence and limits:
+`docs/HD-UPDATE-DELIVERY-2026-12-05.md`.
+
+No separate world-texture HD pack update is required. Keep the old README pointer
+filenames for updater compatibility. Version 0.3.1 is deliberate: frozen v0.3 maps
+its minor version to 30, so 0.4 would not be offered as newer. The v0.21 standalone
+manual transition remains documented. No publication, source-release preparation,
+live RecompLauncher UI update or Proton gameplay acceptance is implied.
+
 ## November 20: 0.21 paired release preparation
 
 Prepare Windows and Linux/Proton 0.21 from the fully tested capacity-fix runtime

@@ -32,6 +32,8 @@
 #include "xbe_health_settings.h"
 #include "xbe_host_input.h"
 #include "xbe_cheats.h"
+#include "xbe_xrevive_popups_ui.inc"
+#include "xbe_online_guide_ui.inc"
 
 bool TrialSmoothFog = false;
 bool TrialDistanceFog = true;
@@ -201,12 +203,12 @@ struct MenuCanvas {
     void Footer(float top=382){
         Rect(0,top,640,480-top,IM_COL32(0,0,0,255));Line(0,top,640);
     }
-    void SettingsFrame(bool paused,const char* title="GRAPHICS",bool shade=true){
-        Rect(0,0,640,70,IM_COL32(0,0,0,255));
+    void SettingsFrame(bool paused,const char* title="GRAPHICS",bool shade=true,bool keep_title=false){
+        if(!keep_title)Rect(0,0,640,70,IM_COL32(0,0,0,255));
         if(shade)Rect(3,73,634,306,IM_COL32(0,0,0,paused?112:168));
         Rect(0,70,640,3,frame_color);Rect(0,379,640,3,frame_color);
         Rect(0,73,3,306,frame_color);Rect(637,73,3,306,frame_color);
-        Footer();Text(title,50,35,25,white,540,true);
+        Footer();if(!keep_title)Text(title,50,35,25,white,540,true);
     }
 };
 
@@ -331,13 +333,23 @@ void RowStrip(MenuCanvas& c,const char*const* labels,const bool* enabled,unsigne
     }
 }
 void FrontendAction(const TrialFrontendFrame& f,unsigned action,unsigned index=0){
-    std::lock_guard lock(context_lock);
+    std::unique_lock lock(context_lock);
     const auto& s=f.source;
     if((!frontend_active&&!PanelOpen())||frontend.source.epoch!=s.epoch||frontend.source.owner!=s.owner)return;
     if(frontend_action.kind&&frontend_action.kind!=UC_HF_SELECT)return;
+    if(action==UC_HF_ACTIVATE&&s.kind==UC_HF_LIST&&f.list_kind==1&&index<s.count&&
+       !frontend.online_signed_in&&s.rows[index].enabled&&s.rows[index].callback==0x255360&&
+       !std::strcmp(s.rows[index].label,"NewFrontEnd-Internet-2")){
+        // Only unauthenticated entry needs the Guide; the guest owns an existing Live session.
+        frontend_action={};frontend_events=0;native_confirm_generation=0;
+        // Input polling can acquire context_lock; never take input_lock under it.
+        lock.unlock();
+        TrialOnlineGuideSetOpen(true);return;
+    }
     if(action==UC_HF_BACK&&s.kind==UC_HF_LEVELS&&trial_coop::Requested()&&!trial_coop::Active())coop_menu.Cancel();
     if(action==UC_HF_ACTIVATE&&int(index)==trial_coop::CampaignRow(f))coop_menu.Cancel();
-    frontend_action={s.epoch,s.screen,s.owner,index<s.count?s.rows[index].row:0,index,action};
+    frontend_action={s.epoch,s.screen,s.owner,0,0,action};
+    if(action!=TRIAL_HF_CONTINUE){frontend_action.row=index<s.count?s.rows[index].row:0;frontend_action.index=index;}
     if(action!=UC_HF_SELECT)native_confirm_generation=0;
 }
 bool IsMainMenu(const TrialFrontendFrame& f){
@@ -548,19 +560,20 @@ void ObjectivesUi(const TrialFrontendFrame& f,const ImGuiViewport* view,bool int
 }
 void FrontendUi(const TrialFrontendFrame& f,const ImGuiViewport* view,bool interactive=true){
     const auto& src=f.source;
-    const bool levels=src.kind==UC_HF_LEVELS;
+    const bool multiplayer_levels=src.kind==TRIAL_HF_MULTILEVELS;
+    const bool levels=src.kind==UC_HF_LEVELS||multiplayer_levels;
     const bool profiles=src.kind==UC_HF_PROFILES;
     const bool rewards=src.kind==UC_HF_REWARD_BROWSER;
     // Graphics belongs to Options in both the front end and pause flow. Keep
     // the original main/pause rows instead of adding a second shortcut there.
     const bool graphics=src.kind==UC_HF_LIST&&f.list_kind==3;
     const bool pause=src.kind==UC_HF_LIST&&f.list_kind==2;
+    const bool multiplayer_hub=src.kind==UC_HF_LIST&&(f.list_kind==8||f.list_kind==9);
     const bool main=IsMainMenu(f);
     const int campaign=main?trial_coop::CampaignRow(f):-1;
     const bool coop=main&&trial_coop::Available()&&campaign>=0;
     unsigned rows[23]{},count=0;
     for(unsigned i=0;i<src.count;++i){
-        if(main&&!std::strcmp(src.rows[i].label,"NewFrontEnd-Internet-2"))continue;
         rows[count++]=i;
         if(coop&&int(i)==campaign)rows[count++]=src.count;
     }
@@ -603,8 +616,8 @@ void FrontendUi(const TrialFrontendFrame& f,const ImGuiViewport* view,bool inter
         if((events&2)||ImGui::IsKeyPressed(ImGuiKey_RightArrow)||ImGui::IsKeyPressed(ImGuiKey_DownArrow)||ImGui::IsKeyPressed(ImGuiKey_Tab))choose((focus+1)%count);
         if((events&4)||confirm)activate(focus);
         if(!quit_open&&((events&8)||ImGui::IsMouseClicked(1,false)||ImGui::IsKeyPressed(ImGuiKey_Q,false)||ImGui::IsKeyPressed(ImGuiKey_Escape,false)))FrontendAction(f,UC_HF_BACK);
-        if(levels&&((events&128)||ImGui::IsKeyPressed(ImGuiKey_D,false)))FrontendAction(f,UC_HF_DIFFICULTY);
-        if(levels&&((events&64)||ImGui::IsKeyPressed(ImGuiKey_R,false)))FrontendAction(f,UC_HF_REWARDS);
+        if(levels&&!multiplayer_levels&&((events&128)||ImGui::IsKeyPressed(ImGuiKey_D,false)))FrontendAction(f,UC_HF_DIFFICULTY);
+        if(levels&&!multiplayer_levels&&((events&64)||ImGui::IsKeyPressed(ImGuiKey_R,false)))FrontendAction(f,UC_HF_REWARDS);
         if(profiles&&ImGui::IsKeyPressed(ImGuiKey_Delete,false))remove_profile();
     }
     BeginMenu("Game menu rows",view);MenuCanvas canvas(view);
@@ -649,7 +662,7 @@ void FrontendUi(const TrialFrontendFrame& f,const ImGuiViewport* view,bool inter
             else if(ImGui::GetIO().MouseWheel>0&&page)choose((page-1)*TrialRewardsPerPage);
         }
     }else if(levels){
-        if(trial_coop::Requested()){
+        if(!multiplayer_levels&&trial_coop::Requested()){
             // Keep the original mission panel, but identify the selected campaign mode.
             canvas.Rect(0,0,640,62,IM_COL32(0,0,0,255));
             canvas.Text("CO-OP: SELECT LEVEL",50,35,25,white,540,true);
@@ -660,10 +673,15 @@ void FrontendUi(const TrialFrontendFrame& f,const ImGuiViewport* view,bool inter
             if(ImGui::IsItemHovered()&&PointerMoved())choose(i);
             ImGui::PopID();
         }
-        const char* labels[]={"Back","Difficulty","Rewards","Deploy"};
-        const bool enabled[]={true,true,(src.level_actions&2)!=0,true};
-        const unsigned actions[]={UC_HF_BACK,UC_HF_DIFFICULTY,UC_HF_REWARDS,UC_HF_ACTIVATE};
-        RowStrip(canvas,labels,enabled,4,398,4,[](unsigned){},[&](unsigned i){FrontendAction(f,actions[i],src.selected);});
+        if(multiplayer_levels){
+            const char* labels[]={"Back","Select"};const bool enabled[]={true,src.rows[src.selected].enabled!=0};
+            RowStrip(canvas,labels,enabled,2,398,2,[](unsigned){},[&](unsigned i){FrontendAction(f,i?UC_HF_ACTIVATE:UC_HF_BACK,src.selected);});
+        }else{
+            const char* labels[]={"Back","Difficulty","Rewards","Deploy"};
+            const bool enabled[]={true,true,(src.level_actions&2)!=0,true};
+            const unsigned actions[]={UC_HF_BACK,UC_HF_DIFFICULTY,UC_HF_REWARDS,UC_HF_ACTIVATE};
+            RowStrip(canvas,labels,enabled,4,398,4,[](unsigned){},[&](unsigned i){FrontendAction(f,actions[i],src.selected);});
+        }
         canvas.Center(f.labels[src.selected],40,432,560,12,muted);
     }else{
         const char* labels[23]{};bool enabled[23]{};
@@ -676,7 +694,7 @@ void FrontendUi(const TrialFrontendFrame& f,const ImGuiViewport* view,bool inter
         if(xbox_KeyboardMode()||main||graphics){
             const char* title=TrialFrontendDifficulty(src)?"DIFFICULTY":main?"MAIN MENU":f.list_kind==2?"PAUSED":f.list_kind==7?"MISSION FAILED":"OPTIONS";
             // Mission Failed already has authored scene shading over its death sequence.
-            canvas.SettingsFrame((src.source_kind&0x80000000u)!=0,title,f.list_kind!=7);
+            canvas.SettingsFrame((src.source_kind&0x80000000u)!=0,title,f.list_kind!=7,multiplayer_hub);
             // Match the old mouse frontend's roomy vertical rows and fading highlight.
             const float step=std::min(26.f,264.f/std::max(1u,count));
             for(unsigned i=0;i<count;++i){
@@ -692,7 +710,8 @@ void FrontendUi(const TrialFrontendFrame& f,const ImGuiViewport* view,bool inter
         }else RowStrip(canvas,labels,enabled,count,top+9,focus,choose,activate);
     }
     if(xbox_KeyboardMode()){
-        if(levels)FooterPrompts(canvas,{{1,"Deploy"},{'D',"Difficulty"},{'R',"Rewards"},{VK_RBUTTON,"Back"}});
+        if(multiplayer_levels)FooterPrompts(canvas,{{1,"Select"},{13,"Select"},{VK_RBUTTON,"Back"}});
+        else if(levels)FooterPrompts(canvas,{{1,"Deploy"},{'D',"Difficulty"},{'R',"Rewards"},{VK_RBUTTON,"Back"}});
         else FooterPrompts(canvas,{{1,"Select"},{13,"Select"},{VK_RBUTTON,"Back"}});
     }else if(levels)FooterPrompts(canvas,{{0x101,"Deploy"},{0x105,"Difficulty"},{0x104,"Rewards"},{0x102,"Back"}});
     else FooterPrompts(canvas,{{0x103,"Navigate"},{0x101,"Select"},{0x102,"Back"}});
@@ -807,34 +826,48 @@ void GameplayUi(const ImGuiViewport* view,bool paused){
 
 void OriginalSettingsUi(const TrialFrontendFrame& f,const ImGuiViewport* view,bool interactive=true){
     const auto& src=f.source;
-    const bool audio=f.list_kind==4;
+    const bool audio=f.list_kind==4,setup=f.list_kind==10;
     const unsigned count=src.count+(audio?1u:0u);
-    static uint32_t owner=0;static unsigned focus=0;static TrialFrontendReleaseGate gate;
-    if(owner!=src.owner){owner=src.owner;focus=src.selected;}
-    focus=std::min(focus,count);
-    const bool ready=interactive&&gate.Accept(navigation_generation.load(),UiHeld());
+    const unsigned total=count+(setup?2u:1u);
+    static uint32_t owner=0;static uint64_t epoch=0;static unsigned focus=0;static TrialFrontendReleaseGate gate;
+    if(owner!=src.owner||(setup&&epoch!=src.epoch)){owner=src.owner;focus=src.selected;}
+    epoch=src.epoch;focus=std::min(focus,total-1);
+    const unsigned previous_focus=focus;
+    const bool ready=interactive&&gate.Accept(navigation_generation.load(),UiHeld()||(setup&&ImGui::IsKeyDown(ImGuiKey_F)));
     const unsigned events=interactive?frontend_events.exchange(0):0;
     const bool confirm=TakeNativeConfirm(ready)||(ready&&(events&4));
     if(ready){
-        if((events&1)||ImGui::IsKeyPressed(ImGuiKey_UpArrow))focus=(focus+count)%(count+1);
-        if((events&2)||ImGui::IsKeyPressed(ImGuiKey_DownArrow)||ImGui::IsKeyPressed(ImGuiKey_Tab))focus=(focus+1)%(count+1);
+        if((events&1)||ImGui::IsKeyPressed(ImGuiKey_UpArrow))focus=(focus+total-1)%total;
+        if((events&2)||ImGui::IsKeyPressed(ImGuiKey_DownArrow)||ImGui::IsKeyPressed(ImGuiKey_Tab))focus=(focus+1)%total;
         if((events&8)||ImGui::IsMouseClicked(1,false)||ImGui::IsKeyPressed(ImGuiKey_Q,false)||ImGui::IsKeyPressed(ImGuiKey_Escape,false))FrontendAction(f,UC_HF_BACK);
-        if(focus==count&&confirm)FrontendAction(f,UC_HF_BACK);
+        if(focus>=count&&confirm)FrontendAction(f,setup&&focus==count?TRIAL_HF_CONTINUE:UC_HF_BACK);
+        if(setup&&ImGui::IsKeyPressed(ImGuiKey_F,false))FrontendAction(f,TRIAL_HF_CONTINUE);
     }
     const int direction=ready?((events&16)||ImGui::IsKeyPressed(ImGuiKey_LeftArrow)?-1:
         (events&32)||ImGui::IsKeyPressed(ImGuiKey_RightArrow)||confirm?1:0):0;
     BeginMenu("Original settings",view);MenuCanvas canvas(view);
-    canvas.SettingsFrame((src.source_kind&0x80000000u)!=0,f.list_kind==4?"AUDIO":f.list_kind==6?"GAME OPTIONS":"GENERAL");
+    canvas.SettingsFrame((src.source_kind&0x80000000u)!=0,f.list_kind==4?"AUDIO":f.list_kind==6?"GAME OPTIONS":"GENERAL",true,setup);
+    if(setup){
+        std::string help;unsigned lines=0;const char* begin=f.setup_help;const char* end=begin+std::strlen(begin);
+        while(begin<end){
+            const char* next=canvas.Font()->CalcWordWrapPositionA(14*canvas.sy/canvas.Font()->FontSize,begin,end,518*canvas.sx);
+            if(next<=begin)next=begin+1;
+            if(lines++)help+='\n';help.append(begin,next);begin=next;
+            while(begin<end&&(*begin==' '||*begin=='\n'||*begin=='\r'))++begin;
+        }
+        canvas.Text(help.c_str(),61,100,std::min(14.f,64.f/std::max(1u,lines)),white,518,false,false);
+    }
     ImGui::BeginDisabled(!ready);
-    const float step=std::min(26.f,240.f/std::max(1u,count));
+    const float step=setup?32.f:std::min(26.f,240.f/std::max(1u,count));
     for(unsigned i=0;i<src.count;++i){
         ImGui::BeginDisabled(!src.rows[i].enabled);
-        const int delta=SettingRow(canvas,f.labels[i],f.values[i],i,focus,direction,step,103);
+        const int delta=SettingRow(canvas,f.labels[i],f.values[i],i,focus,direction,step,setup?185.f:103.f);
         const unsigned action=delta<0?UC_HF_LEFT:UC_HF_RIGHT;
         const unsigned mask=delta<0?UC_HF_ROW_LEFT:UC_HF_ROW_RIGHT;
         if(ready&&delta&&src.rows[i].enabled&&(src.rows[i].actions&mask))FrontendAction(f,action,i);
         ImGui::EndDisabled();
     }
+    if(setup&&ready&&focus<src.count&&focus!=previous_focus&&src.rows[focus].enabled)FrontendAction(f,UC_HF_SELECT,focus);
     if(audio){
         const auto mode=trial_audio::requested.load();
         const int delta=SettingRow(canvas,"Speaker output",trial_audio::Name(mode),src.count,focus,direction,step,103);
@@ -843,10 +876,11 @@ void OriginalSettingsUi(const TrialFrontendFrame& f,const ImGuiViewport* view,bo
         canvas.Text(status,61,337,12,white,520,false,false);
         canvas.Text(message.empty()?"Changes apply immediately. Surround requires a device configured for 5.1 or 7.1.":message.c_str(),61,357,11,muted,520);
     }
-    const char* labels[]={"Back"};const bool enabled[]={true};
-    RowStrip(canvas,labels,enabled,1,398,focus==count?0:1,
-        [&](unsigned){focus=count;},[&](unsigned){if(ready)FrontendAction(f,UC_HF_BACK);});
-    if(xbox_KeyboardMode())FooterPrompts(canvas,{{VK_LEFT,"Change"},{VK_RIGHT,"Change"},{VK_RBUTTON,"Back"}});
+    const char* labels[]={setup?"Continue":"Back","Back"};
+    RowStrip(canvas,labels,nullptr,setup?2u:1u,398,focus>=count?focus-count:2u,
+        [&](unsigned i){focus=count+i;},[&](unsigned i){if(ready)FrontendAction(f,setup&&i==0?TRIAL_HF_CONTINUE:UC_HF_BACK);});
+    if(setup)FooterPrompts(canvas,{{VK_LEFT,"Change"},{VK_RIGHT,"Change"},{'F',"Continue"},{VK_RBUTTON,"Back"}});
+    else if(xbox_KeyboardMode())FooterPrompts(canvas,{{VK_LEFT,"Change"},{VK_RIGHT,"Change"},{VK_RBUTTON,"Back"}});
     else FooterPrompts(canvas,{{0x103,"Navigate"},{0x101,"Change"},{0x102,"Back"}});
     ImGui::EndDisabled();EndMenu();
 }
@@ -1154,9 +1188,68 @@ void TrialFrontendPublish(const TrialFrontendFrame& frame){
     }
     if(changed)TrialGraphicsInputChanged();
 }
-bool TrialFrontendTakeAction(UcHybridFrontendAction& action){
-    std::lock_guard lock(context_lock);if(!frontend_action.kind||!TrialFrontendSupported(frontend))return false;
+#include "xbe_online_game_menu.h"
+bool TrialFrontendTakeContinue(UcHybridFrontendAction& action){
+    std::lock_guard lock(context_lock);
+    if(frontend_action.kind!=TRIAL_HF_CONTINUE||!frontend_active||!TrialFrontendSupported(frontend)||frontend.list_kind!=10)return false;
     action=frontend_action;frontend_action={};return true;
+}
+bool TrialFrontendTakeAction(UcHybridFrontendAction& action){
+    std::lock_guard lock(context_lock);if(!frontend_action.kind||(!TrialFrontendSupported(frontend)&&!TrialOnlineMenu(frontend.source)))return false;
+    action=frontend_action;frontend_action={};return true;
+}
+bool TrialOnlineAtMainMenu(){
+    std::lock_guard lock(context_lock);return frontend_active&&IsMainMenu(frontend);
+}
+bool TrialOnlineGameAvailable(){
+    if(!trial_online_game_ready)return false;
+    std::lock_guard lock(context_lock);
+    if(!frontend_active||!IsMainMenu(frontend))return false;
+    const auto& s=frontend.source;
+    for(unsigned i=0;i<s.count;++i)if(s.rows[i].enabled&&!std::strcmp(s.rows[i].label,"NewFrontEnd-Internet-2"))return true;
+    return false;
+}
+unsigned TrialOnlineHubActions(){
+    if(!trial_online_game_ready)return 0;
+    std::lock_guard lock(context_lock);
+    if(!TrialOnlineHub(frontend.source)){
+        const int i=TrialOnlineFriendsIndex(frontend.source);
+        return i>=0&&frontend.source.rows[i].enabled?8:0;
+    }
+    unsigned mask=0;for(unsigned i=0;i<4;++i)if(frontend.source.rows[i].enabled)mask|=1u<<i;return mask;
+}
+bool TrialOnlineHubAction(unsigned index){
+    if(!trial_online_game_ready||index>=4)return false;
+    std::unique_lock lock(context_lock);const auto& s=frontend.source;
+    if(!TrialOnlineHub(s)){
+        const int friend_index=TrialOnlineFriendsIndex(s);
+        if(index!=3||friend_index<0)return false;
+        index=unsigned(friend_index);
+    }
+    if(!s.rows[index].enabled||(frontend_action.kind&&frontend_action.kind!=UC_HF_SELECT))return false;
+    frontend_action={s.epoch,s.screen,s.owner,s.rows[index].row,index,UC_HF_ACTIVATE};
+    frontend_events=0;native_confirm_generation=0;lock.unlock();TrialOnlineGuideSetOpen(false);return true;
+}
+bool TrialOnlineGameStart(){
+    if(!trial_online_game_ready)return false;
+    std::unique_lock lock(context_lock);
+    // Resume the single existing local profile, never create or choose between saves.
+    static uint64_t resumed_profile_epoch=0;
+    if(TrialFrontendSupported(frontend)&&frontend.source.kind==UC_HF_PROFILES&&frontend.profile_delete_mask==1&&
+       frontend.source.rows[0].enabled&&frontend.source.epoch!=resumed_profile_epoch&&!frontend_action.kind){
+        const auto& p=frontend.source;resumed_profile_epoch=p.epoch;
+        frontend_action={p.epoch,p.screen,p.owner,p.rows[0].row,0,UC_HF_ACTIVATE};
+        return false;
+    }
+    if(!frontend_active||!IsMainMenu(frontend)||(frontend_action.kind&&frontend_action.kind!=UC_HF_SELECT))return false;
+    const auto& s=frontend.source;
+    for(unsigned i=0;i<s.count;++i){
+        if(!s.rows[i].enabled||std::strcmp(s.rows[i].label,"NewFrontEnd-Internet-2"))continue;
+        frontend_action={s.epoch,s.screen,s.owner,s.rows[i].row,i,UC_HF_ACTIVATE};
+        frontend_events=0;native_confirm_generation=0;
+        lock.unlock();TrialOnlineGuideSetOpen(false);return true;
+    }
+    return false;
 }
 bool TrialFrontendOwns(uint32_t owner,uint32_t kind){
     std::lock_guard lock(context_lock);return (frontend_active||frontend_action.kind)&&frontend.source.owner==owner&&frontend.source.kind==kind;
@@ -1187,6 +1280,7 @@ static bool ControllerSupplement(){
         context.screen==frontend.source.screen&&(context.kind==2||context.kind==3);
 }
 void TrialFrontendPad(uint32_t buttons,uint8_t confirm,uint8_t back,int16_t x,int16_t y){
+    if(TrialOnlineGuideOpen()){frontend_events=0;return;}
     const bool controls=PanelOpen()||frontend_directional.load();
     const unsigned mask=(controls?((buttons&1)||y>16000?1:0)|((buttons&2)||y<-16000?2:0)|
         ((buttons&4)||x<-16000?16:0)|((buttons&8)||x>16000?32:0):
@@ -1206,6 +1300,7 @@ void TrialFrontendPad(uint32_t buttons,uint8_t confirm,uint8_t back,int16_t x,in
     previous=mask;
 }
 void TrialCoopMenuPad(bool connected,uint32_t buttons,uint8_t confirm,uint8_t back,int16_t x,int16_t y){
+    if(TrialOnlineGuideOpen()){coop_pad_events=0;return;}
     if(!coop_open){TrialFrontendPad(buttons,confirm,back,x,y);return;}
     const unsigned mask=((buttons&5)||x<-16000||y>16000?1u:0u)|
         ((buttons&10)||x>16000||y<-16000?2u:0u)|(confirm>30?4u:0u)|(back>30?8u:0u);
@@ -1214,6 +1309,7 @@ void TrialCoopMenuPad(bool connected,uint32_t buttons,uint8_t confirm,uint8_t ba
     if(!connected)coop_menu.ready[1]=false;
 }
 void TrialFrontendObjectivesInput(bool down){
+    if(TrialOnlineGuideOpen())return;
     static uint64_t generation=0;
     static bool previous=false;
     std::lock_guard lock(context_lock);
@@ -1241,8 +1337,9 @@ bool TrialControlsProfile(uint32_t* values,bool valid){
 void TrialGraphicsMenuContext(uint32_t manager,uint32_t screen,uint32_t owner,uint32_t kind) {
     std::lock_guard lock(context_lock);context={manager,screen,owner,kind};
 }
-bool TrialGraphicsOpen() { return PanelOpen()||quit_open.load()||coop_open.load()||frontend_active.load(); }
+bool TrialGraphicsOpen() { return TrialOnlineGuideOpen()||PanelOpen()||quit_open.load()||coop_open.load()||frontend_active.load(); }
 bool TrialGraphicsMessage(uint32_t msg,uintptr_t key,intptr_t position) {
+    if(TrialOnlineGuideOpen())return (msg>=WM_KEYFIRST&&msg<=WM_KEYLAST)||(msg>=WM_MOUSEFIRST&&msg<=WM_MOUSELAST)||msg==WM_INPUT;
     if(msg==WM_KILLFOCUS||(msg==WM_ACTIVATEAPP&&!key))native_confirm_generation=0;
     const bool owned=TrialGraphicsOpen();
     const bool confirm=key==VK_RETURN||key==VK_SPACE;
@@ -1261,6 +1358,9 @@ void TrialGraphicsFonts(const std::filesystem::path& game) {
     trial_coop::SetAvailable(true);
     // Reserve model textures before the original fonts rewrite atlas pixels.
     if(trial_coop::Available())trial_coop_preview::Initialize(io.Fonts,game);
+    // All TrueType faces must be registered before the retail glyph/pixel
+    // rewrite. A later AddFont would invalidate and erase that custom atlas.
+    rexglue_guide::ui::ConfigureFonts(io.Fonts);
     if(!TrialLoadFrontendFonts(io.Fonts,game,body_font,title_font)){
         wchar_t directory[MAX_PATH]{};
         if(GetWindowsDirectoryW(directory,MAX_PATH)){
@@ -1271,9 +1371,14 @@ void TrialGraphicsFonts(const std::filesystem::path& game) {
             if(std::filesystem::exists(title))title_font=io.Fonts->AddFontFromFileTTF(title.c_str(),38);
         }
     }
+    if(body_font)io.FontDefault=body_font;
     if(trial_coop::Available())trial_coop_preview::Finalize();
+    rexglue_guide::ui::FinalizeGamerpics();
 }
 void TrialGraphicsUi() {
+    TrialXrevivePopupsUi();
+    TrialOnlineGuideUi();
+    if(TrialOnlineGuideOpen()){frontend_events=0;coop_pad_events=0;native_confirm_generation=0;return;}
     if(xbox_KeyboardMode()&&!coop_open)frontend_events=0;
     if(!xbox_KeyboardMode())native_confirm_generation=0;
     Menu menu;TrialFrontendFrame frame;TrialFrontendPresentation presentation;bool active;
@@ -1395,7 +1500,7 @@ void TrialGraphicsUi() {
         if(frame.source.kind==TRIAL_HF_CONTROLLER)ViewControlsUi(frame,view);
         else if(frame.source.kind==UC_HF_OBJECTIVES)ObjectivesUi(frame,view);
         else if(frame.delete_dialog||frame.pause_dialog)ConfirmationUi(frame,view);
-        else if(frame.source.kind==UC_HF_LIST&&(frame.list_kind>=4&&frame.list_kind<=6))OriginalSettingsUi(frame,view);
+        else if(frame.source.kind==UC_HF_LIST&&((frame.list_kind>=4&&frame.list_kind<=6)||frame.list_kind==10))OriginalSettingsUi(frame,view);
         else if(frame.source.kind==TRIAL_HF_NAME)NameUi(frame,view);else FrontendUi(frame,view);
     }
     else if(!xbox_KeyboardMode()&&eligible&&menu.kind==3){
@@ -1410,7 +1515,7 @@ void TrialGraphicsUi() {
         if(presentation.frame.source.kind==TRIAL_HF_CONTROLLER)ViewControlsUi(presentation.frame,view,false);
         else if(presentation.frame.source.kind==UC_HF_OBJECTIVES)ObjectivesUi(presentation.frame,view,false);
         else if(presentation.frame.delete_dialog||presentation.frame.pause_dialog)ConfirmationUi(presentation.frame,view,false);
-        else if(presentation.frame.source.kind==UC_HF_LIST&&(presentation.frame.list_kind>=4&&presentation.frame.list_kind<=6))OriginalSettingsUi(presentation.frame,view,false);
+        else if(presentation.frame.source.kind==UC_HF_LIST&&((presentation.frame.list_kind>=4&&presentation.frame.list_kind<=6)||presentation.frame.list_kind==10))OriginalSettingsUi(presentation.frame,view,false);
         else if(presentation.frame.source.kind==TRIAL_HF_NAME)NameUi(presentation.frame,view,false);
         else FrontendUi(presentation.frame,view,false);
     }

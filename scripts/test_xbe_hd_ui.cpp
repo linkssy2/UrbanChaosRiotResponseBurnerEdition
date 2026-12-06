@@ -119,6 +119,15 @@ int main(int argc,char** argv) {
     std::set<const uc_hd_ui::Image*> restored;
     std::set<const uc_hd_ui::restored::Artwork*> invalid_artwork;
     std::set<const uc_hd_ui::Image*> equipment_images;
+    std::set<std::string> multiplayer_names,multiplayer_seen,social_names,social_seen;
+    for(unsigned map=1;map<=9;++map)for(const char* suffix:{"%24b%.tga","sm.tga","smg.tga"}) {
+        char name[96];std::snprintf(name,sizeof name,"frontend\\frt_content\\level_image_mp%02u%s",map,suffix);
+        multiplayer_names.insert(name);
+    }
+    for(const char* leaf:{"friend","friend_request","friend_requested","invitation_sent","invitation_received",
+                         "speaker_off","speaker_on","speaker_speaking","voice_attachment","gun_icon"})
+        social_names.insert(std::string("frontend\\frt_content\\icons\\")+leaf+".tga");
+    unsigned multiplayer_full=0,multiplayer_small=0,social_entries=0;
     unsigned total=0,full_chain=0,previews=0,equipment_entries=0;
     for(const auto& source:uc_hd_ui::detail::kSources) {
         const char* archive_name=source.file;
@@ -139,6 +148,20 @@ int main(int argc,char** argv) {
             CHECK(uc_texture_decode(bytes.data,bytes.size,&t)==UC_TEXTURE_OK);
             const uint32_t format=t.format==UC_TEXTURE_BC1_UNORM?12:15;
             const auto* image=uc_hd_ui::Match(t.width,t.height,format,t.storage,t.storage_bytes);CHECK(image);
+            const bool multiplayer=multiplayer_names.contains(name),social=social_names.contains(name);
+            if(multiplayer) {
+                multiplayer_seen.insert(name);CHECK(format==15);
+                const bool full=name.ends_with("%24b%.tga");
+                CHECK(t.width==(full?256u:32u)&&t.height==t.width);
+                CHECK(image->width==(full?1024u:128u)&&image->height==image->width);
+                if(full)++multiplayer_full;else ++multiplayer_small;
+            }
+            if(social) {
+                social_seen.insert(name);++social_entries;
+                CHECK(format==15&&t.width==32&&t.height==32&&image->width==128&&image->height==128);
+            }
+            if(name=="frontend\\frt_content\\level_image_10%24b%.tga")
+                CHECK(image->width==512&&image->height==512); // Unrestored single-player panels keep their existing scale.
             for(const char* weapon:uc_hd_ui::kWeaponNames)if(name==std::string("hud\\hud_weapons_o_")+weapon+".tga=nomipmap") {
                 const auto* original=uc_hd_ui::Weapon(weapon,false);CHECK(original);
                 CHECK(original->width==64&&original->height==32&&original->bgra.size()==64*32*4);
@@ -153,7 +176,7 @@ int main(int argc,char** argv) {
             }
             unique.insert(image);++total;if(t.mip_count>1)++full_chain;
             const bool font=name.starts_with("fonts\\"),buttons=name=="font\\font_buttons.tga";
-            const unsigned scale=font||buttons||is_hud||std::max(t.width,t.height)<256?4:2;
+            const unsigned scale=font||buttons||is_hud||multiplayer||std::max(t.width,t.height)<256?4:2;
             CHECK(image->width>=t.width*scale&&image->height>=t.height*scale);
             CHECK(image->bgra.size()==size_t(image->width)*image->height*4);
             if(require_restored)for(const auto& row:uc_hd_ui::restored::kArtwork) {
@@ -186,7 +209,11 @@ int main(int argc,char** argv) {
             CHECK(!uc_hd_ui::Match(t.width,t.height,format,t.storage,t.storage_bytes-1));
             t.storage[t.storage_bytes-1]^=1;CHECK(!uc_hd_ui::Match(t.width,t.height,format,t.storage,t.storage_bytes));t.storage[t.storage_bytes-1]^=1;
             CHECK(uc_hd_ui::Match(t.width,t.height,format,t.storage,t.storage_bytes)==image);
-            const bool complete_art=(is_hud&&(name.find("ammo_")!=std::string::npos||name.find("badge_")!=std::string::npos||name.find("weapons_")!=std::string::npos))||
+            const bool multiplayer_preview=multiplayer;
+            const bool social_preview=social;
+            const bool complete_art=multiplayer_preview||social_preview||
+                name.starts_with("hud\\hud_multiplayer_")||name.starts_with("hud\\multiplayer\\")||
+                (is_hud&&(name.find("ammo_")!=std::string::npos||name.find("badge_")!=std::string::npos||name.find("weapons_")!=std::string::npos))||
                 name.find("lc_medal")!=std::string::npos||name.find("reward_star")!=std::string::npos||
                 name.find("level_image_01sm")!=std::string::npos||name.find("level_image_essm")!=std::string::npos||
                 name.find("reward_image_assaultclip_fadesm")!=std::string::npos||
@@ -202,6 +229,10 @@ int main(int argc,char** argv) {
         uc_archive_close(archive);
     }
     CHECK(unique.size()==stats.images&&unique.size()==298);CHECK(total>stats.images&&full_chain>100);
+    CHECK(multiplayer_seen==multiplayer_names&&multiplayer_full==9&&multiplayer_small==18);
+    CHECK(social_seen==social_names&&social_entries==10);
+    std::printf("PASS multiplayer HD UI: %u full previews at 1024x1024, %u small variants at 128x128, %u online icons at 128x128\n",
+                multiplayer_full,multiplayer_small,social_entries);
     // Real mission material payloads must never resolve to HD HUD replacements.
     const struct {const char* archive;const char* first;const char* second;} world_fixtures[]={
         {"1-01.ent","untextured.tga","particles\\fireball.tga"},

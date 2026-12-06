@@ -224,7 +224,9 @@ def check_worker(tmp):
         assert kwargs['cwd'] == state.resolve()
         assert kwargs['env']['UCRR_GAME_ASSETS'] == str(data.resolve() / 'installed/game_files')
         assert not any(k.startswith(('XBE_', 'XBOX_LOG_')) or
-                       (k.startswith('UCRR_') and k != 'UCRR_GAME_ASSETS') for k in kwargs['env'])
+                       (k.startswith('UCRR_') and k not in {'UCRR_GAME_ASSETS', 'UCRR_XBL_CONSOLE_FILE', 'UCRR_XBL_SETUP_DIR'}) for k in kwargs['env'])
+        assert kwargs['env']['UCRR_XBL_CONSOLE_FILE'] == str(state.resolve() / 'online/console.txt')
+        assert kwargs['env']['UCRR_XBL_SETUP_DIR'] == str(state.resolve() / 'online')
         assert not (data / 'last-error.txt').exists()
         # New art is copied beside the runtime, while packages without it still work.
         (package / 'runtime/hd-ui').mkdir()
@@ -798,6 +800,21 @@ def check_artwork_manifest(tmp):
                  'lc_medal01smg.tga', 'reward_star.tga'):
         write([dict(row, name='frontend\\frt_content\\'+leaf, alpha='png', placement='source_bounds')])
         assert packager.artwork_sources(directory) == (plan, artwork)
+    for leaf in ('friend.tga', 'friend_request.tga', 'friend_requested.tga', 'invitation_sent.tga',
+                 'invitation_received.tga', 'speaker_off.tga', 'speaker_on.tga',
+                 'speaker_speaking.tga', 'voice_attachment.tga', 'gun_icon.tga'):
+        icon = dict(row, name='frontend\\frt_content\\icons\\'+leaf, alpha='png', placement='source_bounds')
+        write([icon])
+        assert packager.artwork_sources(directory) == (plan, artwork)
+        for bad in (dict(icon, alpha='source'), dict(icon, png_sha256='0'*64)):
+            write([bad])
+            expect_error(lambda: packager.artwork_sources(directory), ValueError)
+    for name in ('frontend\\frt_content\\friend.tga', 'frontend\\other\\icons\\friend.tga',
+                 'frontend\\frt_content\\icons\\unknown.tga', 'frontend\\frt_content\\icons\\friend.tga.extra',
+                 'frontend\\frt_content\\icons\\Friend.tga', 'frontend\\frt_content\\icons\\sub\\friend.tga',
+                 'frontend\\frt_content\\icons\\friend_requested2.tga'):
+        write([dict(row, name=name, alpha='png', placement='source_bounds')])
+        expect_error(lambda: packager.artwork_sources(directory), ValueError)
     for bad in (dict(row, placement='source_bounds'),
                 dict(alias, alpha='png', placement='source_bounds'),
                 dict(row, placement=None), dict(row, placement='unknown')):

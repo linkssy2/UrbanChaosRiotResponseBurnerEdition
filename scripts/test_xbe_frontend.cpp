@@ -10,7 +10,9 @@
 #include <mutex>
 #include "cpu/x86_ops.h"
 #include "xbe_frontend.h"
+#include "xbe_online_game_menu.h"
 #include "xbe_coop_pause.h"
+#include "xbe_online_guide_input.h"
 using std::isfinite;
 static uint8_t storage[0x800000],*ram=storage;
 static X86Context context,*regs=&context;
@@ -46,7 +48,10 @@ void TrialFrontendPublish(const TrialFrontendFrame& f){
          f.delete_dialog||name_keyboard_mode||(trial_coop::PauseOwner()>=0&&(f.source.source_kind&0x80000000u))));
 }
 bool TrialFrontendTakeAction(UcHybridFrontendAction& a){if(!queued.kind)return false;a=queued;queued={};return true;}
-bool TrialFrontendOwns(uint32_t p,uint32_t k){return (published.source.kind==TRIAL_HF_CONTROLLER?controller_info_presentation:published.delete_dialog||name_keyboard_mode||(trial_coop::PauseOwner()>=0&&(published.source.source_kind&0x80000000u)))&&TrialFrontendSupported(published)&&published.source.owner==p&&published.source.kind==k;}
+bool TrialFrontendTakeContinue(UcHybridFrontendAction& a){
+    return queued.kind==TRIAL_HF_CONTINUE&&published.list_kind==10&&TrialFrontendSupported(published)&&TrialFrontendTakeAction(a);
+}
+bool TrialFrontendOwns(uint32_t p,uint32_t k){return (((published.source.kind==TRIAL_HF_CONTROLLER?controller_info_presentation:published.delete_dialog||name_keyboard_mode||(trial_coop::PauseOwner()>=0&&(published.source.source_kind&0x80000000u)))&&TrialFrontendSupported(published))||(queued.kind&&TrialOnlineMenu(published.source)))&&published.source.owner==p&&published.source.kind==k;}
 void TrialGraphicsMenuContext(uint32_t,uint32_t,uint32_t,uint32_t){}
 void TrialCheatsUpdate(X86Context&,uint8_t*,uint64_t){}
 void TrialCheatsInvalidate(){}
@@ -141,6 +146,8 @@ void x86_icall(X86Context& ctx,uint8_t* base,uint32_t target){
 bool TrialControlsProfile(uint32_t*,bool){return false;}
 #include "xbe_graphics_menu_context.h"
 #include "xbe_frontend_guest.inc"
+#include "xbe_multiplayer_menu_guest.inc"
+// ORIGINAL_LOGON_QUERY
 
 // The resolved source text is a fixture boundary; both real presentation
 // wrappers execute their original stack/argument/glyph-sink dispatch paths.
@@ -222,9 +229,11 @@ X86_EXTERN_FUNC(__imp__sub_00259690);
 static std::vector<Draw> profile_quads;
 static unsigned profile_refreshes;
 static float profile_post_fade;
+static unsigned multiplayer_arrow_fallbacks;
 int TrialGuestHook(X86Context& ctx,uint8_t* base,unsigned op){
     assert(&ctx==regs&&base==ram);
     switch(op){
+    case 6:++multiplayer_arrow_fallbacks;return 0;
     case 16:ucrr_menu_dialog_enter();return 0;
     case 17:ucrr_menu_dialog_hover();return 0;
     case 18:ucrr_menu_dialog_bounds();return 0;
@@ -234,6 +243,7 @@ int TrialGuestHook(X86Context& ctx,uint8_t* base,unsigned op){
     case 22:ucrr_menu_profile_bounds();return 0;
     case 23:ucrr_menu_profile_leave();return 0;
     case 41:return FrontendControllerInfoEnter();
+    case 45:return FrontendMultiplayerArrow();
     default:assert(false);return 0;
     }
 }
@@ -492,6 +502,166 @@ static void Frame(uint32_t selector){
     g_ecx=g_esi=0x602000;ucrr_menu_list_enter();FrontendListEnter();ucrr_menu_list_hover();
     menu_render_count=1;menu_target_count=1;menu_targets[0]={0x602000,0x603000,0,40,400,180,24};
     GraphicsMenuCapture();ucrr_menu_list_leave();menu_pointer_end();GraphicsMenuEnd();
+}
+static void CheckOnlineHubInput(){
+    std::vector<uint8_t> saved(ram+0x602000,ram+0x607000);const bool keyboard=name_keyboard_mode;name_keyboard_mode=false;
+    MEM32(0x602058)=8;MEM32(0x51CEE0)=0;
+    const char* names[]={"XBoxTRC-QuickGame-1","XBoxTRC-FindGame-1","NewFrontEnd-HostGame-10","NewFrontEnd-Friends-1",
+        "NewFrontEnd-Recent-1","NewFrontEnd-Options-1","NewFrontEnd-Rankings-1","Sign Out"};
+    const uint32_t callbacks[]={0x2561D0,0x2560D0,0x255C40,0x254ED0,0x254F20,0x255570,0x254F70,0x271A20};
+    for(unsigned i=0;i<8;++i){const uint32_t row=0x603000+i*0x40,label=0x606000+i*0x80;
+        MEM32(0x602008+4*i)=row;MEM32(row)=0x487608;MEM8(row+4)=1;MEM32(row+8)=label;MEM32(row+12)=callbacks[i];
+        std::strcpy((char*)ram+label,names[i]);}
+    Frame(0x51CEE0);assert(TrialOnlineHub(published.source)&&TrialMultiplayerHub(published.source)&&
+        published.list_kind==8&&TrialFrontendSupported(published)&&!presentation.visible);
+    const auto s=published.source;queued={s.epoch,s.screen,s.owner,s.rows[3].row,3,UC_HF_ACTIVATE};
+    menu_pointer_begin(0x600000);g_ecx=g_esi=0x602000;ucrr_menu_list_enter();FrontendListEnter();
+    assert(published.source.epoch==s.epoch);ucrr_menu_list_hover();
+    assert(!queued.kind&&MEM32(0x51CEE0)==3&&menu_click_row==s.rows[3].row&&menu_click_action==0x16);
+    // The original owner/row check still rejects a mutated callback after the Guide queues it.
+    queued={s.epoch,s.screen,s.owner,s.rows[2].row,2,UC_HF_ACTIVATE};MEM32(s.rows[2].row+12)=0;
+    ucrr_menu_list_hover();assert(MEM32(0x51CEE0)==3);
+    for(const auto pair:{std::pair{0x277220u,0x27A0F0u},std::pair{0x277240u,0x27A110u},std::pair{0x277280u,0x27A150u}}){
+        queued={};MEM32(0x602058)=4;MEM32(0x51D6D0)=0;
+        if(pair.first==0x277280){MEM32(0x603000)=0x487644;MEM32(0x60300C)=0xffffffffu;}
+        const uint32_t friend_row=0x603040,recent_row=0x603080;
+        MEM32(friend_row+12)=pair.first;MEM32(recent_row+12)=pair.second;
+        std::strcpy((char*)ram+MEM32(friend_row+8),"NewFrontEnd-Friends-1");
+        std::strcpy((char*)ram+MEM32(recent_row+8),"NewFrontEnd-Recent-1");
+        Frame(0x51D6D0);const auto current=published.source;assert(TrialOnlineFriendsIndex(current)==1);
+        if(pair.first==0x277280)assert(!current.rows[0].enabled&&!current.rows[0].actions);
+        queued={current.epoch,current.screen,current.owner,friend_row,1,UC_HF_ACTIVATE};
+        menu_pointer_begin(0x600000);g_ecx=g_esi=0x602000;ucrr_menu_list_enter();FrontendListEnter();ucrr_menu_list_hover();
+        assert(!queued.kind&&MEM32(0x51D6D0)==1&&menu_click_row==friend_row);
+    }
+    std::copy(saved.begin(),saved.end(),ram+0x602000);name_keyboard_mode=keyboard;Frame(0x51D29C);
+}
+static void CheckMultiplayerHubPresentation(){
+    const std::vector<uint8_t> saved(ram+0x602000,ram+0x607000);
+    const char* live_names[]={"XBoxTRC-QuickGame-1","XBoxTRC-FindGame-1","NewFrontEnd-HostGame-10","NewFrontEnd-Friends-1",
+        "NewFrontEnd-Recent-1","NewFrontEnd-Options-1","NewFrontEnd-Rankings-1","Sign Out"};
+    const uint32_t live_callbacks[]={0x2561D0,0x2560D0,0x255C40,0x254ED0,0x254F20,0x255570,0x254F70,0x271A20};
+    const char* link_names[]={"NewFrontEnd-FindGame-1","NewFrontEnd-HostGame-10","NewFrontEnd-Options-1"};
+    const uint32_t link_callbacks[]={0x2560D0,0x255C40,0x255570};
+    for(bool live:{true,false}){
+        const unsigned count=live?8:3,kind=live?8:9;
+        const uint32_t selector=live?0x51CEE0:0x51CF08;
+        MEM32(0x602058)=count;MEM32(0x6020AC)=0x254CB0;MEM32(selector)=0;MEM32(0x485A18)=0x17;
+        for(unsigned i=0;i<count;++i){
+            const uint32_t row=0x603000+i*0x40,label=0x606000+i*0x80;
+            MEM32(0x602008+4*i)=row;MEM32(row)=0x487608;MEM8(row+4)=1;MEM32(row+8)=label;
+            MEM32(row+12)=live?live_callbacks[i]:link_callbacks[i];std::strcpy((char*)ram+label,live?live_names[i]:link_names[i]);
+        }
+        name_keyboard_mode=true;Frame(selector);const auto s=published.source;
+        assert(published.list_kind==kind&&TrialMultiplayerHub(s)&&presentation.visible&&s.back_action==0x17);
+        assert(graphics_published.kind==kind&&graphics_published.owner==s.owner);
+        menu_pointer_begin(0x600000);g_ecx=g_esi=s.owner;ucrr_menu_list_enter();FrontendListEnter();
+        assert(TrialFrontendHideListSprites());
+        queued={s.epoch,s.screen,s.owner,s.rows[1].row,1,UC_HF_ACTIVATE};ucrr_menu_list_hover();
+        assert(MEM32(selector)==1&&menu_click_row==s.rows[1].row&&menu_click_action==0x16);
+        g_esi=s.rows[1].row;g_esp=0x700000;MEM32(g_esp)=0x263452;MEM32(g_esp+4)=0x16;
+        assert(ucrr_menu_click_query());++MEM32(g_esp);assert(!ucrr_menu_click_query());
+        g_esi=s.owner;queued={s.epoch,s.screen,s.owner,0,0,UC_HF_BACK};ucrr_menu_list_hover();
+        MEM32(g_esp)=0x266848;MEM32(g_esp+4)=0x17;assert(hf_back_query());
+        queued={s.epoch-1,s.screen,s.owner,s.rows[0].row,0,UC_HF_ACTIVATE};ucrr_menu_list_hover();assert(MEM32(selector)==1);
+        MEM8(s.rows[0].row+4)=0;queued={s.epoch,s.screen,s.owner,s.rows[0].row,0,UC_HF_ACTIVATE};
+        ucrr_menu_list_hover();assert(MEM32(selector)==1);MEM8(s.rows[0].row+4)=1;
+        Frame(selector);MEM8(0x600014)=1;menu_pointer_begin(0x600000);GraphicsMenuBegin();
+        g_ecx=g_esi=s.owner;ucrr_menu_list_enter();FrontendListEnter();
+        assert(presentation.visible);assert(presentation.transition);assert(TrialFrontendHideListSprites());
+        assert(!TrialFrontendOwns(s.owner,UC_HF_LIST));MEM8(0x600014)=0;Frame(selector);
+        name_keyboard_mode=false;Frame(selector);assert(!presentation.visible&&!TrialFrontendOwns(s.owner,UC_HF_LIST));
+        g_ecx=g_esi=s.owner;ucrr_menu_list_enter();FrontendListEnter();assert(!TrialFrontendHideListSprites());
+        name_keyboard_mode=true;MEM32(s.rows[count-1].row+12)=0x1234;Frame(selector);
+        assert(!TrialMultiplayerHub(published.source)&&!TrialFrontendSupported(published)&&!presentation.visible);
+        g_ecx=g_esi=s.owner;ucrr_menu_list_enter();FrontendListEnter();assert(!TrialFrontendHideListSprites());
+    }
+    std::copy(saved.begin(),saved.end(),ram+0x602000);queued={};name_keyboard_mode=true;Frame(0x51D29C);
+}
+static void CheckLiveSignedIn(){
+    const uint32_t saved=MEM32(0x5150B4);const auto before=context;
+    MEM32(0x5150B4)=0;assert(!FrontendGuestLiveSignedIn());
+    MEM32(0x5150B4)=0x680000;MEM32(0x680144)=0;assert(!FrontendGuestLiveSignedIn());
+    MEM32(0x680144)=0x681000;MEM32(0x681000)=0x48F740;
+    for(unsigned logged:{0u,1u})for(unsigned link:{0u,1u}){
+        MEM8(0x681B49)=logged;MEM8(0x681B78)=link;
+        g_ecx=0x681000;g_esp=0x700000;context.eax=0xABCD1200;
+        __imp__sub_002C2BE0(context,ram);assert(context.eax==0xABCD1200u+logged&&g_esp==0x700004);
+        assert(FrontendGuestLiveSignedIn()==bool(logged&&!link));
+    }
+    MEM8(0x681B49)=1;MEM8(0x681B78)=0;Frame(0x51D29C);const auto epoch=published.source.epoch;
+    assert(published.online_signed_in);MEM8(0x681B49)=0;Frame(0x51D29C);
+    assert(published.source.epoch==epoch&&!published.online_signed_in);
+    MEM8(0x681B49)=1;MEM32(0x681000)=0x1234;assert(!FrontendGuestLiveSignedIn());
+    MEM32(0x5150B4)=saved;context=before;Frame(0x51D29C);
+}
+static void CheckMultiplayerSetup(){
+    const std::vector<uint8_t> saved(ram+0x602000,ram+0x607000);
+    const uint32_t saved_settings=MEM32(0x5096E0),saved_font=MEM32(0x509704);
+    MEM32(0x5096E0)=0x68A000;MEM32(0x509704)=0;
+    const uint32_t offsets[]={0x38C,0x395,0x3B0,0x3A8,0x3AC};
+    const uint32_t flags[]={0x289,0x800,0,2,0x402};
+    const char* names[]={"NewFrontEnd-TimeBias-1","Multiplayer-Help-5","NewFrontEnd-FriendlyFire-1","NewFrontEnd-MaxPlayers-1","NewFrontEnd-PrivateSlots-1"};
+    std::strcpy((char*)ram+0x48771C,"Multiplayer-Help-1");std::strcpy((char*)ram+0x487708,"Multiplayer-Help-3");
+    std::strcpy((char*)ram+0x4876A0,"Multiplayer-Help-4");
+    std::strcpy((char*)ram+0x606400,"Yes");std::strcpy((char*)ram+0x606480,"No");
+    MEM32(0x6020AC)=0x255C40;MEM32(0x6020B4)=0x2001;MEM32(0x485A18)=0x17;
+    for(unsigned i=0;i<5;++i){
+        const uint32_t row=0x603000+i*0x40,label=0x606000+i*0x80;
+        MEM32(0x602008+4*i)=row;MEM32(row)=i==1||i==2?0x487684:0x487730;
+        MEM8(row+4)=1;MEM32(row+8)=label;MEM32(row+0xC)=0x68A000+offsets[i];std::strcpy((char*)ram+label,names[i]);
+        if(i==1||i==2){MEM32(row+0x14)=0x606400;MEM32(row+0x18)=0x606480;MEM32(row+0x1C)=flags[i];}
+        else MEM32(row+0x28)=flags[i];
+    }
+    MEM32(0x68A38C)=uint32_t(-10);MEM8(0x68A395)=1;MEM8(0x68A3B0)=0;MEM32(0x68A3A8)=8;MEM32(0x68A3AC)=2;
+    const uint32_t widget=0x68B000;MEM32(widget)=0x489974;MEM32(widget+4)=0x16;MEM32(widget+8)=0x255920;
+    MEM32(widget+0xC)=0x485C58;MEM32(widget+0x10)=0x450958;
+    // The source ctor initializes only byte+14; its padding is not a flag.
+    MEM32(widget+0x14)=0xA5C39F00;
+    for(unsigned count:{3u,4u,5u}){
+        MEM32(0x602058)=count;MEM32(0x51CF00)=0;name_keyboard_mode=true;Frame(0x51CF00);
+        const auto s=published.source;assert(FrontendSetupValid(s)&&published.list_kind==10&&presentation.visible);
+        assert(!std::strcmp(published.values[0],"-00:10")&&!std::strcmp(published.values[1],"Yes")&&!std::strcmp(published.values[2],"No"));
+        assert(!std::strcmp(published.setup_help,"Multiplayer-Help-1"));
+        if(count>3)assert(!std::strcmp(published.values[3],"08"));
+        if(count>4)assert(!std::strcmp(published.values[4],"02"));
+        // Continue is queried before the list; pending edits/back must survive it.
+        g_edi=widget;g_esp=0x700000;MEM32(g_esp)=0x276723;MEM32(g_esp+4)=0x16;
+        queued={s.epoch,s.screen,s.owner,s.rows[1].row,1,UC_HF_LEFT};
+        assert(!FrontendSetupContinueQuery()&&queued.kind==UC_HF_LEFT);
+        menu_pointer_begin(0x600000);g_ecx=g_esi=s.owner;ucrr_menu_list_enter();FrontendListEnter();
+        assert(TrialFrontendHideListSprites());ucrr_menu_list_hover();
+        assert(!queued.kind&&MEM32(0x51CF00)==1&&MEM8(0x68A395)==1&&menu_click_action==0x20);
+        g_esi=s.rows[1].row;MEM32(g_esp)=0x263CDB;MEM32(g_esp+4)=0x20;assert(ucrr_menu_click_query());
+        ++MEM32(g_esp);assert(!ucrr_menu_click_query());
+        for(unsigned i=0;i<count;++i){
+            g_esi=s.owner;queued={s.epoch,s.screen,s.owner,s.rows[i].row,i,UC_HF_RIGHT};ucrr_menu_list_hover();
+            assert(MEM32(0x51CF00)==i&&menu_click_row==s.rows[i].row&&menu_click_action==0x21);
+            g_esi=s.rows[i].row;MEM32(g_esp)=i==1||i==2?0x263D08:0x264962;MEM32(g_esp+4)=0x21;assert(ucrr_menu_click_query());
+        }
+        g_esi=s.owner;queued={s.epoch,s.screen,s.owner,s.rows[2].row,2,UC_HF_SELECT};ucrr_menu_list_hover();
+        assert(MEM32(0x51CF00)==2);Frame(0x51CF00);assert(!published.setup_help[0]);
+        MEM32(0x51CF00)=1;Frame(0x51CF00);assert(!std::strcmp(published.setup_help,"Multiplayer-Help-4"));
+        MEM8(0x68A395)=0;Frame(0x51CF00);assert(!std::strcmp(published.values[1],"No"));MEM8(0x68A395)=1;Frame(0x51CF00);
+        g_edi=widget;MEM32(g_esp)=0x276723;MEM32(g_esp+4)=0x16;
+        const auto current=published.source;
+        queued={current.epoch,current.screen,current.owner,0,0,TRIAL_HF_CONTINUE};
+        MEM8(widget+0x14)=1;assert(!FrontendSetupContinueQuery()&&queued.kind);MEM8(widget+0x14)=0;
+        MEM32(widget+8)=0x255C40;assert(!FrontendSetupContinueQuery()&&queued.kind);MEM32(widget+8)=0x255920;
+        assert(FrontendSetupContinueQuery()&&!queued.kind);assert(!FrontendSetupContinueQuery());
+        queued={current.epoch-1,current.screen,current.owner,0,0,TRIAL_HF_CONTINUE};assert(!FrontendSetupContinueQuery());
+        queued={current.epoch,current.screen,current.owner,0,0,UC_HF_BACK};assert(!FrontendSetupContinueQuery()&&queued.kind==UC_HF_BACK);
+        g_ecx=g_esi=current.owner;ucrr_menu_list_enter();FrontendListEnter();ucrr_menu_list_hover();
+        MEM32(g_esp)=0x266848;MEM32(g_esp+4)=0x17;assert(hf_back_query());
+        name_keyboard_mode=false;Frame(0x51CF00);g_ecx=g_esi=current.owner;ucrr_menu_list_enter();FrontendListEnter();
+        assert(!presentation.visible&&!TrialFrontendHideListSprites());
+    }
+    name_keyboard_mode=true;MEM32(0x51CF00)=0;MEM32(0x60300C)=0x68A388;MEM32(0x603028)=0x82;
+    std::strcpy((char*)ram+0x606000,"NewFrontEnd-TimeLimit-1");MEM32(0x68A388)=600;Frame(0x51CF00);
+    assert(published.list_kind==10&&!std::strcmp(published.values[0],"10:00")&&!published.setup_help[0]);
+    MEM32(0x68A388)=610;Frame(0x51CF00);assert(!std::strcmp(published.values[0],"10:10"));
+    MEM32(0x60300C)=0x68A380;Frame(0x51CF00);assert(!TrialFrontendSupported(published)&&!presentation.visible);
+    std::copy(saved.begin(),saved.end(),ram+0x602000);MEM32(0x5096E0)=saved_settings;MEM32(0x509704)=saved_font;queued={};Frame(0x51D29C);
 }
 static void CheckManagerHandoff(){
     // Exercise the real shared guest manager/reset/publication sequence, not
@@ -879,6 +1049,52 @@ static void CheckObjectives(){
     assert(!std::memcmp(before.data(),ram+owner,before.size()));
     MEM32(owner)=0;g_ecx=owner;FrontendObjectivesEnter();assert(!frontend_objectives_owner);
 }
+
+// ORIGINAL_MULTIPLAYER_ARROW_PATH
+static void MultiplayerPickerChecks(){
+    // Earlier UI fixtures reuse the material mock memory; restore its draw state.
+    MEMF(0x44BF94)=1;MEMF(0x44C1F8)=.5f;
+    MEM32(0x5150B0)=0x660000;MEM32(0x660000)=0x660100;
+    MEM32(0x6601B4)=0x660400;MEM32(0x660148)=0x660404;
+    MEM32(0x660200)=0x660300;MEM32(0x660304)=0x660408;
+
+    const uint32_t owner=0x6d0000,wrapper=0x6d0100,manager=0x6d0200,screen=0x6d0300;
+    MEM32(manager+4)=screen;MEM8(manager+0x14)=0;MEM32(screen)=0x1234;
+    menu_manager=manager;menu_screen=screen;MEM32(owner)=0x489118;MEM32(owner+4)=0x51CED8;
+    MEM32(owner+0xC)=0x255960;MEM32(owner+0x14)=0;MEM32(owner+0x1C)=wrapper;
+    MEM32(wrapper)=0x485C84;MEM32(wrapper+4)=0;MEM32(0x485A18)=0x17;
+    for(unsigned i=0;i<9;++i){
+        MEM32(0x4FF104+i*4)=0x6d0400+i*128;
+        std::snprintf((char*)ram+0x6d0400+i*128,128,"MPMap-%u",i);
+        MEM32(0x501268+i*24+16)=0x7000+i;
+    }
+    name_keyboard_mode=true;g_ecx=owner;FrontendMultiplayerEnter();FrontendMultiplayerCapture();hf_publish();
+    assert(published.source.kind==TRIAL_HF_MULTILEVELS&&published.source.count==9&&published.source.selected==0);
+    const auto source=hf_view;g_esi=owner;
+    g_esp=0x6d1000;MEM32(g_esp)=0x27591E;MEM32(g_esp+4)=0x501268;
+    const auto saved=context;draws.clear();assert(FrontendMultiplayerBadge());
+    assert(!std::memcmp(&context,&saved,sizeof(context))&&draws.size()==4&&draws.back().texture==0x7000);
+    assert(draws.back().x==10&&draws.back().y==95&&draws.back().right==34&&draws.back().bottom==119);
+    MEM32(g_esp)=0x275995;assert(FrontendMultiplayerArrow());MEM32(g_esp)=0x27095F;assert(!FrontendMultiplayerArrow());
+    MEM32(g_esp)=0x275995;MEM32(g_esp+4)=4;
+    const uint32_t arrow_stack=g_esp;
+    __imp__sub_00259860(context,ram);assert(g_esp==arrow_stack+4&&!multiplayer_arrow_fallbacks);
+    g_esp=arrow_stack;name_keyboard_mode=false;__imp__sub_00259860(context,ram);
+    assert(g_esp==arrow_stack+4&&multiplayer_arrow_fallbacks==1);name_keyboard_mode=true;
+    queued={source.epoch,screen,owner,0x501268+48,2,UC_HF_SELECT};
+    assert(FrontendMultiplayerInput()&&MEM32(owner+0x14)==2&&MEM32(0x51CED8)==2);
+    queued={source.epoch,screen,owner,0x501268+48,2,UC_HF_ACTIVATE};
+    assert(!FrontendMultiplayerInput());g_esp=0x6d1000;MEM32(g_esp)=0x275AC1;MEM32(g_esp+4)=0x16;
+    assert(FrontendMultiplayerQuery());MEM32(g_esp)=0x270B2E;assert(!FrontendMultiplayerQuery());
+    queued={source.epoch-1,screen,owner,0x501268+24,1,UC_HF_SELECT};assert(!FrontendMultiplayerInput()&&MEM32(owner+0x14)==2);
+    queued={source.epoch,screen,owner,0x501268,0,UC_HF_BACK};assert(!FrontendMultiplayerInput());
+    MEM32(g_esp)=0x275B11;MEM32(g_esp+4)=0x17;assert(FrontendMultiplayerQuery());
+    name_keyboard_mode=false;assert(!FrontendMultiplayerQuery()&&!FrontendMultiplayerPresents());
+    name_keyboard_mode=true;MEM32(wrapper+4)=0x6d2000;assert(!FrontendMultiplayerQuery()&&!FrontendMultiplayerPresents());
+    MEM32(wrapper+4)=0;MEM32(owner+0xC)=0x1234;assert(!MultiplayerValid(owner));
+    queued={};multiplayer_action=0;multiplayer_owner=0;hf_reset();
+}
+
 int main(){
     g_esp=0x700000;
     MEMF(0x44BF94)=1;MEMF(0x44C1F8)=.5f;
@@ -913,6 +1129,9 @@ int main(){
         assert(MEM8(0x605204)==0xe7);
         char small[4]{};TrialFrontendUtf8("\xe9\xe9",small);assert(!std::strcmp(small,"\xc3\xa9"));
         TrialFrontendUtf8("\x81X",small);assert(!std::strcmp(small,"?X"));
+        std::memset(ram+0x605200,'A',400);MEM8(0x605200+400)=0;char help[512]{};
+        FrontendText(key,help);assert(std::strlen(help)==400&&!std::memcmp(help,ram+0x605200,401));
+        assert(!std::memcmp(&before,&context,sizeof(context)));
     }
     std::strcpy((char*)ram+0x605200,"Original localized row");
     for(uint32_t selector:{0x51D29Cu,0x51CFA4u,0x51D310u}){
@@ -927,6 +1146,10 @@ int main(){
         // A stale screen action cannot run a callback or rewrite selection.
         queued={s.epoch-1,s.screen,s.owner,s.rows[0].row,0,UC_HF_ACTIVATE};ucrr_menu_list_hover();assert(MEM32(selector)==1);
     }
+    CheckOnlineHubInput();
+    CheckMultiplayerHubPresentation();
+    CheckLiveSignedIn();
+    CheckMultiplayerSetup();
     CheckManagerHandoff();
     CheckControllerInfo();
     Frame(0x51D308);assert(!TrialFrontendSupported(published));
@@ -1014,5 +1237,6 @@ int main(){
     assert(!gate.Accept(2,true));assert(!gate.Accept(2,false));assert(gate.Accept(2,false));
     controller_fixture::Check();
     CheckProfiles();CheckDeleteProfile();CheckPauseQuit();CheckPauseQuit(0x267330);CheckPauseQuit(0x2672A0);CheckDifficultyDialog();CheckName();CheckProfileWarnings();CheckObjectives();
-    std::puts("frontend: original profile bounds/actions, typed-name source validation/cancel, source-owned actions, badge/completion, manager visual handoff, controller gates and localized PC profile warnings passed");
+    MultiplayerPickerChecks();
+    std::puts("frontend: original profile bounds/actions, typed-name source validation/cancel, source-owned actions, badge/completion, manager visual handoff, multiplayer map actions/art/arrow stack, controller gates and localized PC profile warnings passed");
 }

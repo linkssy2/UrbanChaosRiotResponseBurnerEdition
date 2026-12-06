@@ -37,6 +37,13 @@ static void Png(const std::filesystem::path& path,unsigned width,unsigned height
     CHECK(SUCCEEDED(frame->Commit()));CHECK(SUCCEEDED(encoder->Commit()));
 }
 static bool Same(const Image& a,const Image& b){return a.width==b.width&&a.height==b.height&&a.bgra==b.bgra;}
+static constexpr const char* online_icons[]={"friend.tga","friend_request.tga","friend_requested.tga",
+    "invitation_sent.tga","invitation_received.tga","speaker_off.tga","speaker_on.tga",
+    "speaker_speaking.tga","voice_attachment.tga","gun_icon.tga"};
+static constexpr const char* invalid_online_icons[]={"frontend\\frt_content\\friend.tga",
+    "frontend\\other\\icons\\friend.tga","frontend\\frt_content\\icons\\unknown.tga",
+    "frontend\\frt_content\\icons\\friend.tga.extra","frontend\\frt_content\\icons\\Friend.tga",
+    "frontend\\frt_content\\icons\\sub\\friend.tga","frontend\\frt_content\\icons\\friend_requested2.tga"};
 static void Identity() {
     const std::array<uint8_t,3> source{'a','b','c'};
     const char* digest="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -56,6 +63,8 @@ static void Identity() {
                          "lc_medal01smg.tga","reward_star.tga"})CHECK(BoundSprite(std::string("frontend\\frt_content\\")+name));
     for(const char* name:{"frontend\\frt_content\\level_image_01sm.tga","frontend\\other\\reward_star.tga",
                          "frontend\\frt_content\\lc_medal05.tga","frontend\\frt_content\\reward_star.tga.extra"})CHECK(!BoundSprite(name));
+    for(const char* leaf:online_icons)CHECK(BoundSprite(std::string("frontend\\frt_content\\icons\\")+leaf));
+    for(const char* name:invalid_online_icons)CHECK(!BoundSprite(name));
     Crop crop{};CHECK(Bounds(row,8,8,crop)&&crop.width==8&&crop.height==8);
     CHECK(Bounds(row,16,16,crop));CHECK(!Bounds(row,8,12,crop));CHECK(!Bounds(row,7,8,crop));
     CHECK(Bounds(row,6,6,crop));CHECK(Bounds(row,4,4,crop));CHECK(!Bounds(row,3,3,crop));
@@ -101,6 +110,17 @@ static void PlacementChecks(const std::filesystem::path& directory) {
     canvas.resize(32*24*4);Png(path,32,24,canvas);
     digest=Hex(Read(path));row.png_sha256=digest.c_str();
     CHECK(Load(row,directory,{},output,original));CHECK(Same(output,rectangular));
+    // Online symbols share the HUD fit: unrelated generated padding cannot
+    // change the original unequal margins or flatten the PNG's silhouette.
+    for(const char* leaf:online_icons) {
+        const auto name=std::string("frontend\\frt_content\\icons\\")+leaf;
+        auto icon=row;icon.name=name.c_str();
+        CHECK(Load(icon,directory,{},output,original));CHECK(Same(output,rectangular));
+        icon.alpha=AlphaPolicy::Source;output=sentinel;
+        CHECK(!Load(icon,directory,{},output,original));CHECK(Same(output,sentinel));
+        icon.alpha=AlphaPolicy::Png;icon.png_sha256="0000000000000000000000000000000000000000000000000000000000000000";
+        CHECK(!Load(icon,directory,{},output,original));CHECK(Same(output,sentinel));
+    }
     canvas.resize(32*16*4);Png(path,32,16,canvas);
     digest=Hex(Read(path));row.png_sha256=digest.c_str();
     auto fail=[&](const Artwork& bad,std::span<const uint8_t> src) {
@@ -108,6 +128,7 @@ static void PlacementChecks(const std::filesystem::path& directory) {
     };
     auto bad=row;bad.alpha=AlphaPolicy::Source;fail(bad,original);
     bad=row;bad.name="frontend\\fixture.tga";fail(bad,original);
+    for(const char* name:invalid_online_icons){bad=row;bad.name=name;fail(bad,original);}
     bad=row;bad.placement=Placement(99);fail(bad,original);
     fail(row,{});fail(row,std::span(original).first(original.size()-1));
     std::vector<uint8_t> empty(original.size());fail(row,empty);

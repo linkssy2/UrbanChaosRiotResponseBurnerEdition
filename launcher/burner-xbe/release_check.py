@@ -17,8 +17,8 @@ def version(text):
     if not match:
         return None
     number = tuple(int(value or 0) for value in match.groups())
-    # Public 0.3 follows 0.21; order this label as 0.30 to prevent downgrade prompts.
-    return (0, 30, number[2]) if number[:2] == (0, 3) else number
+    # Public 0.3/0.4 follow 0.21. Preserve historical tags; 0.3.1 bridges frozen 0.3 clients.
+    return (0, number[1] * 10, number[2]) if number[:2] in ((0, 3), (0, 4)) else number
 
 
 def format_message(result, language='en'):

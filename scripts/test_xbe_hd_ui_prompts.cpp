@@ -37,6 +37,14 @@ int main(){
         if(actions[row]>=0)CHECK(RowEqual(off,row,on,row)); // bindings stay native
         else CHECK(RowEqual(on,row,uc_hd_ui::buttons.bgra,row));
     }
+    auto navigation=keyboard;
+    for(unsigned i=0;i<4;++i){navigation.navigation_bindings[i]='I'+i;std::snprintf(navigation.navigation_labels[i],64,"%c",'I'+i);}
+    const auto navigation_off=Art(navigation,false),navigation_on=Art(navigation,true);
+    for(unsigned row:{5u,13u,14u,17u,18u,19u,20u})
+        CHECK(RowEqual(navigation_off,row,navigation_on,row)&&!RowEqual(navigation_on,row,on,row));
+    navigation.controller=true;for(unsigned i=0;i<12;++i)navigation.bindings[i]=i+1;
+    const auto navigation_controller=Art(navigation,true);
+    for(unsigned row:{5u,13u,14u,17u,18u,19u,20u})CHECK(RowEqual(navigation_controller,row,uc_hd_ui::buttons.bgra,row));
     auto orders=keyboard;orders.bindings[12]=4;std::strcpy(orders.labels[12],"Middle mouse");
     const auto orders_off=Art(orders,false),orders_on=Art(orders,true);
     for(unsigned row:{14u,19u,20u})

@@ -40,10 +40,15 @@ extern void TrialMenuKeysEnd();
 extern void TrialMenuKeysReset();
 #include "xbe_graphics_menu_context.h"
 #include "xbe_frontend_guest.inc"
+#include "xbe_multiplayer_menu_guest.inc"
 static bool MouseObject(uint32_t object){return menu_pointer_readable(object,0x694)&&MEM32(object+0x368)==0;}
 int TrialGuestHook(X86Context& ctx,uint8_t* base,unsigned op){
     regs=&ctx;ram=base;unsigned csr=_mm_getcsr();int result=0;
     switch(op){
+    case 42:FrontendMultiplayerEnter();break;
+    case 43:FrontendMultiplayerCapture();break;
+    case 44:result=FrontendMultiplayerInput();break;
+    case 45:result=FrontendMultiplayerArrow();break;
     case 38:FrontendObjectivesEnter();break;
     case 39:FrontendObjectivesLeave();break;
     case 40:FrontendObjectivesInput();break;
@@ -66,7 +71,7 @@ int TrialGuestHook(X86Context& ctx,uint8_t* base,unsigned op){
     case 2:ucrr_menu_list_enter();FrontendListEnter();break;case 3:GraphicsMenuCapture();ucrr_menu_list_leave();break;
     case 4:ucrr_menu_adjust_enter();break;case 5:ucrr_menu_adjust_leave();break;
     case 6:ucrr_menu_arrow_bounds();break;case 7:ucrr_menu_list_hover();break;
-    case 8:ucrr_menu_row_bounds();break;case 9:result=FrontendControllerInfoQuery()||FrontendObjectivesQuery()||FrontendNameQuery()||ucrr_menu_click_query();break;
+    case 8:ucrr_menu_row_bounds();break;case 9:result=FrontendSetupContinueQuery()||FrontendMultiplayerQuery()||FrontendControllerInfoQuery()||FrontendObjectivesQuery()||FrontendNameQuery()||ucrr_menu_click_query();break;
     case 10:ucrr_level_enter();break;case 11:ucrr_level_leave();break;
     case 12:result=ucrr_level_hover();break;case 13:ucrr_level_thumb_begin();break;
     case 14:ucrr_level_thumb_bounds();break;
@@ -90,7 +95,7 @@ int TrialGuestHook(X86Context& ctx,uint8_t* base,unsigned op){
                 }
             }
         }break;}
-    case 27:result=FrontendBadge();break;
+    case 27:result=FrontendMultiplayerBadge()||FrontendBadge();break;
     case 28:result=FrontendLevelReady()&&MEM32(g_esp)==0x27094E;break;
     case 29:FrontendNameEnter();break;
     case 30:result=FrontendNameInput();break;

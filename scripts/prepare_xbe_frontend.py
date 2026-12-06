@@ -20,10 +20,53 @@ def prepare(area):
     assert read(0x27212f,11)==bytes.fromhex('683017270050e8e613ffff')
     campaign_key=b'NewFrontend-Singleplayer-1\0'
     assert read(0x488df4,len(campaign_key))==campaign_key
-    # Hide the Xbox Live row by its stable localization key, preserving native indices.
+    # Qualify the Xbox Live localization key used to route the row to the Guide.
     assert read(0x272177,10)==bytes.fromhex('68605325006874554800')
     live_key=b'NewFrontEnd-Internet-2\0'
     assert read(0x485574,len(live_key))==live_key
+    # Original signed-in Live hub: Quick Match, OptiMatch, hosting and friends.
+    for address,text in [(0x485828,b'XBoxTRC-QuickGame-1\0'),(0x48589C,b'XBoxTRC-FindGame-1\0'),
+                         (0x485928,b'NewFrontEnd-HostGame-10\0'),(0x485884,b'NewFrontEnd-Friends-1\0')]:
+        assert read(address,len(text))==text
+    for address,hex_bytes in [(0x25644B,'68d06125006828584800'),(0x256460,'68d0602500689c584800'),
+                              (0x256479,'68405c25006828594800'),(0x256494,'68d04e25006884584800'),
+                              (0x25633A,'68d06025006810584800'),(0x25634F,'68405c25006828594800'),
+                              (0x256368,'68705525006810594800'),(0x2564B3,'68204f2500686c584800'),
+                              (0x2564CC,'68705525006810594800'),(0x2564E5,'68704f25006854584800')]:
+        assert read(address,10)==bytes.fromhex(hex_bytes)
+    for address,text in [(0x485810,b'NewFrontEnd-FindGame-1\0'),(0x485854,b'NewFrontEnd-Rankings-1\0'),
+                         (0x48583C,b'NewFrontEnd-LogOut-1\0')]:
+        assert read(address,len(text))==text
+    assert read(0x25651C,5)==bytes.fromhex('68201a2700')
+    # The original entry and account picker consult these exact network methods.
+    assert read(0x5AAB0,6)==bytes.fromhex('a1b4505100c3')
+    assert read(0x2C28F7,6)==bytes.fromhex('c70640f74800')
+    assert read(0x48F82C,4)==struct.pack('<I',0x2C2BE0)
+    assert read(0x48F7E8,4)==struct.pack('<I',0x2C9C40)
+    assert read(0x2C2BE0,7)==bytes.fromhex('8a81490b0000c3')
+    assert read(0x2C9C40,14)==bytes.fromhex('8a91780b000033c084d20f95c0c3')
+    assert read(0x27D207,20)==bytes.fromhex('8b804401000085c074328b108bc8ff92ec000000')
+    # Shared original setup factory, its value/flag bindings and Continue widget.
+    for address,size,digest in [
+        (0x255960,0x2E0,'800cf5413b6ed7dd9aba508e04a79edf7fe1d1678d8762a4e211cec90faec05e'),
+        (0x276690,0x110,'467e93353018e951b72b8a917c5e8ebb2e6d9875f887214446fadea4c4978d85')]:
+        assert hashlib.sha256(read(address,size)).hexdigest()==digest,hex(address)
+    assert read(0x2767D8,3)==bytes.fromhex('884814') # Widget ctor initializes byte+14 only.
+    for address,text in [(0x485794,'NewFrontEnd-TimeBias-1'),(0x48577C,'NewFrontEnd-TimeLimit-3'),
+        (0x485764,'NewFrontEnd-TimeLimit-1'),(0x485728,'Multiplayer-Help-5'),
+        (0x48570C,'NewFrontEnd-FriendlyFire-1'),(0x4856F0,'NewFrontEnd-MaxPlayers-1'),
+        (0x4856D4,'NewFrontEnd-PrivateSlots-1'),(0x485C58,'NewFrontEnd-Continue-1'),
+        (0x48771C,'Multiplayer-Help-1'),(0x487708,'Multiplayer-Help-3'),(0x4876A0,'Multiplayer-Help-4')]:
+        key=text.encode()+b'\0';assert read(address,len(key))==key,hex(address)
+    recent_key=b'NewFrontEnd-Recent-1\0'
+    assert read(0x48586C,len(recent_key))==recent_key
+    for address,hex_bytes in [(0x267791,'68407227006884584800'),
+                              (0x267F24,'68207227006884584800'),
+                              (0x27F0A1,'68807227006884584800')]:
+        assert read(address,10)==bytes.fromhex(hex_bytes)
+    for address,hex_bytes in [(0x2677A6,'6810a12700'),(0x267F39,'68f0a02700'),
+                              (0x27F0B6,'6850a12700')]:
+        assert read(address,5)==bytes.fromhex(hex_bytes)
     for va,data in [(0x270927,'e884e8ffff'),(0x270949,'e862e7ffff'),
                     (0x26f1b0,'558bec83e4f0'),(0x17b39,'8bf1'),(0x25c71f,'8bf157'),(0x25c89e,'e87d7a0100')]:
         assert read(va,len(bytes.fromhex(data)))==bytes.fromhex(data),hex(va)
@@ -54,7 +97,8 @@ def prepare(area):
         source=source.replace(original,body,1);path.write_text(source)
         warning_functions.append(body)
     assert set(struct.unpack('<4I',read(0x26f688,16)))=={0x26f621,0x26f653,0x26f5ee}
-    for name in ('xbe_frontend.h','xbe_frontend_guest.inc','xbe_frontend_text.h','xbe_coop_menu.h'):
+    for name in ('xbe_frontend.h','xbe_frontend_guest.inc','xbe_frontend_text.h','xbe_coop_menu.h',
+                 'xbe_online_game_menu.h','xbe_graphics_menu_context.h'):
         (out/name).write_text((local/name).read_text())
     (area/'src/compat/test_coop_menu.cpp').write_text((local/'test_xbe_coop_menu.cpp').read_text())
     # Drop only list-owned sprite submissions, retaining original row updates,
@@ -112,6 +156,16 @@ def prepare(area):
             assert body.count(marker)==1;body=body.replace(marker,replacement,1)
     modal.write_text(text.replace(original,body,1))
     guest=out/'hybrid_frontend_guest.inc';text=guest.read_text()
+    # The Live lobby begins with byte-backed Start/Kick rows (487644).
+    # Preserve their identities for the adjacent Friends route, but grant no
+    # native actions or presentation ownership over those original controls.
+    marker='        if(!hf_read_row(r))return;'
+    replacement='''        if(!hf_read_row(r)){
+            if(selection!=0x51D6D0||r->table!=0x487644||!hf_text(MEM32(r->row+8),r->label))return;
+            r->enabled=0;r->actions=0;
+        }'''
+    if replacement not in text:
+        assert text.count(marker)==1;text=text.replace(marker,replacement,1)
     marker='if(!ucrr_native_frontend_enabled()||!hf_settled()||hf_view.kind!=kind'
     replacement='if(!FrontendGuestOwns(owner,kind)||!ucrr_native_frontend_enabled()||!hf_settled()||hf_view.kind!=kind'
     if replacement not in text:
@@ -229,6 +283,10 @@ def prepare(area):
     text=text.replace(original,body,1)
     path.write_text(text)
     test=(local/'test_xbe_frontend.cpp').read_text()
+    network=(area/'generated/game/x86_recomp.75.cpp').read_text()
+    original_logon=re.search(r'X86_FUNC\(__imp__sub_002C2BE0\) \{.*?^\}',network,re.S|re.M)
+    assert original_logon and test.count('// ORIGINAL_LOGON_QUERY')==1
+    test=test.replace('// ORIGINAL_LOGON_QUERY',original_logon[0])
     assert test.count('// ORIGINAL_PROFILE_WARNING_PRESENTATION')==1
     test=test.replace('// ORIGINAL_PROFILE_WARNING_PRESENTATION','\n'.join(warning_functions))
     # The private fixture gets the user's actual four localized warning pairs.

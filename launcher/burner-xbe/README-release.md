@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.3
+# Urban Chaos: Riot Response - Burner Edition 0.4
 
 HD HUD is still a work in progress and has known prompt/display issues.
 Turn HD UI Off to use the original HUD, which works normally.
@@ -9,6 +9,14 @@ PC controls and menus. Original gameplay is statically recompiled from Xbox code
 XboxXBERecomp: https://github.com/TGP482/XboxXBERecomp
 
 ## This Update
+
+- Generated multiplayer level pictures, online status icons and multiplayer HUD
+  artwork are included in the normal Windows and Linux/Proton updates. No separate
+  HD pack is needed. The matching runtime also includes the updated menu prompts.
+  Your HD HUD and menus setting is preserved; Off continues to use the originals.
+  The optional HD game-world texture pack is unchanged.
+
+## Previously Included
 
 - RecompLauncher setup, launch, graphics settings and save-backup paths are now
   included in both packages. Under RecompLauncher, saves/settings live in
@@ -36,10 +44,22 @@ Co-op is experimental. Full-campaign progression, all character/action combinati
 helicopter sections and Proton co-op still need gameplay testing. The reported
 co-op aiming offset was corrected and confirmed in the user's test.
 
+## Updating from v0.3
+
+Install the offered 0.3.1 compatibility update first, reopen the launcher, then
+check for updates again to install 0.4. This fixes the old launcher version
+comparison; both steps preserve your saves, settings and installed game files.
+New installations can download 0.4 directly.
+
+In the standalone launcher, use Manage > Check for updates. On Linux, the native
+wrapper also supports `./burner.sh update`. RecompLauncher-managed installations
+use RecompLauncher's updater. The next launch synchronizes the bundled HD artwork
+into your selected game installation while keeping saves, settings and add-ons.
+
 ## Updating from v0.21
 
 The v0.21 standalone updater cannot accept the new RecompLauncher integration
-files. This first upgrade requires a manual download of the normal v0.3 package.
+files. This first upgrade requires a manual download of the current normal package.
 Close the game, extract the complete package to a new folder, then open Setup >
 SELECT GAME > USE EXISTING INSTALL and select the previous package or its
 GameData folder. Saves, settings and add-ons stay in that selected folder.
@@ -299,7 +319,11 @@ use Open Logs. Off by default; applies to the next game session. Files stay in
 this launcher's GameData/logs even if you selected another installation.
 Nothing is uploaded. Logs include setup errors/progress, runtime/system/device
 details, settings, existing runtime warnings/reports, FPS samples and exit code.
-They may include local paths and device names. Review before sharing.
+Online connection attempts also record bounded network counters, DNS results,
+NAT registration timeouts and state, direct/relay routing counts, and socket error
+codes. These online transport summaries omit account/console identities, addresses, keys,
+tickets and packet payloads. They use this same toggle; no separate capture is needed.
+Other logs may include local paths, network addresses and device names. Review before sharing.
 Turn logging off afterward; it can affect timing. Runtime logs are capped at
 64 MiB, setup logs at 8 MiB, with 30 files per category. Old logs are kept after
 disabling. A full/read-only disk can prevent recording. No heavy GPU captures,

@@ -1,4 +1,5 @@
 #include "xbe_frontend_text.h"
+#include "xbe_online_game_menu.h"
 #include "xbe_coop_pause.h"
 extern int xbox_KeyboardMode();
 // Native presentation submits identities to the original handlers. Profile
@@ -191,7 +192,7 @@ extern "C" int ucrr_native_frontend_enabled(){return 1;}
 extern "C" int ucrr_native_frontend_take_action(UcHybridFrontendAction* action){
     return action&&TrialFrontendTakeAction(*action);
 }
-static void FrontendText(const char* key,char (&out)[128]){
+template<size_t N> static void FrontendText(const char* key,char (&out)[N]){
     TrialFrontendUtf8(key,out);
     if(!*key||!regs||g_esp<0x10200)return;
     const uint32_t font=MEM32(0x509704);if(!menu_pointer_readable(font,16))return;
@@ -202,16 +203,77 @@ static void FrontendText(const char* key,char (&out)[128]){
     const uint32_t record=kernel::CallGuest(*regs,0x17B30,{scratch});
     if(menu_pointer_readable(record,0x38)&&MEM8(record+0x31)){
         const uint32_t variants=MEM32(record+0x34);
-        char text[128]{};
-        if(menu_pointer_readable(variants,12)&&hf_text(MEM32(variants),text))TrialFrontendUtf8(text,out);
+        char text[N]{};
+        if(menu_pointer_readable(variants,12)&&hf_inline(MEM32(variants),text,sizeof(text)))TrialFrontendUtf8(text,out);
     }
     *regs=saved;
+}
+static bool FrontendGuestLiveSignedIn(){
+    // 255360 rejects System Link mode; 27D1E0 uses the original +EC logon query.
+    const uint32_t game=MEM32(0x5150B4);
+    if(!menu_pointer_readable(game,0x148))return false;
+    const uint32_t network=MEM32(game+0x144);
+    return menu_pointer_readable(network,0xB79)&&MEM32(network)==0x48F740&&
+        MEM8(network+0xB49)&&!MEM8(network+0xB78);
+}
+static bool FrontendSetupValid(const UcHybridFrontendSnapshot& s){
+    if(!TrialMultiplayerSetup(s)||GraphicsMenuKind(s.owner)!=10||MEM32(s.owner+0xB4)!=0x2001||
+       MEM32(s.owner+0x58)!=s.count||s.back_action!=MEM32(0x485A18))return false;
+    const uint32_t settings=MEM32(0x5096E0);
+    if(!menu_pointer_readable(settings,0x3B1))return false;
+    const uint32_t offsets[]={std::strcmp(s.rows[0].label,"NewFrontEnd-TimeBias-1")?0x388u:0x38Cu,0x395,0x3B0,0x3A8,0x3AC};
+    for(unsigned i=0;i<s.count;++i){
+        const auto& row=s.rows[i];
+        if(row.row!=MEM32(s.owner+8+4*i)||!menu_pointer_readable(row.row,0x2C)||
+           MEM32(row.row)!=row.table||row.callback!=settings+offsets[i]||MEM32(row.row+0xC)!=row.callback)return false;
+        UcHybridFrontendRow current{};current.row=row.row;
+        if(!hf_read_row(&current)||std::strcmp(current.label,row.label))return false;
+        const uint32_t flags=MEM32(row.row+(i==1||i==2?0x1C:0x28));
+        const uint32_t expected[]={offsets[0]==0x38C?0x289u:0x82u,0x800,0,2,0x402};
+        if(flags!=expected[i])return false;
+    }
+    return true;
+}
+static void FrontendSetupValues(TrialFrontendFrame& frame){
+    const auto& s=frame.source;frame.setup_help[0]=0;
+    for(unsigned i=0;i<s.count;++i){
+        const auto& row=s.rows[i];
+        if(row.table==0x487684){FrontendText(row.value,frame.values[i]);continue;}
+        const int32_t value=int32_t(MEM32(row.callback));
+        if(MEM32(row.row+0x28)&0x80){
+            // Retail264040 formats absolute MM:SS; its slider conveys bias direction.
+            // Keep that direction visible in the native value when replacing the slider.
+            const uint64_t seconds=value<0?uint64_t(-int64_t(value)):uint64_t(value);
+            const char* sign=(MEM32(row.row+0x28)&0x200)&&value?(value<0?"-":"+"):"";
+            std::snprintf(frame.values[i],sizeof(frame.values[i]),"%s%02llu:%02llu",sign,
+                (unsigned long long)(seconds/60),(unsigned long long)(seconds%60));
+        }else std::snprintf(frame.values[i],sizeof(frame.values[i]),"%02d",value);
+    }
+    const auto& selected=s.rows[s.selected];
+    const uint32_t flags=MEM32(selected.row+(selected.table==0x487684?0x1C:0x28));
+    const uint32_t key=selected.table==0x487684?(flags&0x800?0x4876A0u:0):
+        flags&0x200?0x48771Cu:flags&0x400?0x487708u:0;
+    char name[128]{};if(key&&hf_text(key,name))FrontendText(name,frame.setup_help);
+}
+static bool FrontendSetupContinueQuery(){
+    const auto& s=hf_view;
+    if(!xbox_KeyboardMode()||s.screen!=menu_screen||!hf_settled()||!FrontendSetupValid(s)||
+       !FrontendGuestOwns(s.owner,UC_HF_LIST)||!menu_pointer_readable(g_esp,8)||
+       MEM32(g_esp)!=0x276723||MEM32(g_esp+4)!=0x16||!menu_pointer_readable(g_edi,0x18)||
+       MEM32(g_edi)!=0x489974||MEM32(g_edi+4)!=0x16||MEM32(g_edi+8)!=0x255920||
+       MEM32(g_edi+0xC)!=0x485C58||MEM32(g_edi+0x10)!=0x450958||MEM8(g_edi+0x14))return false;
+    // The original composite updates this widget BEFORE the settings list.
+    // Only inspect Continue here; leave row edits/back for the original list.
+    UcHybridFrontendAction a{};
+    return TrialFrontendTakeContinue(a)&&a.epoch==s.epoch&&a.screen==s.screen&&
+        a.owner==s.owner&&a.kind==TRIAL_HF_CONTINUE&&!a.row&&!a.index;
 }
 extern "C" void ucrr_native_frontend_publish(const UcHybridFrontendSnapshot* source){
     TrialFrontendFrame frame{};
     if(source){
         frame.source=*source;
         if(source->kind==UC_HF_LIST)frame.list_kind=GraphicsMenuKind(source->owner);
+        if(frame.list_kind==10&&!FrontendSetupValid(*source))frame.list_kind=0;
         if(source->kind==UC_HF_PROFILES){
             if(frontend_delete.dialog)frontend_delete={};
             for(unsigned i=0;i<4;++i)if(FrontendProfileCanDelete(source->owner,i))frame.profile_delete_mask|=1u<<i;
@@ -250,14 +312,17 @@ extern "C" void ucrr_native_frontend_publish(const UcHybridFrontendSnapshot* sou
             }
             if(frame.list_kind>=4&&frame.list_kind<=6)
                 for(unsigned i=0;i<source->count;++i)FrontendText(source->rows[i].value,frame.values[i]);
+            if(frame.list_kind==10)FrontendSetupValues(frame);
         }
     }
+    // Authentication can change without replacing a menu or its cached labels.
+    frame.online_signed_in=FrontendGuestLiveSignedIn();
     TrialFrontendPublish(frame);
 }
 static bool FrontendGuestOwns(uint32_t owner,uint32_t kind){
-    return (kind==UC_HF_LEVELS||kind==UC_HF_REWARD_BROWSER||kind==UC_HF_PROFILES||kind==TRIAL_HF_NAME||kind==UC_HF_OBJECTIVES||kind==TRIAL_HF_CONTROLLER||
+    return (kind==TRIAL_HF_MULTILEVELS||kind==UC_HF_LEVELS||kind==UC_HF_REWARD_BROWSER||kind==UC_HF_PROFILES||kind==TRIAL_HF_NAME||kind==UC_HF_OBJECTIVES||kind==TRIAL_HF_CONTROLLER||
         (kind==UC_HF_DIALOG&&(FrontendDeleteDialog(owner)||FrontendPauseDialog(owner)||FrontendDifficultyDialog(owner)))||
-        GraphicsMenuKind(owner))&&TrialFrontendOwns(owner,kind);
+        GraphicsMenuKind(owner)||(kind==UC_HF_LIST&&hf_view.owner==owner&&TrialOnlineMenu(hf_view)))&&TrialFrontendOwns(owner,kind);
 }
 
 static uint32_t frontend_objectives_owner,frontend_objectives_action;
@@ -345,7 +410,11 @@ static bool FrontendNameQuery(){
     frontend_name_cancel=0;return true;
 }
 static void FrontendListEnter(){
-    if(!GraphicsMenuKind(menu_owner))TrialFrontendPublish({});
+    const uint32_t kind=GraphicsMenuKind(menu_owner);
+    if((kind==8||kind==9||kind==10)&&hf_settled()){
+        hf_eligible_owner=menu_owner;hf_capture_list(menu_owner);hf_publish();
+    }
+    if(!GraphicsMenuKind(menu_owner)&&!(hf_view.owner==menu_owner&&TrialOnlineMenu(hf_view)))TrialFrontendPublish({});
 }
 thread_local uint32_t TrialFrontendProfileDrawOwner=0;
 thread_local bool TrialFrontendLevelDrawHidden=false;
@@ -374,7 +443,10 @@ bool TrialFrontendHideListSprites(){
     // submissions throughout mouse mode; the parent backdrop is outside this scope.
     const bool owned_pause=trial_coop::PauseOwner()>=0&&menu_owner&&
         TrialFrontendPresents(menu_owner,UC_HF_LIST);
-    return owned_pause||(xbox_KeyboardMode()&&(TrialFrontendLevelDrawHidden||(menu_owner&&GraphicsMenuKind(menu_owner))||
+    const uint32_t kind=menu_owner?GraphicsMenuKind(menu_owner):0;
+    const bool list=(kind>=1&&kind<=7)||((kind==8||kind==9||kind==10)&&
+        TrialFrontendPresents(menu_owner,UC_HF_LIST));
+    return owned_pause||(xbox_KeyboardMode()&&(TrialFrontendLevelDrawHidden||list||
         (TrialFrontendProfileDrawOwner&&TrialFrontendPresents(TrialFrontendProfileDrawOwner,UC_HF_PROFILES))));
 }
 static void FrontendRewardSidebar(){

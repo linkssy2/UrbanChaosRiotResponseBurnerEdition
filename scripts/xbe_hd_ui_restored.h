@@ -116,6 +116,11 @@ inline bool BoundSprite(std::string_view name) {
     for(const char* leaf:{"lc_medal01.tga","lc_medal02.tga","lc_medal03.tga","lc_medal04.tga",
                          "lc_medal01smg.tga","reward_star.tga"})
         if(name.starts_with("frontend\\frt_content\\")&&name.substr(21)==leaf)return true;
+    constexpr std::string_view icons="frontend\\frt_content\\icons\\";
+    for(const char* leaf:{"friend.tga","friend_request.tga","friend_requested.tga",
+                         "invitation_sent.tga","invitation_received.tga","speaker_off.tga",
+                         "speaker_on.tga","speaker_speaking.tga","voice_attachment.tga","gun_icon.tga"})
+        if(name.starts_with(icons)&&name.substr(icons.size())==leaf)return true;
     return false;
 }
 inline bool BlueThumbnail(const Artwork& row) {

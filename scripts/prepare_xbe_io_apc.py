@@ -9,6 +9,12 @@ def prepare(sdk, area):
     converter = source[start:end].replace(
         'KERNEL_EXPORT(301, RtlNtStatusToDosError, 1)',
         'static uint32_t NtStatusToDosError(uint32_t status)').replace('a[0]', 'status')
+    # XNet passes HRESULT_FROM_WIN32(ERROR_IO_PENDING) through this export.
+    # Preserve its embedded Win32 code instead of turning pending I/O into 317.
+    assert converter.count('    switch (status) {') == 1
+    converter = converter.replace('    switch (status) {',
+        '    if ((status & 0xFFFF0000u) == 0x80070000u) return status & 0xFFFFu;\n'
+        '    switch (status) {', 1)
     adapter = '''
 KERNEL_EXPORT(301, RtlNtStatusToDosError, 1) { return NtStatusToDosError(a[0]); }
 

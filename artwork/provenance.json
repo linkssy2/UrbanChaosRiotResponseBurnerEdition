@@ -742,6 +742,408 @@
       ],
       "tool": "builtin image_gen",
       "prompt": "Faithfully restore this tiny original video game HUD weapon icon into crisp high-resolution replacement artwork. It depicts a compact futuristic black and dark teal police taser, horizontal left-facing side view, bulbous rounded short orange/brass electrodes on LEFT, slender black rectangular body to right, pale metallic ribbed battery/grip band at RIGHT, small restrained red and blue accents. No pistol grip. The reference is the sole authority for shape, orientation, proportions, dark materials and details. Preserve the entire outer silhouette and exact aspect ratio of the visible object, including the width and length of each part; do not redesign or add pieces. Flat readable game inventory icon with restrained metallic shading and fine antialiased edges, no photographic background, no scenery, no pedestal, no ground shadow, no glow, no text, no border, no labels. Preserve the original left-facing orientation. Center the complete isolated object with a modest clear margin in a wide landscape canvas, transparent background. Improve detail carefully while retaining the distinctive original 2006 game aesthetic. This is one icon, not a sprite sheet."
+    },
+    {
+      "file": "hd-ui/multiplayer-mp01-restored-v2.png",
+      "sha256": "7314e042a207e69483ea0a17ba24e046c636948f87df45a562be4f1b7062ba49",
+      "original_texture_names": [
+        "frontend\\frt_content\\level_image_mp01%24b%.tga",
+        "frontend\\frt_content\\level_image_mp01sm.tga",
+        "frontend\\frt_content\\level_image_mp01smg.tga"
+      ],
+      "tool": "builtin image_gen.imagegen",
+      "prompt": "Use case: precise-object-edit. Image 1 is the edit target: the existing HD game-menu MP01 Eastside Docks artwork. Image 2 is the original low-resolution game artwork and proves the intended scene. Make exactly one correction to Image 1: completely remove the small SECOND running fighter in the mid-background below the large foreground shotgun (near center-bottom, behind the main character's hands). Restore the dock yard structures, railings, cables, sky and ground that should occupy his small silhouette, matching the original reference and the surrounding HD image. The scene contains ONLY ONE person: the large foreground masked fighter at left holding the shotgun. Preserve that foreground person, all of his details, pose, size, orientation, gun, hands and clothing exactly. Preserve the entire existing camera angle, perspective, sky, architecture, railings, red beams, palette, scanline texture, edge fade, border, square framing and transparent pixels. Do not add any new people, silhouettes, shadows, figures or objects. Do not redesign or redraw other parts. This is a targeted background-object removal, not a new scene. Output one square high-resolution RGBA image with the existing transparency preserved.",
+      "revision_history": [
+        {
+          "file": "hd-ui/multiplayer-mp01-restored.png",
+          "sha256": "65dd0e95e24d292fa23680ec7fd3af98c2fa84006419b232728e53459b8e5757",
+          "original_texture_names": [
+            "frontend\\frt_content\\level_image_mp01%24b%.tga",
+            "frontend\\frt_content\\level_image_mp01sm.tga",
+            "frontend\\frt_content\\level_image_mp01smg.tga"
+          ],
+          "tool": "builtin image_gen",
+          "prompt": "Use case: precise-object-edit. This original square game-menu photograph texture is the edit target. Restore this exact image at high resolution, ideally 1024x1024, preserving composition, camera, object silhouettes and positions, crop, lighting, color palette, fine horizontal scanlines and faded textured border. Keep all existing scene/background content; transparency only for the original transparent edge/gutter areas. Reconstruct compressed detail conservatively in the same gritty 2000s game appearance as the existing single-player restorations. No new objects, lettering, badges, figures, frame, logos, bloom or cinematic redesign. Flat square texture only. Preserve original alpha treatment. Preserve the two original masked armed figures on the outdoor dock: large red-marked masked figure at left foreground holding a dark rifle across the frame, smaller figure center-right with the long diagonal weapon. Keep pale blue sky, masonry and wooden walkway perspective and exact poses."
+        }
+      ],
+      "revision_provenance": "output/hd-ui/multiplayer/mp01-provenance-v2.json",
+      "revision_reason": "Removed invented second background fighter; original contains one foreground fighter."
+    },
+    {
+      "file": "hd-ui/multiplayer-mp02-restored.png",
+      "sha256": "2907cfb1fa50c536ea3ab5359e3be4550a974e21f52f28ccfb41d3d844122923",
+      "original_texture_names": [
+        "frontend\\frt_content\\level_image_mp02%24b%.tga",
+        "frontend\\frt_content\\level_image_mp02sm.tga",
+        "frontend\\frt_content\\level_image_mp02smg.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. This original square game-menu photograph texture is the edit target. Restore this exact image at high resolution, ideally 1024x1024, preserving composition, camera, object silhouettes and positions, crop, lighting, color palette, fine horizontal scanlines and faded textured border. Keep all existing scene/background content; transparency only for the original transparent edge/gutter areas. Reconstruct compressed detail conservatively in the same gritty 2000s game appearance as the existing single-player restorations. No new objects, lettering, badges, figures, frame, logos, bloom or cinematic redesign. Flat square texture only. Preserve original alpha treatment. Preserve the large dark-uniformed police figure on the right aiming the long gun left, helmet and visor, black tactical clothing and small existing chest lettering shape. Keep warm orange explosion at left, cropped original figure at far left and brick industrial buildings. Keep exact pose, weapon silhouette, perspective and golden-brown palette; no invented readable writing."
+    },
+    {
+      "file": "hd-ui/multiplayer-mp03-restored.png",
+      "sha256": "62aca1a0af411a5811710b2afa789502f5046a8ab06d9dbce7c70e839522a6f5",
+      "original_texture_names": [
+        "frontend\\frt_content\\level_image_mp03%24b%.tga",
+        "frontend\\frt_content\\level_image_mp03sm.tga",
+        "frontend\\frt_content\\level_image_mp03smg.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. This original square game-menu photograph texture is the edit target. Restore this exact image at high resolution, ideally 1024x1024, preserving composition, camera, object silhouettes and positions, crop, lighting, color palette, fine horizontal scanlines and faded textured border. Keep all existing scene/background content; transparency only for the original transparent edge/gutter areas. Reconstruct compressed detail conservatively in the same gritty 2000s game appearance as the existing single-player restorations. No new objects, lettering, badges, figures, frame, logos, bloom or cinematic redesign. Flat square texture only. Preserve original alpha treatment. Preserve the close masked figure on the right with raised arm and orange sleeves, the large dark riot shield across upper frame, original red-marked white hockey mask, and the second dark-clad figure/gun cropped at left. Keep alley buildings and trees behind, exact pose and foreshortening. Do not invent additional equipment or mask holes."
+    },
+    {
+      "file": "hd-ui/multiplayer-mp04-restored.png",
+      "sha256": "d8443a293f12a4e19be97a94d84413b73f5dc0609298c067196f6b7640b9d674",
+      "original_texture_names": [
+        "frontend\\frt_content\\level_image_mp04%24b%.tga",
+        "frontend\\frt_content\\level_image_mp04sm.tga",
+        "frontend\\frt_content\\level_image_mp04smg.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Asset type: square multiplayer map preview and matching level-selection icon for Urban Chaos Riot Response. Image 1 is the exact original edit target, not merely inspiration. Image 2 is an approved single-player restoration and is STYLE ONLY: do not borrow its scene or objects. Restore Image 1 at high resolution, ideally 1024x1024, matching the conservative detailed restoration treatment of Image 2. Preserve exact composition, camera, subject count, poses, object silhouettes/positions, square crop, lighting, original color palette, fine horizontal scanlines and faded textured border. Retain the complete original pictured scene/background; transparency is only for the original transparent edge/gutter areas, never remove the photographed background. Reconstruct compressed detail conservatively in the same gritty 2000s game appearance. Do not add objects, lettering, badges, figures, new frames, logos, bloom, or cinematic redesign. Flat square texture image only, no mockup. Preserve original alpha treatment. Retain the close cropped red-and-black clothed arm and black glove across the large left foreground, and the black-uniformed officer in dark cap/eyewear aiming toward the foreground at right, with the same brick wall, pale floor, distance and original poses."
+    },
+    {
+      "file": "hd-ui/multiplayer-mp05-restored.png",
+      "sha256": "aa3fc6379d85b213484ee64275234eee444c5f57a0357fa1ebc37a46de240e66",
+      "original_texture_names": [
+        "frontend\\frt_content\\level_image_mp05%24b%.tga",
+        "frontend\\frt_content\\level_image_mp05sm.tga",
+        "frontend\\frt_content\\level_image_mp05smg.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Asset type: square multiplayer map preview and matching level-selection icon for Urban Chaos Riot Response. Image 1 is the exact original edit target, not merely inspiration. Image 2 is an approved single-player restoration and is STYLE ONLY: do not borrow its scene or objects. Restore Image 1 at high resolution, ideally 1024x1024, matching the conservative detailed restoration treatment of Image 2. Preserve exact composition, camera, subject count, poses, object silhouettes/positions, square crop, lighting, original color palette, fine horizontal scanlines and faded textured border. Retain the complete original pictured scene/background; transparency is only for the original transparent edge/gutter areas, never remove the photographed background. Reconstruct compressed detail conservatively in the same gritty 2000s game appearance. Do not add objects, lettering, badges, figures, new frames, logos, bloom, or cinematic redesign. Flat square texture image only, no mockup. Preserve original alpha treatment. Retain the enormous painted mask/face on the right with its white, blue-black and red markings and visible eyes, the same cropped patterned clothing, and the exact dark raised concrete/industrial structure on the left. Preserve this asymmetric collage-like original framing and every existing face marking, without new writing."
+    },
+    {
+      "file": "hd-ui/multiplayer-mp06-restored.png",
+      "sha256": "36abbefcb24ef2ffcf84fae10671f090ba0bb409aa6c7205fcff276c0c8cba72",
+      "original_texture_names": [
+        "frontend\\frt_content\\level_image_mp06%24b%.tga",
+        "frontend\\frt_content\\level_image_mp06sm.tga",
+        "frontend\\frt_content\\level_image_mp06smg.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Asset type: square multiplayer map preview and matching level-selection icon for Urban Chaos Riot Response. Image 1 is the exact original edit target, not merely inspiration. Image 2 is an approved single-player restoration and is STYLE ONLY: do not borrow its scene or objects. Restore Image 1 at high resolution, ideally 1024x1024, matching the conservative detailed restoration treatment of Image 2. Preserve exact composition, camera, subject count, poses, object silhouettes/positions, square crop, lighting, original color palette, fine horizontal scanlines and faded textured border. Retain the complete original pictured scene/background; transparency is only for the original transparent edge/gutter areas, never remove the photographed background. Reconstruct compressed detail conservatively in the same gritty 2000s game appearance. Do not add objects, lettering, badges, figures, new frames, logos, bloom, or cinematic redesign. Flat square texture image only, no mockup. Preserve original alpha treatment. Retain the black-uniformed officer's cropped profile/cap and extended arm at right, the original diagonally flung figure at left, the orange-yellow fire/explosion across the center/background and brick structure at upper left. Preserve every limb and silhouette in its original location and original scene orientation."
+    },
+    {
+      "file": "hd-ui/multiplayer-mp07-restored.png",
+      "sha256": "a31cb17d97b822bdb6ca8f6b40010934ce1cc60c1e11b71482a10944ed335942",
+      "original_texture_names": [
+        "frontend\\frt_content\\level_image_mp07%24b%.tga",
+        "frontend\\frt_content\\level_image_mp07sm.tga",
+        "frontend\\frt_content\\level_image_mp07smg.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. The attached original square Urban Chaos game-menu photograph texture is the edit target, not merely inspiration. Faithfully restore this exact image at high resolution, ideally 1024x1024, preserving its composition, camera, object silhouettes and positions, crop, lighting, color palette, fine horizontal scanlines and faded textured border. Keep all existing photographed scene/background content; transparency is only for the original transparent edge/gutter areas, never remove the photographed background. Reconstruct compressed detail conservatively in the same gritty 2000s game appearance. Do not add objects, lettering, badges, new figures, a new frame, logos, bloom or cinematic redesign. Existing tiny writing remains indistinct at its original size rather than adding invented text. Flat square texture image only. Preserve existing alpha treatment. Keep the two dark armed figures framing the left and lower-right foreground, aiming across the pale industrial canal walkway, railings, warehouse buildings and bright grey skyline. Preserve the diagonal lower-left warning signs and their small unreadable red writing, exact foreground silhouette framing, wet steel and cold grey-blue tones."
+    },
+    {
+      "file": "hd-ui/multiplayer-mp08-restored.png",
+      "sha256": "7140d708e2d0918c9c59aeca89c6384016a81998a982b2dfe28aef1eebf2ae6f",
+      "original_texture_names": [
+        "frontend\\frt_content\\level_image_mp08%24b%.tga",
+        "frontend\\frt_content\\level_image_mp08sm.tga",
+        "frontend\\frt_content\\level_image_mp08smg.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. The attached original square Urban Chaos game-menu photograph texture is the edit target, not merely inspiration. Faithfully restore this exact image at high resolution, ideally 1024x1024, preserving its composition, camera, object silhouettes and positions, crop, lighting, color palette, fine horizontal scanlines and faded textured border. Keep all existing photographed scene/background content; transparency is only for the original transparent edge/gutter areas, never remove the photographed background. Reconstruct compressed detail conservatively in the same gritty 2000s game appearance. Do not add objects, lettering, badges, new figures, a new frame, logos, bloom or cinematic redesign. Existing tiny writing remains indistinct at its original size rather than adding invented text. Flat square texture image only. Preserve existing alpha treatment. Keep the central dark-clothed armed man facing the camera in the same full-body cropped pose, with his left-side hand and gun raised toward the viewer and his other raised weapon extending toward the upper right. Preserve his exact head/face silhouette, belt, bent arms, dark trousers, green-brown metal platforms, railings and industrial sewage surroundings, with the same dim olive palette and original pale highlight behind his head."
+    },
+    {
+      "file": "hd-ui/multiplayer-mp09-restored.png",
+      "sha256": "0600e23fcc11d6b45e6974567285558122cb8c4383e0a874adc836cce65a41c0",
+      "original_texture_names": [
+        "frontend\\frt_content\\level_image_mp09%24b%.tga",
+        "frontend\\frt_content\\level_image_mp09sm.tga",
+        "frontend\\frt_content\\level_image_mp09smg.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. The attached original square Urban Chaos game-menu photograph texture is the edit target, not merely inspiration. Faithfully restore this exact image at high resolution, ideally 1024x1024, preserving its composition, camera, object silhouettes and positions, crop, lighting, color palette, fine horizontal scanlines and faded textured border. Keep all existing photographed scene/background content; transparency is only for the original transparent edge/gutter areas, never remove the photographed background. Reconstruct compressed detail conservatively in the same gritty 2000s game appearance. Do not add objects, lettering, badges, new figures, a new frame, logos, bloom or cinematic redesign. Existing tiny writing remains indistinct at its original size rather than adding invented text. Flat square texture image only. Preserve existing alpha treatment. Keep the large masked figure cropped on the right, with the same pale mask, dark eye openings and vertical red marking, dark vest and visible bare upper arm. Preserve the long dark horizontal weapon/railing shapes across the bottom, brick building along the right, distant urban facades across the middle and bright amber-yellow sunset in the upper-left. Keep the exact mask silhouette, crop, warm lighting and faded scanline treatment."
+    },
+    {
+      "file": "hd-ui/multiplayer-online-invitation_sent-restored.png",
+      "sha256": "88d3489f92fc445df2406bb7331416e00f5dd070e0178d5b97b464ca11cfc1ce",
+      "original_texture_names": [
+        "frontend\\frt_content\\icons\\invitation_sent.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Restore this exact original Xbox game interface icon at high resolution, on a square 1024x1024 fully transparent canvas. Keep the same canvas-relative placement, unequal transparent padding, silhouette, shapes, colors, opacity, material/shading and recognizable meaning as the reference. Reconstruct clean edges and subtle original grey-blue shading; retain the restrained flat game HUD appearance. Do not redesign it, make it colorful or glossy, add 3D depth, invent text, add shadows outside the silhouette, add a backdrop, a checkerboard or decorative frame. This icon will be downsampled to128x128, so preserve crisp legibility and simple original forms. The original circular envelope invitation-sent symbol and outgoing arrow. Preserve the orientation and exact component arrangement."
+    },
+    {
+      "file": "hd-ui/multiplayer-online-invitation_received-v3-restored.png",
+      "sha256": "be8a6debbd1a7075ca1b93d2de02f04d45362fd27b7a345ff7c5401246dace37",
+      "original_texture_names": [
+        "frontend\\frt_content\\icons\\invitation_received.tga"
+      ],
+      "tool": "builtin image_gen.imagegen",
+      "prompt": "Use case: precise-object-edit. Image1 is the edit target, an HD silver-blue envelope inside a silver-blue ring; Image2 is the original small game icon, used to confirm the silhouette and empty negative spaces. Change ONLY the alpha/background of Image1: remove ALL cloudy/mottled white/gray haze, wash, reflection, glow and shadow everywhere outside the ring AND in every empty gap between ring and envelope. Those areas must be genuinely completely transparent with alpha ZERO, not translucent white or black. The ONLY visible solid geometry is the circular ring and the tilted envelope, including their existing dark clean outlines and subtle silver-blue face shading. The upper crescent-shaped gap between the envelope and the ring must be fully transparent, as must left/right/bottom gaps and all exterior margins. Keep exact ring thickness, envelope orientation, envelope flap lines, original shape, size, canvas-relative placement and shading. No arrow, no new hole in envelope, no new shape, no shadow or glow, no visible background or checkerboard. Preserve smooth normal antialiasing ONLY immediately at the solid shapes' edges. Output one high-resolution square RGBA sprite, isolated on a truly transparent background.",
+      "revision_history": [
+        {
+          "file": "hd-ui/multiplayer-online-invitation_received-restored.png",
+          "sha256": "30894a3e2dc381834418cf9d75b401418ab78157338ecc7cb1bf87dc2a4e2d44",
+          "original_texture_names": [
+            "frontend\\frt_content\\icons\\invitation_received.tga"
+          ],
+          "tool": "builtin image_gen",
+          "prompt": "Use case: precise-object-edit. Restore this exact original Xbox game interface icon at high resolution, on a square 1024x1024 fully transparent canvas. Keep the same canvas-relative placement, unequal transparent padding, silhouette, shapes, colors, opacity, material/shading and recognizable meaning as the reference. Reconstruct clean edges and subtle original grey-blue shading; retain the restrained flat game HUD appearance. Do not redesign it, make it colorful or glossy, add 3D depth, invent text, add shadows outside the silhouette, add a backdrop, a checkerboard or decorative frame. This icon will be downsampled to128x128, so preserve crisp legibility and simple original forms. The original circular envelope invitation-received symbol and incoming arrow. Preserve this exact variant and the arrow direction."
+        }
+      ],
+      "revision_provenance": "output/hd-ui/multiplayer/online-invitation_received-v3-provenance.json",
+      "revision_reason": "Restore original icon shape and genuine transparent gaps after prepared-output comparison."
+    },
+    {
+      "file": "hd-ui/multiplayer-online-friend_requested-restored.png",
+      "sha256": "8c738ec62ae59c5b4b7d8493edb4a9e8c903b17812c8b249aacf94c48816f6a4",
+      "original_texture_names": [
+        "frontend\\frt_content\\icons\\friend_requested.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Restore this exact original Xbox game interface icon at high resolution, on a square 1024x1024 fully transparent canvas. Keep the same canvas-relative placement, unequal transparent padding, silhouette, shapes, colors, opacity, material/shading and recognizable meaning as the reference. Reconstruct clean edges and subtle original grey-blue shading; retain the restrained flat game HUD appearance. Do not redesign it, make it colorful or glossy, add 3D depth, invent text, add shadows outside the silhouette, add a backdrop, a checkerboard or decorative frame. This icon will be downsampled to128x128, so preserve crisp legibility and simple original forms. The original circular friend/person requested-state symbol. Preserve this exact variant, ring shape, person silhouette and any arrow/gaps; do not substitute the other friend-request icon."
+    },
+    {
+      "file": "hd-ui/multiplayer-online-friend_request-restored.png",
+      "sha256": "59a0f86a86308139381c90f276ea261c683d29f3a9992d6abe3ac6b07b6219ca",
+      "original_texture_names": [
+        "frontend\\frt_content\\icons\\friend_request.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Restore this exact original Xbox game interface icon at high resolution, on a square 1024x1024 fully transparent canvas. Keep the same canvas-relative placement, unequal transparent padding, silhouette, shapes, colors, opacity, material/shading and recognizable meaning as the reference. Reconstruct clean edges and subtle original grey-blue shading; retain the restrained flat game HUD appearance. Do not redesign it, make it colorful or glossy, add 3D depth, invent text, add shadows outside the silhouette, add a backdrop, a checkerboard or decorative frame. This icon will be downsampled to128x128, so preserve crisp legibility and simple original forms. The original circular friend/person request symbol with its surrounding curved arrow. Preserve direction of arrow, ring gaps, person shape and every component."
+    },
+    {
+      "file": "hd-ui/multiplayer-online-friend-restored.png",
+      "sha256": "092b664f9eb447670599d04393bb7f1f4da8057e125478cfb18fc80f7d34b3c2",
+      "original_texture_names": [
+        "frontend\\frt_content\\icons\\friend.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Restore this exact original Xbox game interface icon at high resolution, on a square 1024x1024 fully transparent canvas. Keep the same canvas-relative placement, unequal transparent padding, silhouette, shapes, colors, opacity, material/shading and recognizable meaning as the reference. Reconstruct clean edges and subtle original grey-blue shading; retain the restrained flat game HUD appearance. Do not redesign it, make it colorful or glossy, add 3D depth, invent text, add shadows outside the silhouette, add a backdrop, a checkerboard or decorative frame. This icon will be downsampled to128x128, so preserve crisp legibility and simple original forms. The small original pale circular head over a tapering grey-blue triangular person body. Preserve the small occupied area and large transparent padding."
+    },
+    {
+      "file": "hd-ui/multiplayer-online-gun_icon-v2-restored.png",
+      "sha256": "a928faddedddcbd2c85adddef1c73b5ba97144040b0d4f5e1572d66dda20efbb",
+      "original_texture_names": [
+        "frontend\\frt_content\\icons\\gun_icon.tga"
+      ],
+      "tool": "builtin image_gen.imagegen",
+      "prompt": "Use case: precise-object-edit. Image1 is the current generated HD icon to correct; Image2 is the authoritative original 32px game icon for exact shape and transparency. Make the following narrowly targeted fidelity correction, preserving everything else and the transparent square canvas. Remove ONLY the small invented black square/dot from the pistol grip area to the right of the trigger opening, replacing it with uninterrupted matching pale-grey body color. Keep the actual trigger-guard opening, black outline, barrel pointing left, silhouette, current padding, gradient and transparent background unchanged. The original source has no grip-dot symbol.",
+      "revision_history": [
+        {
+          "file": "hd-ui/multiplayer-online-gun_icon-restored.png",
+          "sha256": "23d82715ab07d6607275ea9d04daf0a399e303c8be3746187e7386f186697102",
+          "original_texture_names": [
+            "frontend\\frt_content\\icons\\gun_icon.tga"
+          ],
+          "tool": "builtin image_gen",
+          "prompt": "Use case: precise-object-edit. Restore this exact original Xbox game interface icon at high resolution, on a square 1024x1024 fully transparent canvas. Keep the same canvas-relative placement, unequal transparent padding, silhouette, shapes, colors, opacity, material/shading and recognizable meaning as the reference. Reconstruct clean edges and subtle original grey-blue shading; retain the restrained flat game HUD appearance. Do not redesign it, make it colorful or glossy, add 3D depth, invent text, add shadows outside the silhouette, add a backdrop, a checkerboard or decorative frame. This icon will be downsampled to128x128, so preserve crisp legibility and simple original forms. The original small pale side-profile pistol with dark interior cuts and original orientation. Preserve barrel direction, silhouette and holes; no realistic new weapon details."
+        }
+      ],
+      "revision_provenance": "output/hd-ui/multiplayer/online-gun_icon-v2-provenance.json",
+      "revision_reason": "Restore original icon shape and genuine transparent gaps after prepared-output comparison."
+    },
+    {
+      "file": "hd-ui/multiplayer-online-voice_attachment-restored.png",
+      "sha256": "966b150ea89c9a02e02e12ef53fb6fc5369569449c5948c0849463df275d7c01",
+      "original_texture_names": [
+        "frontend\\frt_content\\icons\\voice_attachment.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Restore this exact original Xbox game interface icon at high resolution, on a square 1024x1024 fully transparent canvas. Keep the same canvas-relative placement, unequal transparent padding, silhouette, shapes, colors, opacity, material/shading and recognizable meaning as the reference. Reconstruct clean edges and subtle original grey-blue shading; retain the restrained flat game HUD appearance. Do not redesign it, make it colorful or glossy, add 3D depth, invent text, add shadows outside the silhouette, add a backdrop, a checkerboard or decorative frame. This icon will be downsampled to128x128, so preserve crisp legibility and simple original forms. The original pale outlined circle surrounding a V-shaped voice-attachment symbol. Preserve the exact V shape and circular outline."
+    },
+    {
+      "file": "hd-ui/multiplayer-online-speaker_off-v2-restored.png",
+      "sha256": "47a725225c70b36a345fe174bc80da562560a2f6b0d8e64840e0c4a142266c8c",
+      "original_texture_names": [
+        "frontend\\frt_content\\icons\\speaker_off.tga"
+      ],
+      "tool": "builtin image_gen.imagegen",
+      "prompt": "Use case: precise-object-edit. Image1 is the current generated HD icon to correct; Image2 is the authoritative original 32px game icon for exact shape and transparency. Make the following narrowly targeted fidelity correction, preserving everything else and the transparent square canvas. Restore the missing loudspeaker body beneath/behind the red X, matching the original source: left-facing cone, narrow connection and clearly visible pale rectangular driver/body at the RIGHT of the red X. The current candidate incorrectly reduces the speaker to an arc and wedge. Preserve the original left sound-wave arc, exact red X, right white speaker block, orientation and component placement; keep grey-white speaker shading and black outlines. Background and gaps genuinely transparent. Do not add more symbols.",
+      "revision_history": [
+        {
+          "file": "hd-ui/multiplayer-online-speaker_off-restored.png",
+          "sha256": "18e955ba4a8be7561a90d44c2a7b807b24659586629d1bd4f737ccb35c9509fe",
+          "original_texture_names": [
+            "frontend\\frt_content\\icons\\speaker_off.tga"
+          ],
+          "tool": "builtin image_gen",
+          "prompt": "Use case: precise-object-edit. Restore this exact original Xbox game interface icon at high resolution, on a square 1024x1024 fully transparent canvas. Keep the same canvas-relative placement, unequal transparent padding, silhouette, shapes, colors, opacity, material/shading and recognizable meaning as the reference. Reconstruct clean edges and subtle original grey-blue shading; retain the restrained flat game HUD appearance. Do not redesign it, make it colorful or glossy, add 3D depth, invent text, add shadows outside the silhouette, add a backdrop, a checkerboard or decorative frame. This icon will be downsampled to128x128, so preserve crisp legibility and simple original forms. The original grey-white loudspeaker crossed with a red X. Preserve the red X and loudspeaker placement and original asymmetrical padding."
+        }
+      ],
+      "revision_provenance": "output/hd-ui/multiplayer/online-speaker_off-v2-provenance.json",
+      "revision_reason": "Restore original icon shape and genuine transparent gaps after prepared-output comparison."
+    },
+    {
+      "file": "hd-ui/multiplayer-online-speaker_on-restored.png",
+      "sha256": "793fca385d83fe2a42029feb4c35eeaa8a8b235d968493c4b5609f2dcba9ec5e",
+      "original_texture_names": [
+        "frontend\\frt_content\\icons\\speaker_on.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Restore this exact original Xbox game interface icon at high resolution, on a square 1024x1024 fully transparent canvas. Keep the same canvas-relative placement, unequal transparent padding, silhouette, shapes, colors, opacity, material/shading and recognizable meaning as the reference. Reconstruct clean edges and subtle original grey-blue shading; retain the restrained flat game HUD appearance. Do not redesign it, make it colorful or glossy, add 3D depth, invent text, add shadows outside the silhouette, add a backdrop, a checkerboard or decorative frame. This icon will be downsampled to128x128, so preserve crisp legibility and simple original forms. The original small grey-white loudspeaker, with no sound waves and no X. Preserve its exact shape and original right-heavy placement."
+    },
+    {
+      "file": "hd-ui/multiplayer-online-speaker_speaking-restored.png",
+      "sha256": "be788b877aaa4a9f1306ce8731c1c8ce4b42232ddc361ad61e7748f4d7aa9e76",
+      "original_texture_names": [
+        "frontend\\frt_content\\icons\\speaker_speaking.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Restore this exact original Xbox game interface icon at high resolution, on a square 1024x1024 fully transparent canvas. Keep the same canvas-relative placement, unequal transparent padding, silhouette, shapes, colors, opacity, material/shading and recognizable meaning as the reference. Reconstruct clean edges and subtle original grey-blue shading; retain the restrained flat game HUD appearance. Do not redesign it, make it colorful or glossy, add 3D depth, invent text, add shadows outside the silhouette, add a backdrop, a checkerboard or decorative frame. This icon will be downsampled to128x128, so preserve crisp legibility and simple original forms. The original grey-white loudspeaker with curved sound-wave strokes. Preserve the number, orientation, spacing and side of those strokes."
+    },
+    {
+      "file": "hd-ui/multiplayer-hud-truck-restored-v3.png",
+      "sha256": "0b1c12e2d0cbafccd67724b7bbbf470426fbefff40b8cdc52980c371492a58aa",
+      "original_texture_names": [
+        "hud\\hud_multiplayer_truck.tga=nomipmap"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Correct the dark-background readability of Image1, the restored Urban Chaos multiplayer HUD badge. Image2 is the original low-resolution source and shows the pale translucent badge face and substantial pale perimeter. Preserve exactly the black left-facing truck, two wheels, window, side profile and double circular rim, their proportions, direction, positions and existing circle size. Two changes only: (1) Restore a PALE WHITE TRANSLUCENT FACE across the entire inside of the circle behind the black symbol. This is white material (RGB near240\u00e2\u20ac\u201c255) at roughly40\u00e2\u20ac\u201c50% alpha (alpha about100\u00e2\u20ac\u201c128 of255), NOT opaque gray pigment, NOT fully transparent black. The gameplay underneath must remain visible through this white wash. (2) Give the black symbol and black circular strokes a clean substantial pale-white perimeter around20\u00e2\u20ac\u201c24 pixels wide on the1254-square canvas, so it remains visibly about2 pixels wide when reduced to128-square. Black symbol and black ring strokes stay solid black. Outside the outer circular edge must remain genuinely fully transparent. Keep all other geometry unchanged, no duplicate contours, new symbols, text, drop shadow, checkerboard or decoration. Output1254x1254 RGBA; correct semi-transparent white interior is essential.",
+      "revision_history": [
+        {
+          "file": "hd-ui/multiplayer-hud-truck-restored.png",
+          "sha256": "f4e20223177aefc4b9ee2baeb17603e93bfdd24157fbafbc278c4ea607c0a6ca",
+          "original_texture_names": [
+            "hud\\hud_multiplayer_truck.tga=nomipmap"
+          ],
+          "tool": "builtin image_gen",
+          "prompt": "Use case: precise-object-edit. Restore the supplied original Urban Chaos multiplayer HUD icon as one crisp high-resolution square RGBA sprite. Subject: a black side-view transport truck facing left inside the original thin double circular border. Keep the exact truck shape, two wheels, small white window/negative spaces, horizontal position and original double ring. Preserve the original pose, silhouette, relative position, proportions and black/white palette; this is a faithful HUD restoration, not a redesign or a realistic person/vehicle painting. Smooth clean antialiased contours, precise readable small-scale game-interface artwork, no extra detail that changes the silhouette. Preserve the original transparent/soft edge behavior. Output 1024x1024 with genuinely transparent background and no checkerboard baked in. Keep the same proportional empty margins. No text, symbols, added objects, colored materials, glow, drop shadow, backdrop or new frame."
+        },
+        {
+          "file": "hd-ui/multiplayer-hud-truck-restored-v2.png",
+          "sha256": "ce076e9b810267ef04c8f9f7bf358ca125d156f12a24a1bfe9cf99ed81b8937e",
+          "original_texture_names": [
+            "hud\\hud_multiplayer_truck.tga=nomipmap"
+          ],
+          "tool": "builtin image_gen",
+          "prompt": "Use case: precise-object-edit. Correct only the opacity and missing contrast edges of Image1, the restored black truck-in-circle multiplayer HUD sprite, using original Image2 as authority. Preserve the exact existing truck facing left, two wheels, window, shape, size, position and double circular rim. The solid opaque white disk in Image1 is incorrect: the original face is only a faint translucent pale wash, around25% opacity, allowing the gameplay background to show through. Replace the opaque face with that very light translucent treatment, never an opaque disk. Add a restrained narrow pale gray-white contour immediately around the black truck and black circular strokes, matching the original soft contrast edge. Preserve pale window and wheel-hub highlights. No ghost contours displaced from the truck, no extra objects, text, color, gray duplicate truck, opaque background, checkerboard, shadow or glow. Exterior outside the circle is genuinely transparent. Output square RGBA with correct alpha; retain original canvas framing.",
+          "revision_provenance": "output/hd-ui/multiplayer/hud-truck-provenance-v2.json",
+          "revision_reason": "Restore original transparent spaces or pale silhouette outline; retain source-bounds placement."
+        }
+      ],
+      "revision_provenance": "output/hd-ui/multiplayer/hud-truck-provenance-v3.json",
+      "revision_reason": "Restore pale translucent face and stronger pale rim/edges for dark-background legibility while preserving transparent exterior."
+    },
+    {
+      "file": "hd-ui/multiplayer-hud-hostage-restored-v3.png",
+      "sha256": "b85546c89d0d21f5341e508b28481e72b804c8c45a2f58d24827de783280b87d",
+      "original_texture_names": [
+        "hud\\hud_multiplayer_hostage.tga=nomipmap"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Correct the dark-background readability of Image1, the restored Urban Chaos multiplayer HUD badge. Image2 is the original low-resolution source and shows the pale translucent badge face and substantial pale perimeter. Preserve exactly the black centered standing person, round head, angled arms, separated legs and double circular rim, their proportions, direction, positions and existing circle size. Two changes only: (1) Restore a PALE WHITE TRANSLUCENT FACE across the entire inside of the circle behind the black symbol. This is white material (RGB near240\u00e2\u20ac\u201c255) at roughly40\u00e2\u20ac\u201c50% alpha (alpha about100\u00e2\u20ac\u201c128 of255), NOT opaque gray pigment, NOT fully transparent black. The gameplay underneath must remain visible through this white wash. (2) Give the black symbol and black circular strokes a clean substantial pale-white perimeter around20\u00e2\u20ac\u201c24 pixels wide on the1254-square canvas, so it remains visibly about2 pixels wide when reduced to128-square. Black symbol and black ring strokes stay solid black. Outside the outer circular edge must remain genuinely fully transparent. Keep all other geometry unchanged, no duplicate contours, new symbols, text, drop shadow, checkerboard or decoration. Output1254x1254 RGBA; correct semi-transparent white interior is essential.",
+      "revision_history": [
+        {
+          "file": "hd-ui/multiplayer-hud-hostage-restored.png",
+          "sha256": "265ba50a21db5044032400bec33c2694cea86d5865413b8e2ec9d58cffd0297c",
+          "original_texture_names": [
+            "hud\\hud_multiplayer_hostage.tga=nomipmap"
+          ],
+          "tool": "builtin image_gen",
+          "prompt": "Use case: precise-object-edit. Restore the supplied original Urban Chaos multiplayer HUD icon as one crisp high-resolution square RGBA sprite. Subject: a black full-body standing person silhouette inside the original thin double circular border. Keep the exact stance, head size, angled arms, separated legs, original circle and monochrome negative spaces. Preserve the original pose, silhouette, relative position, proportions and black/white palette; this is a faithful HUD restoration, not a redesign or a realistic person/vehicle painting. Smooth clean antialiased contours, precise readable small-scale game-interface artwork, no extra detail that changes the silhouette. Preserve the original transparent/soft edge behavior. Output 1024x1024 with genuinely transparent background and no checkerboard baked in. Keep the same proportional empty margins. No text, symbols, added objects, colored materials, glow, drop shadow, backdrop or new frame."
+        },
+        {
+          "file": "hd-ui/multiplayer-hud-hostage-restored-v2.png",
+          "sha256": "3afe2b96c2bdd9d81036258e7c228d5189c3d13b973a6d78cb92f36bfa1c7c20",
+          "original_texture_names": [
+            "hud\\hud_multiplayer_hostage.tga=nomipmap"
+          ],
+          "tool": "builtin image_gen",
+          "prompt": "Use case: precise-object-edit. Fix the restored hostage HUD icon in Image1 using original source Image2. Preserve Image1's centered black standing-person pose, head, arms, separated legs and exact circular double-rim geometry. The current solid white disk and faint ghost-like duplicate person contour are wrong: remove both. Restore an open, genuinely transparent interior between the person and the circular rim, as in the original's translucent/open background. Add a narrow pale gray-white antialiased outline immediately around the black person and around the black circular strokes so the original dark icon remains readable over dark gameplay. No duplicate outline displaced from the person, no secondary figure, no cloudy texture, no opaque white/gray/black disk. Keep the original monochrome black and pale gray palette, clean small-scale game HUD style and same square canvas placement. Outside and the open areas inside the circle must have genuine alpha transparency. No text, extra objects, shadow, checkerboard or glow.",
+          "revision_provenance": "output/hd-ui/multiplayer/hud-hostage-provenance-v2.json",
+          "revision_reason": "Restore original transparent spaces or pale silhouette outline; retain source-bounds placement."
+        }
+      ],
+      "revision_provenance": "output/hd-ui/multiplayer/hud-hostage-provenance-v3.json",
+      "revision_reason": "Restore pale translucent face and stronger pale rim/edges for dark-background legibility while preserving transparent exterior."
+    },
+    {
+      "file": "hd-ui/multiplayer-hud-cower-restored-v2.png",
+      "sha256": "8a4fb776627d5a945efd4bc079a9d8605e8846f82389dcc27bda5283abf6b60d",
+      "original_texture_names": [
+        "hud\\hud_multiplayer_cower.tga=nomipmap"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Fix only the missing light outline on Image1, the restored black crouching-person game HUD sprite. Image2 is the original lower-resolution source showing the required pale outline. Preserve Image1's exact raised-arm crouching pose, head, black silhouette, proportions, position and transparent canvas. Add a clean narrow pale silver-white perimeter around the black body and head, matching Image2's clearly readable edge against dark game scenery. Edge about3% of the figure width, softly antialiased at its outside, not a huge glow. Keep all limb gaps transparent. No duplicate figure, shadow offset, background, circle, text, decorative details or color changes. Output square RGBA with genuinely transparent background. The pale outline must survive reduction to a small HUD icon.",
+      "revision_history": [
+        {
+          "file": "hd-ui/multiplayer-hud-cower-restored.png",
+          "sha256": "09bc353a71b90e329d7b0420c3a6a5eef1492fdb00c1a86e22da8419b377197c",
+          "original_texture_names": [
+            "hud\\hud_multiplayer_cower.tga=nomipmap"
+          ],
+          "tool": "builtin image_gen",
+          "prompt": "Use case: precise-object-edit. Restore the supplied original Urban Chaos multiplayer HUD icon as one crisp high-resolution square RGBA sprite. Subject: a black stylized crouching person silhouette with both arms raised beside the head. Preserve the exact bent knees, tilted torso, arm gesture, small round head, original asymmetry, no circle or badge. Preserve the original pose, silhouette, relative position, proportions and black/white palette; this is a faithful HUD restoration, not a redesign or a realistic person/vehicle painting. Smooth clean antialiased contours, precise readable small-scale game-interface artwork, no extra detail that changes the silhouette. Preserve the original transparent/soft edge behavior. Output 1024x1024 with genuinely transparent background and no checkerboard baked in. Keep the same proportional empty margins. No text, symbols, added objects, colored materials, glow, drop shadow, backdrop or new frame."
+        }
+      ],
+      "revision_provenance": "output/hd-ui/multiplayer/hud-cower-provenance-v2.json",
+      "revision_reason": "Restore original transparent spaces or pale silhouette outline; retain source-bounds placement."
+    },
+    {
+      "file": "hd-ui/multiplayer-hud-follow-restored-v2.png",
+      "sha256": "abab5eaabdfa9715ab607049e48a04e7e08f8e2c93ee4720f34263350a07514e",
+      "original_texture_names": [
+        "hud\\hud_multiplayer_follow.tga=nomipmap"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Fix only the missing light outline on Image1, the restored black walking-person game HUD sprite. Image2 is the original lower-resolution source showing the required pale outline. Preserve Image1's exact walking pose, head, limb shape, black silhouette, proportions, position and transparent canvas. Add a clean narrow pale silver-white perimeter around the black body and head, matching Image2's clearly readable edge against dark game scenery. Edge about3% of the figure width, softly antialiased at its outside, not a huge glow. Keep limb gaps transparent. No duplicate figure, shadow offset, background, circle, text, decorative details or color changes. Output square RGBA with genuinely transparent background. The pale outline must survive reduction to a small HUD icon.",
+      "revision_history": [
+        {
+          "file": "hd-ui/multiplayer-hud-follow-restored.png",
+          "sha256": "e5c47436322d249fa66544e6799eea04e6a75431db4a9e8229d1389d549f7c8a",
+          "original_texture_names": [
+            "hud\\hud_multiplayer_follow.tga=nomipmap"
+          ],
+          "tool": "builtin image_gen",
+          "prompt": "Use case: precise-object-edit. Restore the supplied original Urban Chaos multiplayer HUD icon into one crisp high-resolution square RGBA sprite. Subject: one black stylized walking-person silhouette, arms angled outward, one leg extending down-left and the other almost upright down-right. Keep the exact original asymmetrical walking pose, round head, narrow torso and limb thickness; flat clean black pictogram, no realistic anatomy, clothing or new details. Faithful restoration only: keep original silhouette, proportions, pose/orientation, palette, material and relative placement. Maintain the restrained original game HUD finish, clean antialiased contours and clear small-scale readability. Output1024x1024 with genuinely transparent background, no checkerboard baked in. Keep original proportional empty margins. No text, added symbols or objects, glow, cast shadow, backdrop or new frame."
+        }
+      ],
+      "revision_provenance": "output/hd-ui/multiplayer/hud-follow-provenance-v2.json",
+      "revision_reason": "Restore original transparent spaces or pale silhouette outline; retain source-bounds placement."
+    },
+    {
+      "file": "hd-ui/multiplayer-hud-cuffs-restored.png",
+      "sha256": "1b813649b8b374410a81732d63c42ee5a08b3bf096fb8d471ca92428935939a6",
+      "original_texture_names": [
+        "hud\\multiplayer\\hud_mp_icon_cuffs.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Restore the supplied original Urban Chaos multiplayer HUD icon into one crisp high-resolution square RGBA sprite. Subject: one pair of pale silver metallic handcuffs in the exact original diagonal arrangement: upper-left open-centered cuff, short connecting chain near the center, lower-right open-centered cuff. Restore the existing restrained silver highlights and dark subtle metal details, preserving the two oval loops, opening angles and short connection, no extra cuff or chain. Faithful restoration only: keep original silhouette, proportions, pose/orientation, palette, material and relative placement. Maintain the restrained original game HUD finish, clean antialiased contours and clear small-scale readability. Output1024x1024 with genuinely transparent background, no checkerboard baked in. Keep original proportional empty margins. No text, added symbols or objects, glow, cast shadow, backdrop or new frame."
+    },
+    {
+      "file": "hd-ui/multiplayer-hud-cont1-restored.png",
+      "sha256": "83c89cc0a29624f007f77ae5d58068d25a84eec074f9e7d9d29ec1dc77c21e8f",
+      "original_texture_names": [
+        "hud\\multiplayer\\hud_mp_icon_cont1.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Restore the supplied original Urban Chaos multiplayer HUD icon into one crisp high-resolution square RGBA sprite. Subject: a small circular light silver-gray faction badge containing the original solid black bird silhouette. Preserve the specific bird silhouette exactly as reference, with raised spread wings, body and tail pointing down-left, head pointing right; do not substitute a heraldic eagle. Preserve light gray round face, narrow pale rim, black bird silhouette and original thin gaps, no text or other emblem. Faithful restoration only: keep original silhouette, proportions, pose/orientation, palette, material and relative placement. Maintain the restrained original game HUD finish, clean antialiased contours and clear small-scale readability. Output1024x1024 with genuinely transparent background, no checkerboard baked in. Keep original proportional empty margins. No text, added symbols or objects, glow, cast shadow, backdrop or new frame."
+    },
+    {
+      "file": "hd-ui/multiplayer-hud-cont2-restored-v2.png",
+      "sha256": "743af86af333bab08d87808d3a5a97828b7cef5b9e8940d769f3641d3feece6a",
+      "original_texture_names": [
+        "hud\\multiplayer\\hud_mp_icon_cont2.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Correct only the invented black background disk in Image1, the restored multiplayer HUD badge. Image2 is the original low-resolution reference: the space inside the circular rim around the white bird is TRANSPARENT, not a black face. Keep Image1's white/silver bird, raised-wing pose, small details, exact circular silver double rim, placement and proportions unchanged. Remove all black face fill between the bird and rim and between the bird's wings/limbs, replacing those open spaces with genuine alpha transparency. Keep the bird and the rim opaque pale silver/white with their existing subtle metallic shading. Outside the rim must also remain fully transparent. Do not add any background, checkerboard, black disk, gray face, shadow, glow, new symbols or text. Output square RGBA.",
+      "revision_history": [
+        {
+          "file": "hd-ui/multiplayer-hud-cont2-restored.png",
+          "sha256": "85f07835d37437ac70d6521ed05f644244e6fe35d214d3f4a898901b6608dca8",
+          "original_texture_names": [
+            "hud\\multiplayer\\hud_mp_icon_cont2.tga"
+          ],
+          "tool": "builtin image_gen",
+          "prompt": "Use case: precise-object-edit. Faithfully restore this original Urban Chaos multiplayer HUD badge into a high-resolution square RGBA sprite. Preserve the exact original white/silver flying bird silhouette, raised spread wings, right-facing head, original feet/body/tail shapes, inside a black circular face. Preserve the thin double pale silver circular rim, original relative proportions and centered small badge with generous transparent margins. It is the light bird on black version, not a new heraldic emblem. Crisp clean painted game HUD finish, smooth circular boundary, no opaque flecks outside the rim. No added text, symbols, features, shadows, glow or backdrop. Genuine transparent background; no baked checkerboard. Output1024x1024."
+        }
+      ],
+      "revision_provenance": "output/hd-ui/multiplayer/hud-cont2-provenance-v2.json",
+      "revision_reason": "Restore original transparent spaces or pale silhouette outline; retain source-bounds placement."
+    },
+    {
+      "file": "hd-ui/multiplayer-hud-teddy-restored.png",
+      "sha256": "346039cabcbdd10f1c9d1f73993bb423eff4c212d6bfacc1521191c89c706e25",
+      "original_texture_names": [
+        "hud\\multiplayer\\hud_mp_icon_teddy.tga"
+      ],
+      "tool": "builtin image_gen",
+      "prompt": "Use case: precise-object-edit. Faithfully restore this original Urban Chaos multiplayer HUD item into a high-resolution square RGBA sprite: one plain pale silver hard-sided briefcase, viewed slightly from above and right, front wide rectangular face tilting upward toward the right, narrow darker right side panel, simple small top handle. Keep the exact original orientation, angled rectangular silhouette, proportions, monochrome silver/white palette, soft painted-metal highlights and original small centered placement with generous transparent margins. This is a BRIEFCASE, no teddy bear. Restore readable details without inventing logos, extra locks, writing, ornaments or objects. Restrained original game HUD style, smooth clean silhouette. Genuine transparent background, no floor shadow, backdrop, frame or baked checkerboard. Output1024x1024."
     }
   ]
 }

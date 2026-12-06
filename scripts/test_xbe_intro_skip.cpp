@@ -219,9 +219,9 @@ static void Lifecycle(){
         assert(opens==4&&closes==4&&original_queries==0&&draws==28);
         Physical(physical,false);assert(!intro_gate.OwnsPad(physical<2?0:int(physical-2)));
     }
-    // A quick tap is cancelled; holding must complete before release.
+    // A fresh mouse click skips even when released before the next movie tick.
     intro_gate={};Ready();intro_gate.Key(2,true,true);intro_gate.Key(2,false,true);
-    Tick(.016f);assert(!g_base[screen+0x18]);Physical(1,true);Tick(.016f);assert(g_base[screen+0x18]);Finish();Ready("EidosLogo");
+    Tick(.016f);assert(g_base[screen+0x18]);Finish();Ready("EidosLogo");
     for(unsigned i=0;i<10;++i)Tick(.016f);
     assert(!g_base[screen+0x18]);
     // No input before or exactly at the retail minimum-delay boundary is queued.
@@ -279,12 +279,12 @@ static void Guards(){
 }
 static void HoldChecks(){
     for(const char* name:{"dolby","intro_1","intro_13"}){
-        intro_gate={};Ready(name);intro_gate.Key(2,true,true);
+        intro_gate={};Ready(name);intro_gate.Key(1,true,true);
         Tick(.3f);assert(!g_base[screen+0x18]&&TrialIntroProgress()>0&&TrialIntroProgress()<1);
-        intro_gate.Key(2,false,true);Tick(.4f);assert(!g_base[screen+0x18]&&TrialIntroProgress()==0);
-        intro_gate.Key(2,true,true);Tick(.3f);intro_gate.FocusLost();Tick(.4f);
+        intro_gate.Key(1,false,true);Tick(.4f);assert(!g_base[screen+0x18]&&TrialIntroProgress()==0);
+        intro_gate.Key(1,true,true);Tick(.3f);intro_gate.FocusLost();Tick(.4f);
         assert(!g_base[screen+0x18]&&TrialIntroProgress()==0);
-        intro_gate.Key(2,false,true);intro_gate.Key(2,true,true);Tick(.3f);Tick(.36f);
+        intro_gate.Key(1,false,true);intro_gate.Key(1,true,true);Tick(.3f);Tick(.36f);
         assert(g_base[screen+0x18]&&TrialIntroProgress()==0);Finish();
         Ready("EidosLogo");Tick(1);assert(!g_base[screen+0x18]);
     }

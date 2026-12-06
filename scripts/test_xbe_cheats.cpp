@@ -57,11 +57,12 @@ X86Context Context(){
     c.xmm[1].u[2]=37;c.cf=1;c.pf=1;c.zf=1;return c;
 }
 void Seed(uint32_t enabled=0,uint32_t known=0,bool restricted=false){
-    memory.fill(0);committed=true;events.clear();TrialCheatsInvalidate();
+    trial_coop::Reset();memory.fill(0);committed=true;events.clear();TrialCheatsInvalidate();
     fail_save=false;saves=0;TrialCorpseShield=false;trial_cheats::Initialize();
     std::memcpy(Data()+0x501728,NativeTable,sizeof NativeTable);
     Put(0x51c4dc,W);Put(W+4,L);Put(W+0x6c,A);Put(A,V);
     Put(V+0x50,0x20000);Put(V+0x68,0x20004);
+    Put(0x509a60,0x605000);Put(0x605000,0x606000);Put(0x606020,0x276e0);
     Put(0x5096e0,M);Data()[M+4]=restricted?0x10:0;
     Put(P,123);std::memcpy(Data()+P+4,"Nick Mason",11);
     for(unsigned i=0;i<trial_cheats::RetailCount;++i){
@@ -159,11 +160,11 @@ void PermissionAndReset(){
 void CustomOption(){
     constexpr unsigned index=trial_cheats::CorpseShield;
     constexpr uint32_t bit=1u<<index;
-    Seed();Step();assert(!trial_cheats::CorpseShieldEnabled());
+    Seed();Step();assert(!trial_cheats::CorpseShieldEnabled(Data()));
     const auto first=trial_cheats::Snapshot();
     const std::vector<uint8_t> before(memory.begin(),memory.end());
     assert(trial_cheats::Toggle(index,first));
-    assert(TrialCorpseShield&&trial_cheats::CorpseShieldEnabled()&&saves==1);
+    assert(TrialCorpseShield&&trial_cheats::CorpseShieldEnabled(Data())&&saves==1);
     assert(trial_cheats::Snapshot().enabled==bit&&!trial_cheats::Snapshot().pending);
     assert(!std::memcmp(Data(),before.data(),before.size())&&events.empty());
     assert(!trial_cheats::Toggle(index,first)&&saves==1);
@@ -171,23 +172,23 @@ void CustomOption(){
 
     // This host setting survives retail cheat reset, profile changes and UI closure.
     auto c=Context();OriginalReset(c,Data());Step();
-    assert(trial_cheats::Snapshot().enabled==bit&&trial_cheats::CorpseShieldEnabled());
+    assert(trial_cheats::Snapshot().enabled==bit&&trial_cheats::CorpseShieldEnabled(Data()));
     events.clear();
     Put(P,124);Step();assert(trial_cheats::Snapshot().enabled==bit);
-    TrialCheatsInvalidate();assert(trial_cheats::CorpseShieldEnabled());Step();
+    TrialCheatsInvalidate();assert(trial_cheats::CorpseShieldEnabled(Data()));Step();
     const auto current=trial_cheats::Snapshot();
     assert(!trial_cheats::Toggle(index,first));
     fail_save=true;
     assert(!trial_cheats::Toggle(index,current));
-    assert(TrialCorpseShield&&trial_cheats::CorpseShieldEnabled()&&saves==1);
+    assert(TrialCorpseShield&&trial_cheats::CorpseShieldEnabled(Data())&&saves==1);
     assert(trial_cheats::Snapshot().enabled==bit&&!trial_cheats::Snapshot().pending);
     fail_save=false;
     assert(trial_cheats::Toggle(index,current));Step();
-    assert(!TrialCorpseShield&&!trial_cheats::CorpseShieldEnabled()&&saves==2);
+    assert(!TrialCorpseShield&&!trial_cheats::CorpseShieldEnabled(Data())&&saves==2);
     assert(!trial_cheats::Snapshot().enabled&&events.empty());
 
     TrialCorpseShield=true;trial_cheats::Initialize();Step();
-    assert(trial_cheats::CorpseShieldEnabled()&&trial_cheats::Snapshot().enabled==bit);
+    assert(trial_cheats::CorpseShieldEnabled(Data())&&trial_cheats::Snapshot().enabled==bit);
     TrialCorpseShield=false;trial_cheats::Initialize();
 }
 }
@@ -220,7 +221,42 @@ void CheckUnlimitedAmmo(){
     }
     std::printf("Unlimited ammo: %u production reload cases (all items, empty reserves, disabled cheat) passed\n",checks);
 }
+void CheckMultiplayerPolicy(){
+    using namespace cheat_test;
+    for(unsigned mode=0;mode<4;++mode){
+        Seed(0x3ff,0x3ff);TrialCorpseShield=true;trial_cheats::Initialize();Step();
+        const auto prior=trial_cheats::Snapshot();assert(prior.valid);
+        assert(trial_cheats::Toggle(9,prior));
+        if(mode==0)assert(trial_coop::Request());
+        if(mode==1)trial_coop::SetActive(true);
+        if(mode==2)Put(0x606020,0x276f0); // Non-solo/native network controller.
+        if(mode==3)Put(0x509a60,0); // Unknown mode fails closed.
+        Step();assert(!trial_cheats::Snapshot().valid);
+        assert(!trial_cheats::Toggle(9,prior)&&!trial_cheats::CorpseShieldEnabled(Data()));
+        for(unsigned i=0;i<trial_cheats::RetailCount;++i){
+            const auto at=P+0x179+cheats::offsets[i];
+            assert(Data()[at]==1&&trial_cheat_policy::Read(Data(),at)==0);
+            assert(Data()[P+0x188+cheats::offsets[i]]==1);
+        }
+        // Real patched gun reload and throwable consumption must ignore saved On.
+        constexpr unsigned weapon=0x610000,storage=0x611000,definition=0x4e55d0;
+        Put(definition+8,0);Put(definition+0x24,10);Put(definition+0x28,5);
+        Put(weapon+4,0);Put(weapon+0xc,3);Put(weapon+0x10,storage);Put(storage,2);
+        auto c=Context();c.ecx=weapon;sub_00043C80(c,Data());
+        assert(Word(storage)==0&&Word(weapon+0xc)==5);
+        Put(definition+8,1);Put(weapon+0xc,3);
+        c=Context();c.esi=weapon;c.edi=definition;c.eax=8;ShotConsumption(c,Data());
+        assert(Word(weapon+0xc)==2);
+        // Unrelated game fields and saved single-player preferences are untouched.
+        Data()[weapon+0x187]=91;assert(trial_cheat_policy::Read(Data(),weapon+0x187)==91);
+        trial_coop::Reset();Put(0x509a60,0x605000);Put(0x606020,0x276e0);Step();
+        assert(trial_cheats::Snapshot().enabled==0x7ff&&trial_cheats::CorpseShieldEnabled(Data()));
+        assert(trial_cheat_policy::Read(Data(),P+0x187)==1);
+    }
+    std::puts("Cheat isolation: pending/active co-op, native multiplayer, unknown mode, saved flags, ammo and return to solo passed");
+}
 int main(){
+    CheckMultiplayerPolicy();
     CheckUnlimitedAmmo();
     cheat_test::Parity();cheat_test::StaleRequests();cheat_test::PermissionAndReset();cheat_test::CustomOption();
     std::puts("Cheats: profile-shared native toggles, discovery, sound refresh, stale contexts, permissions and reset policy passed");

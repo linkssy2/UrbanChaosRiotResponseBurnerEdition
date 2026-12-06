@@ -25,7 +25,7 @@ void CheatsUi(const ImGuiViewport* view){
             if(!trial_cheats::Toggle(i,state))message="Could not change the cheat. Try again.";
     }
     ImGui::EndDisabled();
-    canvas.Text("Cheats apply to both players. Burner body shield is saved in PC settings.",61,325,12,muted,518);
+    canvas.Text("Single-player only. Cheats are disabled in multiplayer.",61,325,12,muted,518);
     canvas.Text("Weapon changes may require re-equipping or restarting the mission.",61,346,12,muted,518);
     ImGui::BeginDisabled(!ready);
     const char* labels[]={"Back"};

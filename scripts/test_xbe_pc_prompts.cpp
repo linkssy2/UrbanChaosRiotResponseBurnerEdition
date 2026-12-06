@@ -290,7 +290,22 @@ static void ArtworkChecks(){
     for(unsigned row:{0u,5u,12u,13u,14u,17u,18u,19u,20u,21u,22u,23u,24u,25u,26u,27u,28u,29u,30u,31u})
         for(unsigned y=0;y<128;++y)for(unsigned x=0;x<128;++x)
             CHECK(!std::memcmp(&pixels[((row*128+y)*128+x)*4],&reference[((row*32+y/4)*32+x/4)*4],4));
-    auto old=pixels;input.bindings[0]='F';std::strcpy(input.labels[0],"F");
+    auto old=pixels;
+    unsigned saved_navigation[4][2];char saved_labels[4][64];
+    std::memcpy(saved_navigation,bindings+12,sizeof saved_navigation);std::memcpy(saved_labels,labels+12,sizeof saved_labels);
+    menu_mode=true;
+    for(unsigned i=0;i<4;++i){bindings[12+i][0]='I'+i;std::snprintf(labels[12+i],sizeof(labels[12+i]),"%c",int('I'+i));}
+    TrialPromptInput navigation;CHECK(TrialPromptSnapshot(1,navigation));
+    CHECK(navigation.navigation_bindings[0]=='I'&&!uc_pc_prompts::Equal(input,navigation));
+    CHECK(TrialPromptArtwork(1,source.data(),navigation,pixels,w,h));
+    for(unsigned row:{5u,13u,14u,17u,18u,19u,20u})
+        CHECK(std::memcmp(&old[row*128*128*4],&pixels[row*128*128*4],128*128*4));
+    keyboard_mode=false;TrialPromptInput controller;TrialPromptSnapshot(1,controller);
+    CHECK(!controller.navigation_labels[0][0]);keyboard_mode=true;menu_mode=false;
+    CHECK(TrialPromptSnapshot(1,navigation)&&!navigation.navigation_labels[0][0]);
+    std::memcpy(bindings+12,saved_navigation,sizeof saved_navigation);std::memcpy(labels+12,saved_labels,sizeof saved_labels);
+    CHECK(TrialPromptArtwork(1,source.data(),input,pixels,w,h)&&pixels==old);
+    input.bindings[0]='F';std::strcpy(input.labels[0],"F");
     CHECK(TrialPromptArtwork(1,source.data(),input,pixels,w,h));
     CHECK(std::memcmp(&old[128*128*4],&pixels[128*128*4],128*128*4));
     CHECK(!std::memcmp(&old[2*128*128*4],&pixels[2*128*128*4],30*128*128*4));

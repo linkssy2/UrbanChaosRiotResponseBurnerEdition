@@ -2433,6 +2433,798 @@
         0
       ],
       "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp01%24b%.tga",
+      "width": 256,
+      "height": 256,
+      "format": 15,
+      "source_bytes": 87376,
+      "source_sha256": "0c3bb20a58d47cd3d1d1a069ea61173635f166253d50aa9f61b5e3ac9a8bebb8",
+      "png": "multiplayer-mp01-restored-v2.png",
+      "png_sha256": "7314e042a207e69483ea0a17ba24e046c636948f87df45a562be4f1b7062ba49",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp01sm.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "da48ded1d6a9b8e9128e7055d67dc6995d9ca227cfee124591421745639433b4",
+      "png": "multiplayer-mp01-restored-v2.png",
+      "png_sha256": "7314e042a207e69483ea0a17ba24e046c636948f87df45a562be4f1b7062ba49",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp01smg.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "6d66e36c14efcf4badedc2e572a2fe87898a8733a3bd2561a6425892d321b064",
+      "png": "multiplayer-mp01-restored-v2.png",
+      "png_sha256": "7314e042a207e69483ea0a17ba24e046c636948f87df45a562be4f1b7062ba49",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source",
+      "color": "source_chroma"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp02%24b%.tga",
+      "width": 256,
+      "height": 256,
+      "format": 15,
+      "source_bytes": 87376,
+      "source_sha256": "f37a612254a364d2ab8536e89d32eb63fe113a2dd63644174091b432f61d42a9",
+      "png": "multiplayer-mp02-restored.png",
+      "png_sha256": "2907cfb1fa50c536ea3ab5359e3be4550a974e21f52f28ccfb41d3d844122923",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp02sm.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "12d04b376ded775b6c333d5a6269c2b55dcca425e05b330b14a56fcf262e29bf",
+      "png": "multiplayer-mp02-restored.png",
+      "png_sha256": "2907cfb1fa50c536ea3ab5359e3be4550a974e21f52f28ccfb41d3d844122923",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp02smg.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "d877411a79b08c338a0da9d51fe973d9271b0795b819ccd2094866b5768e888a",
+      "png": "multiplayer-mp02-restored.png",
+      "png_sha256": "2907cfb1fa50c536ea3ab5359e3be4550a974e21f52f28ccfb41d3d844122923",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source",
+      "color": "source_chroma"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp03%24b%.tga",
+      "width": 256,
+      "height": 256,
+      "format": 15,
+      "source_bytes": 87376,
+      "source_sha256": "de701d90e22037f95695af00294a7ad5b25913bbe72e41f90881ab438b0c3c60",
+      "png": "multiplayer-mp03-restored.png",
+      "png_sha256": "62aca1a0af411a5811710b2afa789502f5046a8ab06d9dbce7c70e839522a6f5",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp03sm.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "a504b28af079f47ea7e5f29689fdb78d43d893252588c3b941e0e58b1bbad664",
+      "png": "multiplayer-mp03-restored.png",
+      "png_sha256": "62aca1a0af411a5811710b2afa789502f5046a8ab06d9dbce7c70e839522a6f5",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp03smg.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "a3b7b3695c3b32e51556be0955435acf56d39e7e37278813742a660402f2c364",
+      "png": "multiplayer-mp03-restored.png",
+      "png_sha256": "62aca1a0af411a5811710b2afa789502f5046a8ab06d9dbce7c70e839522a6f5",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source",
+      "color": "source_chroma"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp04%24b%.tga",
+      "width": 256,
+      "height": 256,
+      "format": 15,
+      "source_bytes": 87376,
+      "source_sha256": "4c307319f33da01ea0aaa917ec5a95f9ca71141faafe79b1d19483fecd3bea97",
+      "png": "multiplayer-mp04-restored.png",
+      "png_sha256": "d8443a293f12a4e19be97a94d84413b73f5dc0609298c067196f6b7640b9d674",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp04sm.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "d6d755ddc3d1af852fd0a7947fb2d307bc1ea9f2cf30551bdc54fceea1d508be",
+      "png": "multiplayer-mp04-restored.png",
+      "png_sha256": "d8443a293f12a4e19be97a94d84413b73f5dc0609298c067196f6b7640b9d674",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp04smg.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "69bcb06769d0bc469a0f82e3538061f252f3ddca2d0ced390cf83ddd17111f2a",
+      "png": "multiplayer-mp04-restored.png",
+      "png_sha256": "d8443a293f12a4e19be97a94d84413b73f5dc0609298c067196f6b7640b9d674",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source",
+      "color": "source_chroma"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp05%24b%.tga",
+      "width": 256,
+      "height": 256,
+      "format": 15,
+      "source_bytes": 87376,
+      "source_sha256": "f4e3f2ad8f926aa05e19ffa52fc9f42f09e9cfbd8c526ba784e66a3d3135af69",
+      "png": "multiplayer-mp05-restored.png",
+      "png_sha256": "aa3fc6379d85b213484ee64275234eee444c5f57a0357fa1ebc37a46de240e66",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp05sm.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "949f0819615a63b6657e6d34e75f26b52e8e6e30574af121fafd2a3d955efc54",
+      "png": "multiplayer-mp05-restored.png",
+      "png_sha256": "aa3fc6379d85b213484ee64275234eee444c5f57a0357fa1ebc37a46de240e66",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp05smg.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "7dead59bca65767edd5b5123ec90fa21b355b874db89768a859db9906d1e6654",
+      "png": "multiplayer-mp05-restored.png",
+      "png_sha256": "aa3fc6379d85b213484ee64275234eee444c5f57a0357fa1ebc37a46de240e66",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source",
+      "color": "source_chroma"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp06%24b%.tga",
+      "width": 256,
+      "height": 256,
+      "format": 15,
+      "source_bytes": 87376,
+      "source_sha256": "241d8be8820a33eebb9806a0d2c07cf46ac818154a0477c3b7780554ddbf6522",
+      "png": "multiplayer-mp06-restored.png",
+      "png_sha256": "36abbefcb24ef2ffcf84fae10671f090ba0bb409aa6c7205fcff276c0c8cba72",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp06sm.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "1a7dfba589718fcca227a7b8f0d9676ad0f2855596525ab6f494e9b27552f615",
+      "png": "multiplayer-mp06-restored.png",
+      "png_sha256": "36abbefcb24ef2ffcf84fae10671f090ba0bb409aa6c7205fcff276c0c8cba72",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp06smg.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "59fc043662f440b96114fdb6fed65729655b0640cfcd5c43e55f5c951aaae942",
+      "png": "multiplayer-mp06-restored.png",
+      "png_sha256": "36abbefcb24ef2ffcf84fae10671f090ba0bb409aa6c7205fcff276c0c8cba72",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source",
+      "color": "source_chroma"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp07%24b%.tga",
+      "width": 256,
+      "height": 256,
+      "format": 15,
+      "source_bytes": 87376,
+      "source_sha256": "0c8f4e5f394d9f20da6d7a83c5791d6be2bc2738e584365344c92ba11528cc12",
+      "png": "multiplayer-mp07-restored.png",
+      "png_sha256": "a31cb17d97b822bdb6ca8f6b40010934ce1cc60c1e11b71482a10944ed335942",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp07sm.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "bebac305bb69f1ed6d4df7ced3884dd20b10d2420e28b66aa37eaf710f544636",
+      "png": "multiplayer-mp07-restored.png",
+      "png_sha256": "a31cb17d97b822bdb6ca8f6b40010934ce1cc60c1e11b71482a10944ed335942",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp07smg.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "9c677e4c4300feeba7491e3904c527b741ced22c606664e1ae1521d0d6fafb77",
+      "png": "multiplayer-mp07-restored.png",
+      "png_sha256": "a31cb17d97b822bdb6ca8f6b40010934ce1cc60c1e11b71482a10944ed335942",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source",
+      "color": "source_chroma"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp08%24b%.tga",
+      "width": 256,
+      "height": 256,
+      "format": 15,
+      "source_bytes": 87376,
+      "source_sha256": "3761706560edd32ec08da94ddbfb95bb7d6238bde6a6e74f11f8fb85e544be7f",
+      "png": "multiplayer-mp08-restored.png",
+      "png_sha256": "7140d708e2d0918c9c59aeca89c6384016a81998a982b2dfe28aef1eebf2ae6f",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp08sm.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "01714b1a66abbaa9c4eeaf7c3064b3369444f72c3bda550eabdb5d51903db3e0",
+      "png": "multiplayer-mp08-restored.png",
+      "png_sha256": "7140d708e2d0918c9c59aeca89c6384016a81998a982b2dfe28aef1eebf2ae6f",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp08smg.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "cc3841e4d00b498d5805b8b0d8b870155d4d17fb064473b090a8a5efca80b1de",
+      "png": "multiplayer-mp08-restored.png",
+      "png_sha256": "7140d708e2d0918c9c59aeca89c6384016a81998a982b2dfe28aef1eebf2ae6f",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source",
+      "color": "source_chroma"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp09%24b%.tga",
+      "width": 256,
+      "height": 256,
+      "format": 15,
+      "source_bytes": 87376,
+      "source_sha256": "6db9a5084b93c8772cf699ae46a49bac533f3718152ea7e7012ebb3c5b7f5ae4",
+      "png": "multiplayer-mp09-restored.png",
+      "png_sha256": "0600e23fcc11d6b45e6974567285558122cb8c4383e0a874adc836cce65a41c0",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp09sm.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "16a3de11999a3965d684079b04bae3ece1419c5bb4c83f7abe47a904eb94d312",
+      "png": "multiplayer-mp09-restored.png",
+      "png_sha256": "0600e23fcc11d6b45e6974567285558122cb8c4383e0a874adc836cce65a41c0",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source"
+    },
+    {
+      "name": "frontend\\frt_content\\level_image_mp09smg.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "44c9fbe722f2beb23af55c5a28664c3e85c7f3e47884465353c6569052e27637",
+      "png": "multiplayer-mp09-restored.png",
+      "png_sha256": "0600e23fcc11d6b45e6974567285558122cb8c4383e0a874adc836cce65a41c0",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "source",
+      "color": "source_chroma"
+    },
+    {
+      "name": "frontend\\frt_content\\icons\\invitation_sent.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "7f5704ee94cbed9bb67ec68c24345f302744490aee779dd35786ce7d9221f118",
+      "png": "multiplayer-online-invitation_sent-restored.png",
+      "png_sha256": "88d3489f92fc445df2406bb7331416e00f5dd070e0178d5b97b464ca11cfc1ce",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "frontend\\frt_content\\icons\\invitation_received.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "7fa3a58a51ae6f533cc863e52a288b81bdaec62386f2d09efbabef388b5e9ec1",
+      "png": "multiplayer-online-invitation_received-v3-restored.png",
+      "png_sha256": "be8a6debbd1a7075ca1b93d2de02f04d45362fd27b7a345ff7c5401246dace37",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "frontend\\frt_content\\icons\\friend_requested.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "b87d89459f2cfbbde182fcdd4b357c4ddf6d5735aec400dfdd6f2530173e254a",
+      "png": "multiplayer-online-friend_requested-restored.png",
+      "png_sha256": "8c738ec62ae59c5b4b7d8493edb4a9e8c903b17812c8b249aacf94c48816f6a4",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "frontend\\frt_content\\icons\\friend_request.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "04f1df070491a73a08fcb30824ca056df1f8b9236f055d95da804cc0371e1fb7",
+      "png": "multiplayer-online-friend_request-restored.png",
+      "png_sha256": "59a0f86a86308139381c90f276ea261c683d29f3a9992d6abe3ac6b07b6219ca",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "frontend\\frt_content\\icons\\friend.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "fda53349f876f2223ad3c5da56b001896f5482d00bbe3d0c289bb05107eec8e3",
+      "png": "multiplayer-online-friend-restored.png",
+      "png_sha256": "092b664f9eb447670599d04393bb7f1f4da8057e125478cfb18fc80f7d34b3c2",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "frontend\\frt_content\\icons\\gun_icon.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "5c83d000c8e363dc1e918f1ef81a303844ca2b6ce91eb250d0fa528e35f47bff",
+      "png": "multiplayer-online-gun_icon-v2-restored.png",
+      "png_sha256": "a928faddedddcbd2c85adddef1c73b5ba97144040b0d4f5e1572d66dda20efbb",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "frontend\\frt_content\\icons\\voice_attachment.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "1f701c4f831314f6dc11b512a26cc47466cd85bc51e4e2240bb9dca1f24cdc00",
+      "png": "multiplayer-online-voice_attachment-restored.png",
+      "png_sha256": "966b150ea89c9a02e02e12ef53fb6fc5369569449c5948c0849463df275d7c01",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "frontend\\frt_content\\icons\\speaker_off.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "76ecee7fd858316d7e8d83872494f53f446edd15b421ebb9d97c468c88c4600a",
+      "png": "multiplayer-online-speaker_off-v2-restored.png",
+      "png_sha256": "47a725225c70b36a345fe174bc80da562560a2f6b0d8e64840e0c4a142266c8c",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "frontend\\frt_content\\icons\\speaker_on.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "45ea1ba9c4b9ce10aec3b1192c5daef59647a0bfa193c28d4cc39861873b786b",
+      "png": "multiplayer-online-speaker_on-restored.png",
+      "png_sha256": "793fca385d83fe2a42029feb4c35eeaa8a8b235d968493c4b5609f2dcba9ec5e",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "frontend\\frt_content\\icons\\speaker_speaking.tga",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1360,
+      "source_sha256": "10dd399ece64d54ad49f2c80ccc43083f1483cfc83c028f602fda676e7afb8aa",
+      "png": "multiplayer-online-speaker_speaking-restored.png",
+      "png_sha256": "be788b877aaa4a9f1306ce8731c1c8ce4b42232ddc361ad61e7748f4d7aa9e76",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "hud\\hud_multiplayer_truck.tga=nomipmap",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1024,
+      "source_sha256": "b9ee61ae6ad607ae9da92ba5f20c81221487cd893154586967c1aeb0c4bb73ef",
+      "png": "multiplayer-hud-truck-restored-v3.png",
+      "png_sha256": "0b1c12e2d0cbafccd67724b7bbbf470426fbefff40b8cdc52980c371492a58aa",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "hud\\hud_multiplayer_hostage.tga=nomipmap",
+      "width": 32,
+      "height": 32,
+      "format": 15,
+      "source_bytes": 1024,
+      "source_sha256": "a5f809d283923fb138c36de385ada08ee98e81f9c787e1844e12cd3fbaf3a35e",
+      "png": "multiplayer-hud-hostage-restored-v3.png",
+      "png_sha256": "b85546c89d0d21f5341e508b28481e72b804c8c45a2f58d24827de783280b87d",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "hud\\hud_multiplayer_cower.tga=nomipmap",
+      "width": 64,
+      "height": 64,
+      "format": 15,
+      "source_bytes": 4096,
+      "source_sha256": "8dd1838f6b24be42bca3e6cc4d1b1262387d484bfafa95692b4aeb614691ba00",
+      "png": "multiplayer-hud-cower-restored-v2.png",
+      "png_sha256": "8a4fb776627d5a945efd4bc079a9d8605e8846f82389dcc27bda5283abf6b60d",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "hud\\hud_multiplayer_follow.tga=nomipmap",
+      "width": 64,
+      "height": 64,
+      "format": 15,
+      "source_bytes": 4096,
+      "source_sha256": "a22b52c111a0c8bbbc6c1b00ebd6433721f30bebfb607a9b28b8e2d5ca625cbb",
+      "png": "multiplayer-hud-follow-restored-v2.png",
+      "png_sha256": "abab5eaabdfa9715ab607049e48a04e7e08f8e2c93ee4720f34263350a07514e",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "hud\\multiplayer\\hud_mp_icon_cuffs.tga",
+      "width": 64,
+      "height": 64,
+      "format": 15,
+      "source_bytes": 5456,
+      "source_sha256": "4d5db6a30fb46a3dc6c5a306974a2be990ac04c550e5ce9c345418c775a6fc0a",
+      "png": "multiplayer-hud-cuffs-restored.png",
+      "png_sha256": "1b813649b8b374410a81732d63c42ee5a08b3bf096fb8d471ca92428935939a6",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "hud\\multiplayer\\hud_mp_icon_cont1.tga",
+      "width": 128,
+      "height": 128,
+      "format": 15,
+      "source_bytes": 21840,
+      "source_sha256": "8554571d45b4bd2548ffbed82b09334c6d73c9936723bc6f8df2e24eae575c75",
+      "png": "multiplayer-hud-cont1-restored.png",
+      "png_sha256": "83c89cc0a29624f007f77ae5d58068d25a84eec074f9e7d9d29ec1dc77c21e8f",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "hud\\multiplayer\\hud_mp_icon_cont2.tga",
+      "width": 128,
+      "height": 128,
+      "format": 15,
+      "source_bytes": 21840,
+      "source_sha256": "9a06f58b3b310cc113f928e4dc6b9d738870ed13aec2318e5bff0d77c184f32b",
+      "png": "multiplayer-hud-cont2-restored-v2.png",
+      "png_sha256": "743af86af333bab08d87808d3a5a97828b7cef5b9e8940d769f3641d3feece6a",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
+    },
+    {
+      "name": "hud\\multiplayer\\hud_mp_icon_teddy.tga",
+      "width": 128,
+      "height": 128,
+      "format": 15,
+      "source_bytes": 21840,
+      "source_sha256": "3b9724faceb427e6bdfd98da1c3669977362e4cee95b077c0acb58fdb92ef78a",
+      "png": "multiplayer-hud-teddy-restored.png",
+      "png_sha256": "346039cabcbdd10f1c9d1f73993bb423eff4c212d6bfacc1521191c89c706e25",
+      "crop": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "alpha": "png",
+      "placement": "source_bounds"
     }
   ]
 }

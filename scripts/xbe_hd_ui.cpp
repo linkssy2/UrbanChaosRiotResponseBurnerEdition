@@ -12,6 +12,7 @@ extern "C" {
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 
 namespace uc_hd_ui {
 namespace {
@@ -132,8 +133,12 @@ void Add(Store& out,const UCArchive* archive,size_t index,const std::string& nam
     if(!format||t.width>1024||t.height>1024||t.storage_bytes>kEntryLimit){++out.stats.rejected;return;}
     const int font=FontIndex(name);
     const bool buttons=name=="font\\font_buttons.tga";
+    constexpr std::string_view multiplayer_prefix="frontend\\frt_content\\level_image_mp0";
+    const bool multiplayer_preview=t.width==256&&t.height==256&&
+        name.size()==multiplayer_prefix.size()+1+sizeof("%24b%.tga")-1&&name.starts_with(multiplayer_prefix)&&
+        name[multiplayer_prefix.size()]>='1'&&name[multiplayer_prefix.size()]<='9'&&name.ends_with("%24b%.tga");
     const unsigned scale=(font>=0||buttons||name.starts_with("hud\\")||std::max(t.width,t.height)<256||
-        reconstruct::LetteringScale4(name.c_str(),t.width,t.height))?4:2;
+        multiplayer_preview||reconstruct::LetteringScale4(name.c_str(),t.width,t.height))?4:2;
     const uint64_t hash=Hash(t.storage,t.storage_bytes);
     const auto* artwork=restored::Find(restored::kArtwork,name,t.width,t.height,format,{t.storage,t.storage_bytes});
     size_t found=kMissing;

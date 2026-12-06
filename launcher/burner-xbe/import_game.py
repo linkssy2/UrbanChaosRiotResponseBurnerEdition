@@ -372,7 +372,7 @@ def import_iso(iso_path, data, cancel, *, direct=False):
             raise ValueError('Keep the source ISO outside the managed installed folder before selecting it.')
         source = iso_path.stat()
         marker = {'version': 1, 'disc_manifest': sha(ROOT / 'tools/disc-manifest.json'),
-                  'files': len(required), 'importer': 'burner-xbe-0.3',
+                  'files': len(required), 'importer': 'burner-xbe-0.4',
                   'source_mode': 'iso' if direct else 'extracted'}
         if direct:
             marker.update(iso_path=str(iso_path), iso_size=source.st_size,
@@ -808,7 +808,7 @@ def startup_settings(value=None):
             '. Applies next game session. When on, skips intro videos and Press Start to profile selection; mission videos are unchanged.'}
 
 
-def launch(data, language=None, *, interactive=False, prepare_only=False):
+def launch(data, language=None, *, interactive=False, prepare_only=False, _online_resume=False):
     """Keep new runtime settings/hdd separate; diagnostic environment never leaks in."""
     unlinked_path(data, root=data)
     state = auto_setup(data, ROOT / ('.cancel-auto-' + uuid.uuid4().hex), interactive=interactive)
@@ -868,6 +868,8 @@ def launch(data, language=None, *, interactive=False, prepare_only=False):
     env = {k: v for k, v in os.environ.items()
            if not k.upper().startswith(('UCRR_', 'XBE_', 'XBOX_LOG_')) and k.upper() != 'BURNER_AIM_LOG'}
     env['UCRR_GAME_ASSETS'] = str(data / 'installed/game_files')
+    import online_setup
+    online_setup.prepare(runtime, env, _online_resume)
     if state['source_mode'] == 'iso':
         env['UCRR_GAME_ISO'] = state['iso_path']
     if skip_startup_enabled():
@@ -901,6 +903,11 @@ def launch(data, language=None, *, interactive=False, prepare_only=False):
             session.append('\nExit code: ' + hex(code & 0xffffffff) + '\n')
     finally:
         session.close()
+    if (code & 0xffffffff) == online_setup.RESTART_CODE:
+        if _online_resume:
+            raise RuntimeError('Online setup requested another restart. Please reopen the launcher.')
+        online_setup.activate(runtime)
+        return launch(data, language, interactive=interactive, _online_resume=True)
     if code:
         report = data / 'last-error.txt'
         header = ('Version: ' + info['version'] + '\nExit code: ' + hex(code & 0xffffffff) +

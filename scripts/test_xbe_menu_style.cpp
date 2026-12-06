@@ -26,15 +26,17 @@
 #include "xbe_pc_prompts.h"
 #define CHECK(x) do{if(!(x)){std::fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x);std::exit(1);}}while(0)
 
+uint64_t TrialGuidePictureTexture(const uint8_t*,size_t,uint64_t){return 0;}
+
 struct HitRecord {std::string name;ImGuiID id;ImVec2 a,b;};
 static std::vector<HitRecord> hits;
 static std::vector<std::string> menu_text;
 static void RecordMenuText(const char* text){menu_text.emplace_back(text);}
-struct TextBounds {std::string text,window;ImVec2 anchor,minimum,maximum;};
+struct TextBounds {std::string text,window;ImVec2 anchor,minimum,maximum,first_uv;};
 static std::vector<TextBounds> text_bounds;
 static void RecordMenuTextBounds(const char* text,ImVec2 anchor,const ImDrawList* draw,int first){
     if(first==draw->VtxBuffer.Size)return;
-    TextBounds bounds{text,ImGui::GetCurrentWindow()->Name,anchor,draw->VtxBuffer[first].pos,draw->VtxBuffer[first].pos};
+    TextBounds bounds{text,ImGui::GetCurrentWindow()->Name,anchor,draw->VtxBuffer[first].pos,draw->VtxBuffer[first].pos,draw->VtxBuffer[first].uv};
     for(int i=first+1;i<draw->VtxBuffer.Size;++i){
         const auto p=draw->VtxBuffer[i].pos;
         bounds.minimum.x=std::min(bounds.minimum.x,p.x);bounds.minimum.y=std::min(bounds.minimum.y,p.y);
@@ -809,6 +811,187 @@ static void CheckCoopDivider(){
     }
     output=old_output;
 }
+static void CheckOnlineHub(){
+    auto f=MakeList(0);auto& s=f.source;s.count=8;
+    const char* names[]={"XBoxTRC-QuickGame-1","XBoxTRC-FindGame-1","NewFrontEnd-HostGame-10","NewFrontEnd-Friends-1"};
+    const uint32_t callbacks[]={0x2561D0,0x2560D0,0x255C40,0x254ED0};
+    for(unsigned i=0;i<4;++i){std::strcpy(s.rows[i].label,names[i]);s.rows[i].callback=callbacks[i];s.rows[i].table=0x487608;}
+    trial_online_game_ready=true;TrialFrontendPublish(f);CHECK(TrialOnlineHubActions()==15);
+    for(unsigned i=0;i<4;++i){
+        TrialOnlineGuideSetOpen(true);CHECK(TrialOnlineHubAction(i)&&!TrialOnlineGuideOpen());
+        UcHybridFrontendAction action{};CHECK(TrialFrontendTakeAction(action));
+        CHECK(action.kind==UC_HF_ACTIVATE&&action.index==i&&action.epoch==s.epoch&&action.row==s.rows[i].row);
+    }
+    s.rows[1].enabled=0;TrialFrontendPublish(f);CHECK(TrialOnlineHubActions()==13&&!TrialOnlineHubAction(1));
+    CHECK(TrialOnlineHubAction(2));++s.epoch;TrialFrontendPublish(f);UcHybridFrontendAction stale{};CHECK(!TrialFrontendTakeAction(stale));
+    s.rows[0].callback=0;TrialFrontendPublish(f);CHECK(!TrialOnlineHubActions()&&!TrialOnlineHubAction(3));
+    s.rows[0].callback=callbacks[0];s.source_kind|=UC_HF_TRANSITION;TrialFrontendPublish(f);CHECK(!TrialOnlineHubActions());
+    for(const auto pair:{std::pair{0x277220u,0x27A0F0u},std::pair{0x277240u,0x27A110u},std::pair{0x277280u,0x27A150u}}){
+        f=MakeList(0);s.count=4;s.selected=0;s.source_kind=0;
+        std::strcpy(s.rows[1].label,"NewFrontEnd-Friends-1");s.rows[1].callback=pair.first;s.rows[1].table=0x487608;
+        std::strcpy(s.rows[2].label,"NewFrontEnd-Recent-1");s.rows[2].callback=pair.second;s.rows[2].table=0x487608;
+        TrialFrontendPublish(f);CHECK(TrialOnlineHubActions()==8&&!TrialOnlineHubAction(2));
+        CHECK(TrialOnlineHubAction(3));UcHybridFrontendAction a{};CHECK(TrialFrontendTakeAction(a)&&a.index==1&&a.row==s.rows[1].row);
+        CHECK(TrialOnlineHubAction(3));++s.epoch;TrialFrontendPublish(f);CHECK(!TrialFrontendTakeAction(a));
+        s.rows[1].enabled=0;TrialFrontendPublish(f);CHECK(!TrialOnlineHubActions()&&!TrialOnlineHubAction(3));
+        s.rows[1].enabled=1;s.rows[2].callback=0;TrialFrontendPublish(f);CHECK(!TrialOnlineHubActions());
+    }
+    trial_online_game_ready=false;CHECK(!TrialOnlineHubAction(0));
+}
+static void CheckMultiplayerHdToggle(const TrialFrontendFrame& f,const char* label){
+    // Inspect the glyph UVs emitted by the actual MenuCanvas::Text draw. Font
+    // pointer selection alone would miss a page drawing through a stale atlas.
+    const bool previous_hd=live.hd_ui;const auto original_hits=hits;
+    const ImFont* retained_hd=nullptr;
+    for(bool hd:{false,true,false,true}){
+        live.hd_ui=hd;DrawFrame();
+        const auto* font=TrialFrontendFontForUi(body_font);
+        CHECK(font&&(hd?font!=body_font:font==body_font));
+        if(hd){if(retained_hd)CHECK(font==retained_hd);else retained_hd=font;}
+        const auto* glyph=font->FindGlyphNoFallback(ImWchar(uint8_t(*label)));CHECK(glyph);
+        bool found=false;
+        for(const auto& text:text_bounds)if(text.text==label){
+            CHECK(text.first_uv.x==glyph->U0&&text.first_uv.y==glyph->V0);found=true;
+        }
+        CHECK(found&&hits.size()==original_hits.size());
+        for(unsigned i=0;i<hits.size();++i){
+            CHECK(hits[i].name==original_hits[i].name&&hits[i].a.x==original_hits[i].a.x&&hits[i].a.y==original_hits[i].a.y);
+            CHECK(hits[i].b.x==original_hits[i].b.x&&hits[i].b.y==original_hits[i].b.y);
+        }
+        EmptyAction();
+        // HD selects art, never the input owner or the controller layout.
+        keyboard_mode=0;TrialFrontendPublish(f);DrawFrame();
+        CHECK(!frontend_active&&!frontend_presentation.visible&&hits.empty());EmptyAction();
+        keyboard_mode=1;Publish(f);CHECK(frontend_active&&frontend_presentation.visible);
+    }
+    live.hd_ui=previous_hd;DrawFrame();EmptyAction();
+}
+static void CheckMultiplayerHubs(){
+    const auto old_output=output;
+    const char* live_keys[]={"XBoxTRC-QuickGame-1","XBoxTRC-FindGame-1","NewFrontEnd-HostGame-10","NewFrontEnd-Friends-1",
+        "NewFrontEnd-Recent-1","NewFrontEnd-Options-1","NewFrontEnd-Rankings-1","Sign Out"};
+    const uint32_t live_callbacks[]={0x2561D0,0x2560D0,0x255C40,0x254ED0,0x254F20,0x255570,0x254F70,0x271A20};
+    const char* link_keys[]={"NewFrontEnd-FindGame-1","NewFrontEnd-HostGame-10","NewFrontEnd-Options-1"};
+    const uint32_t link_callbacks[]={0x2560D0,0x255C40,0x255570};
+    for(const auto size:{app::Mode{640,480},app::Mode{1920,1080},app::Mode{2560,1440}})
+    for(unsigned kind:{8u,9u}){
+        output=size;keyboard_mode=1;auto f=MakeList(kind);auto& s=f.source;s.count=kind==8?8:3;
+        for(unsigned i=0;i<s.count;++i){
+            auto& r=s.rows[i];r.row=0x3000+i*0x100;r.table=0x487608;r.enabled=1;r.actions=UC_HF_ROW_ACTIVATE;
+            r.callback=kind==8?live_callbacks[i]:link_callbacks[i];
+            std::strcpy(r.label,kind==8?live_keys[i]:link_keys[i]);std::snprintf(f.labels[i],sizeof f.labels[i],"Network row %u",i);
+        }
+        CHECK(TrialFrontendSupported(f));Publish(f);CHECK(hits.size()==s.count);CheckPanelShade(168);
+        CheckMultiplayerHdToggle(f,f.labels[0]);
+        CHECK(std::find(menu_text.begin(),menu_text.end(),"OPTIONS")==menu_text.end());
+        for(unsigned i=0;i<s.count;++i){
+            CHECK(hits[i].a.x==48.f*size.width/640.f&&hits[i].b.x==432.f*size.width/640.f);
+            if(i)CHECK(hits[i].a.y>=hits[i-1].b.y-.01f);
+            Click(i);const auto a=Take();CHECK(a.kind==UC_HF_ACTIVATE&&a.index==i&&a.row==s.rows[i].row);
+        }
+        RightClick();CHECK(Take().kind==UC_HF_BACK);
+        Click(0);keyboard_mode=0;TrialFrontendPublish(f);DrawFrame();
+        CHECK(!frontend_active&&!frontend_presentation.visible&&hits.empty());EmptyAction();
+        keyboard_mode=1;Publish(f);Key(ImGuiKey_Enter);CHECK(Take().kind==UC_HF_ACTIVATE);
+        auto invalid=f;invalid.source.rows[invalid.source.count-1].callback=0;
+        CHECK(!TrialFrontendSupported(invalid));Publish(invalid);CHECK(hits.empty()&&!frontend_presentation.visible);
+        s.rows[1].enabled=0;Publish(f);Click(1);EmptyAction();
+        auto transition=f;transition.source.source_kind|=UC_HF_TRANSITION;
+        TrialFrontendPublish(transition);DrawFrame();Key(ImGuiKey_Enter);EmptyAction();
+    }
+    output=old_output;TrialFrontendPublish({});Settle();Drain();
+    std::puts("PASS multiplayer hubs: native mouse rows, original callback identity, disabled rows, transitions, original/HD glyph toggle and original controller handoff");
+}
+static void CheckMultiplayerSetup(){
+    const auto old_output=output;
+    const char* keys[]={"NewFrontEnd-TimeBias-1","Multiplayer-Help-5","NewFrontEnd-FriendlyFire-1",
+        "NewFrontEnd-MaxPlayers-1","NewFrontEnd-PrivateSlots-1"};
+    const char* labels[]={"Time limit","Auto balance","Friendly fire","Maximum players","Private slots"};
+    const char* values[]={"10 minutes","On","Off","8","2"};
+    const uint32_t offsets[]={0x38c,0x395,0x3b0,0x3a8,0x3ac};
+    for(const auto size:{app::Mode{640,480},app::Mode{1920,1080},app::Mode{2560,1440}})
+    for(unsigned count:{3u,4u,5u}){
+        output=size;keyboard_mode=1;Move(0,0);Drain();
+        auto f=MakeList(10);auto& s=f.source;s.count=count;s.selected=0;s.back_action=17;
+        for(unsigned i=0;i<count;++i){
+            auto& r=s.rows[i];r.row=0x3000+i*0x100;r.enabled=1;
+            r.table=i==1||i==2?0x487684:0x487730;r.callback=0x680000+offsets[i];
+            r.actions=UC_HF_ROW_LEFT|UC_HF_ROW_RIGHT;
+            std::strcpy(r.label,keys[i]);std::strcpy(f.labels[i],labels[i]);std::strcpy(f.values[i],values[i]);
+        }
+        // The original modes use all three time-setting identifiers.
+        if(count!=3){std::strcpy(s.rows[0].label,count==4?"NewFrontEnd-TimeLimit-1":"NewFrontEnd-TimeLimit-3");s.rows[0].callback=0x680388;}
+        std::strcpy(f.setup_help,"Choose the duration and rules for this multiplayer match. Select a setting to see its current value, then use the left and right controls to change it. Continue when everyone is ready. Private slots reserve places for invited players; the remaining places are available to other players.");
+        CHECK(TrialMultiplayerSetup(s)&&TrialFrontendSupported(f));Publish(f);
+        CheckMultiplayerHdToggle(f,f.labels[0]);
+        CHECK(frontend_active&&hits.size()==count+2&&TrialFrontendOwns(s.owner,UC_HF_LIST));
+        const auto view=trial_graphics::ViewBounds(float(size.width),float(size.height),true);
+        const float sx=view.width/640.f,sy=view.height/480.f;
+        auto point=[&](float x,unsigned row){return ImVec2(view.x+x*sx,view.y+(194+row*32)*sy);};
+        auto click_row=[&](float x,unsigned row){const auto p=point(x,row);ClickPoint(p.x,p.y);};
+        auto ordinary=[&](unsigned kind,unsigned index){
+            UcHybridFrontendAction keep{};CHECK(!TrialFrontendTakeContinue(keep));
+            const auto a=Take();CHECK(a.kind==kind&&a.index==index&&a.row==s.rows[index].row);
+            CHECK(a.epoch==s.epoch&&a.owner==s.owner&&a.screen==s.screen);EmptyAction();
+        };
+        auto continued=[&](){
+            UcHybridFrontendAction a{};CHECK(TrialFrontendTakeContinue(a));
+            CHECK(a.kind==TRIAL_HF_CONTINUE&&a.epoch==s.epoch&&a.owner==s.owner&&a.screen==s.screen&&a.row==0&&a.index==0);
+            CHECK(!TrialFrontendTakeContinue(a));EmptyAction();
+        };
+        bool help_found=false;
+        for(const auto& t:text_bounds)if(t.window=="Original settings"&&std::abs(t.anchor.y-(view.y+100*sy))<.1f){
+            CHECK(t.minimum.x>=view.x+50*sx&&t.maximum.x<=view.x+590*sx);
+            CHECK(t.minimum.y>=view.y+95*sy&&t.maximum.y<view.y+180*sy);help_found=true;
+        }
+        CHECK(help_found);
+        for(unsigned i=0;i<count;++i){
+            CHECK(std::find(menu_text.begin(),menu_text.end(),labels[i])!=menu_text.end());
+            CHECK(std::find(menu_text.begin(),menu_text.end(),values[i])!=menu_text.end());
+            CHECK(std::abs(hits[i].a.y-(view.y+(185+i*32)*sy))<.1f);
+            CHECK(hits[i].b.y<view.y+398*sy);
+        }
+        CHECK(std::find(menu_text.begin(),menu_text.end(),"GENERAL")==menu_text.end()); // Keep the original screen title.
+        CHECK(std::find(menu_text.begin(),menu_text.end(),"Continue")!=menu_text.end());
+        // Label clicks select without changing; arrows and the value change the original row.
+        click_row(150,1);ordinary(UC_HF_SELECT,1);
+        click_row(391,1);ordinary(UC_HF_LEFT,1);
+        click_row(555,1);ordinary(UC_HF_RIGHT,1);
+        click_row(450,1);ordinary(UC_HF_RIGHT,1);
+        Key(ImGuiKey_LeftArrow);ordinary(UC_HF_LEFT,1);
+        Key(ImGuiKey_RightArrow);ordinary(UC_HF_RIGHT,1);
+        Key(ImGuiKey_DownArrow);ordinary(UC_HF_SELECT,2);
+        Key(ImGuiKey_Enter);ordinary(UC_HF_RIGHT,2);
+        Click(count);continued();Key(ImGuiKey_F);continued();
+        Click(count+1);ordinary(UC_HF_BACK,0);
+        RightClick();ordinary(UC_HF_BACK,0);Key(ImGuiKey_Q);ordinary(UC_HF_BACK,0);
+        Key(ImGuiKey_Escape);ordinary(UC_HF_BACK,0);
+        // Continue's dedicated consumer must not steal normal queued guest actions.
+        for(unsigned kind:{UC_HF_SELECT,UC_HF_LEFT,UC_HF_RIGHT,UC_HF_BACK}){
+            FrontendAction(f,kind,1);ordinary(kind,1);
+        }
+        Move(0,0);Drain();s.rows[1].enabled=0;++s.epoch;Publish(f);
+        click_row(150,1);EmptyAction();click_row(555,1);EmptyAction();
+        s.selected=1;++s.epoch;Move(0,0);Publish(f);Key(ImGuiKey_RightArrow);EmptyAction();
+        s.rows[1].enabled=1;s.selected=0;++s.epoch;Publish(f);
+        FrontendAction(f,TRIAL_HF_CONTINUE);const auto stale=f;++s.epoch;TrialFrontendPublish(f);Settle();EmptyAction();
+        FrontendAction(stale,TRIAL_HF_CONTINUE);EmptyAction();
+        // Held F cannot carry Continue into a new setup page.
+        KeyEvent(ImGuiKey_F,true);DrawFrame();continued();++s.epoch;TrialFrontendPublish(f);Settle();EmptyAction();
+        KeyEvent(ImGuiKey_F,true,true);DrawFrame();EmptyAction();KeyEvent(ImGuiKey_F,false);Settle();
+        Key(ImGuiKey_F);continued();
+        Click(count);auto transition=f;transition.source.source_kind|=UC_HF_TRANSITION;
+        TrialFrontendPublish(transition);DrawFrame();Key(ImGuiKey_F);EmptyAction();
+        CHECK(!TrialFrontendOwns(s.owner,UC_HF_LIST));
+        ++s.epoch;Publish(f);Click(count);keyboard_mode=0;TrialFrontendPublish(f);DrawFrame();
+        CHECK(!frontend_active&&!frontend_presentation.visible&&hits.empty());EmptyAction();
+        keyboard_mode=1;++s.epoch;Publish(f);Key(ImGuiKey_F);continued();
+        auto invalid=f;invalid.source.rows[1].table=0x487730;
+        CHECK(!TrialFrontendSupported(invalid));Publish(invalid);CHECK(hits.empty());EmptyAction();
+    }
+    keyboard_mode=1;output=old_output;TrialFrontendPublish({});TrialGraphicsMenuContext(0,0,0,0);Settle();Drain();
+    std::puts("PASS multiplayer setup: original 3/4/5-row identities, values, mouse/keyboard changes, Continue/Back, bounded help, original/HD glyph toggle, stale/disabled/transition/controller guards");
+}
 static void CheckMainOrder(){
     const auto old_output=output;
     const bool old_available=trial_coop::Available();
@@ -820,24 +1003,37 @@ static void CheckMainOrder(){
         main.source.rows[0].callback=0x271730;
         std::strcpy(main.source.rows[0].label,"NewFrontend-Singleplayer-1");
         std::strcpy(main.source.rows[1].label,"NewFrontEnd-Internet-2");
+        main.source.rows[1].callback=0x255360;
         std::strcpy(main.labels[1],"Xbox Live");
-        Publish(main);CHECK(hits.size()==6&&TrialFrontendOwns(main.source.owner,UC_HF_LIST));
+        Publish(main);CHECK(hits.size()==7&&TrialFrontendOwns(main.source.owner,UC_HF_LIST));
         CHECK(hits[1].a.y>hits[0].a.y&&hits[1].a.x==hits[0].a.x);
-        Click(2);auto action=Take();CHECK(action.kind==UC_HF_ACTIVATE&&action.index==2&&action.row==main.source.rows[2].row);
-        Click(3);action=Take();CHECK(action.kind==UC_HF_ACTIVATE&&action.index==3&&action.row==main.source.rows[3].row);
+        Click(2);CHECK(TrialOnlineGuideOpen());EmptyAction();TrialOnlineGuideSetOpen(false);Settle();
+        trial_online_game_ready=true;CHECK(TrialOnlineGameAvailable());TrialOnlineGuideSetOpen(true);
+        CHECK(TrialOnlineGameStart()&&!TrialOnlineGuideOpen());auto online=Take();
+        CHECK(online.kind==UC_HF_ACTIVATE&&online.index==1&&online.row==main.source.rows[1].row);
+        trial_online_game_ready=false;CHECK(!TrialOnlineGameAvailable()&&!TrialOnlineGameStart());Settle();
+        Click(3);auto action=Take();CHECK(action.kind==UC_HF_ACTIVATE&&action.index==2&&action.row==main.source.rows[2].row);
+        Click(4);action=Take();CHECK(action.kind==UC_HF_ACTIVATE&&action.index==3&&action.row==main.source.rows[3].row);
         Click(1);CHECK(coop_open);RightClick();CHECK(!coop_open);EmptyAction();
-        // Pad selection also follows visible order, skipping the hidden original Live row.
+        // Pad selection follows visible order, retaining the inserted co-op row.
         ++main.source.epoch;Publish(main);Move(0,0);Drain();
         TrialFrontendPad(0,0,0,0,0);TrialFrontendPad(2,0,0,0,0);DrawFrame();
         TrialFrontendPad(0,0,0,0,0);DrawFrame();EmptyAction();
         TrialFrontendPad(0,255,0,0,0);DrawFrame();CHECK(coop_open);
         TrialFrontendPad(0,0,0,0,0);Settle();RightClick();CHECK(!coop_open);EmptyAction();
-        main.source.rows[2].enabled=0;++main.source.epoch;Publish(main);Click(2);EmptyAction();
-        // A native selection left on the removed row falls back to Single Player.
+        main.source.rows[2].enabled=0;++main.source.epoch;Publish(main);Click(3);EmptyAction();
+        // A retained Live selection opens the Guide without a legacy guest callback.
         main.source.selected=1;++main.source.epoch;Publish(main);Move(0,0);Drain();
-        Key(ImGuiKey_Enter);action=Take();CHECK(action.kind==UC_HF_ACTIVATE&&action.index==0);
-        trial_coop::SetAvailable(false);++main.source.epoch;Publish(main);CHECK(hits.size()==5);
-        Click(2);action=Take();CHECK(action.kind==UC_HF_ACTIVATE&&action.index==3);
+        Key(ImGuiKey_Enter);CHECK(TrialOnlineGuideOpen());EmptyAction();TrialOnlineGuideSetOpen(false);Settle();
+        main.online_signed_in=true;++main.source.epoch;Publish(main);
+        Click(2);action=Take();CHECK(action.kind==UC_HF_ACTIVATE&&action.index==1&&!TrialOnlineGuideOpen());
+        main.source.selected=1;++main.source.epoch;Publish(main);Move(0,0);Drain();
+        Key(ImGuiKey_Enter);action=Take();CHECK(action.kind==UC_HF_ACTIVATE&&action.index==1&&!TrialOnlineGuideOpen());
+        // Authentication can expire while the page keeps the same owner/epoch.
+        main.online_signed_in=false;TrialFrontendPublish(main);Settle();Click(2);
+        CHECK(TrialOnlineGuideOpen());EmptyAction();TrialOnlineGuideSetOpen(false);Settle();
+        trial_coop::SetAvailable(false);++main.source.epoch;Publish(main);CHECK(hits.size()==6);
+        Click(3);action=Take();CHECK(action.kind==UC_HF_ACTIVATE&&action.index==3);
     }
     trial_coop::Reset();trial_coop::SetAvailable(old_available);keyboard_mode=1;trial_language::active=0;output=old_output;
 }
@@ -957,6 +1153,13 @@ static void CheckProfilesAndName(){
     auto profiles=MakeList(1);profiles.list_kind=0;profiles.source.kind=UC_HF_PROFILES;
     for(unsigned i=0;i<4;++i)profiles.profile_bounds[i]={100,100+55.f*i,440,42};
     profiles.profile_delete_mask=3;
+    Publish(profiles);trial_online_game_ready=true;
+    CHECK(!TrialOnlineGameStart());EmptyAction();
+    profiles.profile_delete_mask=1;++profiles.source.epoch;Publish(profiles);
+    CHECK(!TrialOnlineGameStart());auto resumed=Take();CHECK(resumed.kind==UC_HF_ACTIVATE&&resumed.index==0);
+    CHECK(!TrialOnlineGameStart());EmptyAction();
+    profiles.profile_delete_mask=0;++profiles.source.epoch;Publish(profiles);CHECK(!TrialOnlineGameStart());EmptyAction();
+    trial_online_game_ready=false;profiles.profile_delete_mask=3;++profiles.source.epoch;
     Publish(profiles);CHECK(hits.size()==7);
     for(unsigned i=0;i<4;++i){
         CHECK(hits[i].name=="profile");
@@ -1990,6 +2193,27 @@ static void CheckSize(unsigned width,unsigned height){
     Key(ImGuiKey_R);action=Take();CHECK(action.kind==UC_HF_REWARDS);
     RightClick();action=Take();CHECK(action.kind==UC_HF_BACK);
 
+    // Multiplayer keeps the campaign selector's pointer layout, but its own
+    // nine maps and original setup callback; no campaign-only actions appear.
+    auto multiplayer=levels;multiplayer.source.kind=TRIAL_HF_MULTILEVELS;
+    multiplayer.source.count=9;multiplayer.source.selected=0;++multiplayer.source.epoch;
+    Publish(multiplayer);CHECK(hits.size()==11);
+    CheckMultiplayerHdToggle(multiplayer,multiplayer.labels[0]);
+    for(unsigned i=0;i<9;++i){
+        const auto bounds=TrialLevelBounds(i,9);
+        CHECK(hits[i].name=="level"&&std::abs(hits[i].a.y-bounds.y*height/480.f)<.01f);
+    }
+    Click(8);action=Take();CHECK(action.kind==UC_HF_ACTIVATE&&action.index==8);
+    Key(ImGuiKey_D);EmptyAction();Key(ImGuiKey_R);EmptyAction();
+    RightClick();action=Take();CHECK(action.kind==UC_HF_BACK);
+    Click(0);keyboard_mode=0;TrialFrontendPublish(multiplayer);DrawFrame();
+    CHECK(!TrialFrontendOwns(multiplayer.source.owner,TRIAL_HF_MULTILEVELS)&&!frontend_presentation.visible&&hits.empty());EmptyAction();
+    keyboard_mode=1;Publish(multiplayer);CHECK(TrialFrontendOwns(multiplayer.source.owner,TRIAL_HF_MULTILEVELS));
+    Key(ImGuiKey_Enter);action=Take();CHECK(action.kind==UC_HF_ACTIVATE);
+    auto invalid_multiplayer=multiplayer;invalid_multiplayer.source.count=10;
+    CHECK(!TrialFrontendSupported(invalid_multiplayer));
+    Publish(levels);
+
     // Transition publications revoke input immediately, while the last copied
     // footer keeps the original fading navigation strip from flashing through.
     Click(0);auto sliding=levels;sliding.source.source_kind|=UC_HF_TRANSITION;
@@ -2410,6 +2634,28 @@ int main(){
     trial_coop::Reset();trial_coop::SetAvailable(false);
     CHECK(SetEnvironmentVariableW(L"UCRR_COOP_TEST",nullptr));
     TrialGraphicsFonts(/* GAME_PATH */);
+    // Match the backend's first texture upload: adding any font after the
+    // retail atlas rewrite silently rebuilds it and loses the custom glyphs.
+    unsigned char* atlas_pixels=nullptr;int atlas_width=0,atlas_height=0;
+    io.Fonts->GetTexDataAsRGBA32(&atlas_pixels,&atlas_width,&atlas_height);
+    CHECK(atlas_pixels&&atlas_width>0&&atlas_height>0);
+    // Original font and co-op atlas rewrites must retain the Guide pictures.
+    CHECK(rexglue_guide::ui::pictures_ready);
+    for(unsigned i=0;i<9;++i){
+        const auto* rect=io.Fonts->GetCustomRectByIndex(rexglue_guide::ui::picture_rects[i]);
+        CHECK(rect->IsPacked()&&rect->Width==64&&rect->Height==64);
+        for(unsigned y=0;y<64;++y)
+            CHECK(!std::memcmp(atlas_pixels+(size_t(rect->Y+y)*atlas_width+rect->X)*4,
+                gamerpics[i]+y*256,256));
+    }
+    for(auto* font:{body_font,title_font,TrialFrontendFontForUi(body_font),TrialFrontendFontForUi(title_font)}){
+        CHECK(font);
+        for(const char* c="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";*c;++c){
+            const auto* glyph=font->FindGlyphNoFallback(ImWchar(*c));
+            CHECK(glyph&&glyph->Codepoint==unsigned(*c)&&glyph->U1>glyph->U0);
+        }
+    }
+    CHECK(rexglue_guide::ui::Regular()->FindGlyphNoFallback('A'));
     CHECK(trial_coop::Available()&&!trial_coop::Requested()&&!trial_coop::Active());
     CHECK(preview_initializations==1&&preview_finalizations==1);
     CHECK(body_font&&title_font&&std::strstr(body_font->GetDebugName(),"Urban Chaos"));
@@ -2495,6 +2741,9 @@ int main(){
     CheckRevivePrompts();
     CheckCoopDivider();
     CheckMainOrder();
+    CheckOnlineHub();
+    CheckMultiplayerHubs();
+    CheckMultiplayerSetup();
     CheckMenuDeviceHandoff();
     CheckCoopSelector();
     CheckCoopCampaignHeader();

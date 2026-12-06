@@ -32,7 +32,16 @@ HOST_DECL='extern void TrialCoopPauseImGuiInput();\n'
 HOST_CALL='    TrialCoopPauseImGuiInput();\n'
 ACTIVITY_DECL='extern void TrialPointerMessage(uint32_t,uintptr_t,intptr_t);\n'
 ACTIVITY_CALL='    TrialPointerMessage(msg,wp,lp);\n'
-APP_GATE='    if (trial_coop::PauseBlocksMessage(msg)) return msg == WM_INPUT ? DefWindowProc(hwnd, msg, wp, lp) : 0;\n'
+OLD_APP_GATE='    if (trial_coop::PauseBlocksMessage(msg)) return msg == WM_INPUT ? DefWindowProc(hwnd, msg, wp, lp) : 0;\n'
+APP_GATE=OLD_APP_GATE.replace('if (trial_coop::', 'if (!TrialOnlineGuideOpen() && trial_coop::')
+GUIDE_INCLUDE='#include "xbe_online_guide_input.h"\n'
+GUIDE_CALL='    if (TrialOnlineGuideHotkey(msg,wp,lp)) return 0;\n'
+CLOSE_CALL='''    // Native close must precede menu and co-op keyboard capture.
+    if (msg == WM_SYSKEYDOWN && wp == VK_F4 && (lp & (LPARAM(1) << 29))) {
+        PostMessageW(hwnd, WM_CLOSE, 0, 0);
+        return 0;
+    }
+'''
 
 def clean(source):
     source=source.replace(INCLUDE,'').replace(SAMPLE,'')
@@ -63,7 +72,7 @@ def unprepare(area):
             if text!=original:path.write_text(original)
     main=area/'src/compat/main.cpp'
     if main.exists():
-        text=main.read_text();original=text.replace(APP_INCLUDE,'').replace(APP_GATE,'').replace(HOST_DECL,'').replace(HOST_CALL,'').replace(ACTIVITY_DECL,'').replace(ACTIVITY_CALL,'')
+        text=main.read_text();original=text.replace(GUIDE_INCLUDE,'').replace(GUIDE_CALL,'').replace(OLD_APP_GATE,'').replace(CLOSE_CALL,'').replace(APP_INCLUDE,'').replace(APP_GATE,'').replace(HOST_DECL,'').replace(HOST_CALL,'').replace(ACTIVITY_DECL,'').replace(ACTIVITY_CALL,'')
         if text!=original:main.write_text(original)
     renderer=area/'src/compat/d3d12.cpp'
     if renderer.exists():
@@ -73,10 +82,11 @@ def unprepare(area):
 def prepare_host(area):
     area=Path(area)
     main=area/'src/compat/main.cpp'
-    text=main.read_text().replace(APP_INCLUDE,'').replace(APP_GATE,'').replace(HOST_DECL,'').replace(HOST_CALL,'').replace(ACTIVITY_DECL,'').replace(ACTIVITY_CALL,'')
+    text=main.read_text().replace(GUIDE_INCLUDE,'').replace(GUIDE_CALL,'').replace(OLD_APP_GATE,'').replace(CLOSE_CALL,'').replace(APP_INCLUDE,'').replace(APP_GATE,'').replace(HOST_DECL,'').replace(HOST_CALL,'').replace(ACTIVITY_DECL,'').replace(ACTIVITY_CALL,'')
     entry='LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {\n'
     assert text.count(entry)==1
-    text=APP_INCLUDE+HOST_DECL+ACTIVITY_DECL+text.replace(entry,entry+HOST_CALL+APP_GATE+ACTIVITY_CALL,1)
+    text=GUIDE_INCLUDE+APP_INCLUDE+HOST_DECL+ACTIVITY_DECL+text.replace(entry,entry+CLOSE_CALL+GUIDE_CALL+HOST_CALL+APP_GATE+ACTIVITY_CALL,1)
+    assert text.index(CLOSE_CALL)<text.index(HOST_CALL)
     assert text.index(HOST_CALL)<text.index(APP_GATE)<text.index('ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)')
     assert text.index(APP_GATE)<text.index(ACTIVITY_CALL)<text.index('ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)')
     main.write_text(text)
@@ -90,7 +100,8 @@ def prepare_host(area):
     start=source.index('void TrialCoopPauseImGuiInput(){');end=source.index('\n}',start)+2
     fixture=(ROOT/'scripts/test_xbe_pause_imgui.cpp').read_text()
     assert fixture.count('// HOST_IMGUI_HELPER')==1
-    (area/'src/compat/test_pause_imgui.cpp').write_text(fixture.replace('// HOST_IMGUI_HELPER',source[start:end]))
+    assert fixture.count('// HOST_CLOSE_HELPER')==1
+    (area/'src/compat/test_pause_imgui.cpp').write_text(fixture.replace('// HOST_IMGUI_HELPER',source[start:end]).replace('// HOST_CLOSE_HELPER',CLOSE_CALL))
 
 def prepare(area):
     area=Path(area)

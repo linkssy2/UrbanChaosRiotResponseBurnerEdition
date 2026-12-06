@@ -22,7 +22,7 @@ extern "C" {
 int native_hud_keycap(uint32_t*,unsigned,const char*,const char*);
 
 namespace {
-constexpr unsigned icon_codes[]={13,'Q','D','R',37,39,1,27,2,0x101,0x102,0x103,0x104,0x105,0x201,0x202,0x203,0x204,0x205,0x301,0x302,0x303,0x304,0x305,0x401,0x402,0x403,0x404,0x405,38,40};
+constexpr unsigned icon_codes[]={13,'Q','D','R',37,39,1,27,2,0x101,0x102,0x103,0x104,0x105,0x201,0x202,0x203,0x204,0x205,0x301,0x302,0x303,0x304,0x305,0x401,0x402,0x403,0x404,0x405,38,40,'F'};
 std::array<std::array<float,4>,std::size(icon_codes)> icon_uv{};
 std::array<std::array<float,4>,5> hd_icon_uv{};
 ImFont* original_fonts[2]{},*hd_fonts[2]{};
@@ -123,10 +123,10 @@ bool TrialLoadFrontendFonts(ImFontAtlas* atlas,const std::filesystem::path& game
         icons[i].resize(128*128);
         if(!native_hud_keycap(icons[i].data(),icon_codes[i],labels[i],nullptr))return false;
     }
-    const char* vertical_labels[]={"UP","DOWN"};
-    for(unsigned i=0;i<2;++i){
+    const char* extra_labels[]={"UP","DOWN","F"};
+    for(unsigned i=0;i<std::size(extra_labels);++i){
         icons[29+i].resize(128*128);
-        if(!native_hud_keycap(icons[29+i].data(),icon_codes[29+i],vertical_labels[i],nullptr))return false;
+        if(!native_hud_keycap(icons[29+i].data(),icon_codes[29+i],extra_labels[i],nullptr))return false;
     }
     // Original button strip: A, B, direction pad, X, Y.
     const unsigned rows[]={1,4,5,3,2};

@@ -47,6 +47,15 @@ class ReleaseAssertions(unittest.TestCase):
 
 
 class ReleaseSelectionTests(ReleaseAssertions):
+    def test_04_follows_bridge_and_never_offers_bridge_as_downgrade(self):
+        rows = [release('v0.4'), release('v0.3.1'), release('v0.3'), release('v0.21')]
+        for platform in SUFFIX:
+            for current in ('0.3', '0.3.1', '0.21'):
+                found = release_check.select_release(rows, current, platform)
+                self.assertEqual((found['status'], found['latest_version']), ('available', '0.4'))
+            self.assertEqual(release_check.select_release(rows, '0.4', platform)['status'], 'current')
+            self.assertEqual(release_check.select_release([release('v0.3.1')], '0.4', platform)['status'], 'current')
+
     def test_public_03_follows_021_without_downgrade_prompts(self):
         for platform in SUFFIX:
             rows = [release('v0.21'), release('v0.3'), release('v0.19')]

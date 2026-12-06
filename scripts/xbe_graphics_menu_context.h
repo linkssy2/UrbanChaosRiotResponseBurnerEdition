@@ -13,7 +13,9 @@ static uint32_t GraphicsMenuKind(uint32_t owner){
     // Controller Options is a value list; only the Options hub opens native pages.
     return selection==0x51D29C?1:selection==0x51CFA4?2:selection==0x51D310?3:
         selection==0x51D304?4:selection==0x51D30C?5:selection==0x51D300?6:
-        selection==0x51CFB8?7:0;
+        selection==0x51CFB8?7:selection==0x51CEE0&&count==8?8:
+        selection==0x51CF08&&count==3?9:
+        selection==0x51CF00&&count>=3&&count<=5&&MEM32(owner+0xAC)==0x255C40?10:0;
 }
 extern bool TrialControlsProfile(uint32_t* values,bool valid);
 static void GraphicsMenuPublish(TrialMenuContext context={}){

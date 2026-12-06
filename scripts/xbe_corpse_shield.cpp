@@ -291,14 +291,14 @@ void TrialCorpseShieldResourceLoaded(const X86Context& c,const uint8_t* b){
 }
 bool TrialCorpseShieldActive(const uint8_t* b,uint32_t owner){
     using namespace corpse_shield;
-    if(!trial_cheats::CorpseShieldEnabled()||!Owner(b,owner)||!TrialGuestReadable(0x51c4dc,4))return false;
+    if(!trial_cheats::CorpseShieldEnabled(b)||!Owner(b,owner)||!TrialGuestReadable(0x51c4dc,4))return false;
     const auto& r=ready[Word(b,owner+0x368)*2];
     const auto& h=held[Word(b,owner+0x368)];
     return r.owner==owner&&Current(b,r,0)&&h.owner==owner&&h.id==r.id&&h.posed&&TrialCorpseShieldPhysicsValid(b,h.physics);
 }
 bool TrialCorpseShieldIgnoreQuery(const uint8_t* b,uint32_t collidable,uint32_t query_filter){
     using namespace corpse_shield;
-    if(!b||(!held[0].owner&&!held[1].owner)||!trial_cheats::CorpseShieldEnabled()||
+    if(!b||(!held[0].owner&&!held[1].owner)||!trial_cheats::CorpseShieldEnabled(b)||
        !TrialGuestReadable(collidable,0x20))return false;
     // Native 2A8860 resolves the rigid body from this self-relative pointer.
     // Its embedded collidable is at +14; never admit another interior pointer.
@@ -320,7 +320,7 @@ void TrialCorpseShieldBeforePhysics(const X86Context& c,uint8_t* b,float dt){
     FP fp;_mm_setcsr(0x1f80);
     for(unsigned slot=0;slot<2;++slot){const auto& r=ready[slot*2];auto& h=held[slot];
         if(!Current(b,r,0)){Destroy(c,b,h);continue;}
-        if(!trial_cheats::CorpseShieldEnabled()){Destroy(c,b,h);RestoreShield(c,b,slot);continue;}
+        if(!trial_cheats::CorpseShieldEnabled(b)){Destroy(c,b,h);RestoreShield(c,b,slot);continue;}
         if(h.owner!=r.owner||h.id!=r.id||!TrialCorpseShieldPhysicsValid(b,h.physics)){
             Destroy(c,b,h);if(h.wrapper)continue;
             if(!Create(c,b,r,h)){Destroy(c,b,h);RestoreShield(c,b,slot);continue;}
@@ -386,7 +386,7 @@ TrialCorpseShieldScope::TrialCorpseShieldScope(X86Context& c,uint8_t* b):excepti
 }
 void TrialCorpseShieldScope::Select(X86Context& c){
     using namespace corpse_shield;
-    if(!base_||selected_||!trial_cheats::CorpseShieldEnabled()||c.esi!=entity_||
+    if(!base_||selected_||!trial_cheats::CorpseShieldEnabled(base_)||c.esi!=entity_||
        !TrialGuestReadable(owner_,0x58)||Word(base_,owner_+0x54)!=id_||Word(base_,0x51c4dc)!=world_)return;
     const uint32_t name=TrialGuestReadable(c.ebp,4)?Word(base_,c.ebp):0;
     if(kind_==3){if(!Pickup(base_,entity_,world_,name))return;fallback_=pickup_original;}

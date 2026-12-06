@@ -18,17 +18,17 @@ struct Gate {
     bool ready=false, used=false;
     float hold_seconds=0;
     static constexpr float HoldDuration=.65f;
-    bool held[5]={}, blocked[5]={}, consumed[5]={}; // keyboard, then four pads
+    bool held[6]={}, blocked[6]={}, consumed[6]={}; // keyboard, four pads, mouse
 
     void Context(uint32_t next, uint32_t movie, bool opening, bool eligible) {
-        if(owner&&!next)for(unsigned i=0;i<5;++i)consumed[i]|=held[i];
+        if(owner&&!next)for(unsigned i=0;i<6;++i)consumed[i]|=held[i];
         if(next!=owner||movie!=kind||opening){pending=0;used=false;hold_seconds=0;}
         owner=next;kind=movie;ready=next&&eligible;
         if(!ready){pending=0;hold_seconds=0;}
     }
     void Close(uint32_t previous) {
         if(owner&&owner==previous){
-            for(unsigned i=0;i<5;++i)consumed[i]|=held[i];
+            for(unsigned i=0;i<6;++i)consumed[i]|=held[i];
             owner=kind=pending=0;ready=used=false;hold_seconds=0;
         }
     }
@@ -37,7 +37,7 @@ struct Gate {
         for(auto& value:blocked)value=true;
     }
     void Poll(unsigned source,bool down,bool focused) {
-        if(source>=5)return;
+        if(source>=6)return;
         if(!focused){blocked[source]=true;pending=0;hold_seconds=0;held[source]=down;return;}
         if(!down){blocked[source]=consumed[source]=false;if(source==0){pending&=~1u;hold_seconds=0;}}
         if(down&&!held[source]&&!blocked[source]&&owner&&ready&&!used)
@@ -45,7 +45,7 @@ struct Gate {
         held[source]=down;
     }
     void Keyboard(unsigned mask,bool focused) {
-        keyboard=mask;Poll(0,mask!=0,focused);
+        keyboard=mask;Poll(0,(mask&~2u)!=0,focused);Poll(5,(mask&2u)!=0,focused);
     }
     void Key(unsigned bit,bool down,bool focused) {
         Keyboard(down?keyboard|bit:keyboard&~bit,focused);
@@ -65,15 +65,15 @@ struct Gate {
     }
     bool Take(uint32_t screen,unsigned port) {
         if(!owner||owner!=screen||port>=4||!ready||used)return false;
-        const unsigned mask=(1u<<(port+1))|(port==0?1u:0u);
+        const unsigned mask=(1u<<(port+1))|(port==0?33u:0u);
         const unsigned eligible=pending&((hold_seconds>=HoldDuration?1u:0u)|~1u);
         if(!(eligible&mask))return false;
         pending=0;used=true;
-        for(unsigned i=0;i<5;++i)consumed[i]|=held[i];
+        for(unsigned i=0;i<6;++i)consumed[i]|=held[i];
         return true;
     }
     bool OwnsPad(int port) const {
-        return port>=0&&port<4&&(owner||consumed[port+1]||(port==0&&consumed[0]));
+        return port>=0&&port<4&&(owner||consumed[port+1]||(port==0&&(consumed[0]||consumed[5])));
     }
 };
 }

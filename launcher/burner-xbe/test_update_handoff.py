@@ -35,7 +35,16 @@ class HandoffTests(unittest.TestCase):
                 shutil.copy2(REPO / '.tools/python' / name, destination)
             (tools / 'python/python312._pth').write_text('python312.zip\n.\n..\n')
             for name in ('release_check.py', 'release_download.py', 'release_update.py'):
-                shutil.copy2(HERE / name, tools / name)
+                destination = tools / name
+                shutil.copy2(HERE / name, destination)
+                if name == 'release_update.py':
+                    # This synthetic handoff must not close or depend on a user's running game.
+                    source = destination.read_text()
+                    dispatch = "\nif __name__ == '__main__':\n"
+                    self.assertEqual(source.count(dispatch), 1)
+                    destination.write_text(source.replace(dispatch,
+                        '\n# Fixture only: game-detection guard is outside this handoff test.\n'
+                        'game_running = lambda: False\n' + dispatch))
             source = root / 'restart.cs'
             source.write_text('using System;using System.IO;class P{static void Main(string[] a){File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"restarted.txt"),String.Join(" ",a));}}')
             subprocess.run([r'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',

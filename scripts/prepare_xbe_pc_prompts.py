@@ -58,6 +58,13 @@ bool TrialPromptSnapshot(unsigned id,TrialPromptInput& out,unsigned variant,unsi
             std::snprintf(out.labels[i],sizeof(out.labels[i]),"%s",xbox_KeyboardSourceName(secondary));
         }
     }
+    if(id==1&&menu_mode&&player==0){
+        for(unsigned i=0;i<4;++i){
+            out.navigation_bindings[i]=xbox_KeyboardBinding(12+i,0);
+            if(!out.navigation_bindings[i])out.navigation_bindings[i]=xbox_KeyboardBinding(12+i,1);
+            xbox_KeyboardActionLabel(12+i,out.navigation_labels[i],sizeof(out.navigation_labels[i]));
+        }
+    }
     out.held=id==2&&order_held&&captured&&focused()&&!TrialGraphicsOpen();
     if(out.held){out.x=order_x/2*2;out.y=order_y/2*2;out.direction=OrderDirection();}
     return true;
@@ -98,6 +105,30 @@ ID3D12Resource* D3D12Backend::BindPcPrompt(unsigned id,unsigned variant,unsigned
 '''
 
 ART_TAIL=r'''
+static void TrialMenuNavigationArtwork(uint32_t* image,const TrialPromptInput& input){
+    if(!input.navigation_labels[0][0]||input.controller)return;
+    BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth=128;info.bmiHeader.biHeight=-512;info.bmiHeader.biPlanes=1;
+    info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
+    uint32_t* pixels=nullptr;HDC dc=CreateCompatibleDC(nullptr);
+    HBITMAP bitmap=CreateDIBSection(dc,&info,DIB_RGB_COLORS,reinterpret_cast<void**>(&pixels),nullptr,0);
+    if(!dc||!bitmap||!pixels){if(bitmap)DeleteObject(bitmap);if(dc)DeleteDC(dc);return;}
+    const auto old=SelectObject(dc,bitmap);std::memset(pixels,0,128*512*4);
+    for(unsigned i=0;i<4;++i)pc_hud_icon(dc,0,int(i)*128,input.navigation_bindings[i],input.navigation_labels[i]);
+    GdiFlush();
+    auto key=[&](unsigned row,unsigned direction,unsigned x,unsigned y,unsigned size){
+        for(unsigned dy=0;dy<size;++dy)for(unsigned dx=0;dx<size;++dx){
+            auto color=pixels[(direction*128+dy*128/size)*128+dx*128/size];
+            if(color&0xffffff)image[(row*128+y+dy)*128+x+dx]=color|0xff000000;
+        }
+    };
+    // Original atlas: full D-pad, vertical/horizontal pairs, left/right/up/down.
+    for(unsigned row:{5u,13u,14u,17u,18u,19u,20u})std::memset(image+row*128*128,0,128*128*4);
+    key(5,0,43,0,42);key(5,1,43,86,42);key(5,2,0,43,42);key(5,3,86,43,42);
+    key(13,0,32,0,64);key(13,1,32,64,64);key(14,2,0,32,64);key(14,3,64,32,64);
+    key(17,2,0,0,128);key(18,3,0,0,128);key(19,0,0,0,128);key(20,1,0,0,128);
+    SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);
+}
 bool TrialPromptArtwork(unsigned id,const uint8_t* source,const TrialPromptInput& input,
                         std::vector<uint8_t>& pixels,unsigned& width,unsigned& height){
     if(id<1||id>2)return false;
@@ -128,6 +159,7 @@ bool TrialPromptArtwork(unsigned id,const uint8_t* source,const TrialPromptInput
                 image[(row*128+y)*128+x]=pc_hud_buttons_pixels[(rows[source-1]*32+y/4)*32+x/4];
         }
     }
+    if(id==1)TrialMenuNavigationArtwork(image,input);
     pixels.assign(reinterpret_cast<uint8_t*>(image),reinterpret_cast<uint8_t*>(image)+size_t(width)*height*4);
     free(image);return true;
 }
@@ -405,6 +437,7 @@ def stage_tests(area,art):
         body=text[begin:text.index('\nX86_WEAK_FUNC(sub_'+address,begin)]
         # This oracle exercises retail prompt batching; HUD coordinates have their own fixture.
         body=body.replace('\tTrialHudQuadScope trial_hud_quad(ctx,base);\n','')
+        body=body.replace('\tTrialAimQuad(ctx,base);\n','')
         body=body.replace('\tif (TrialFrontendHideListSprites()) { ctx.esp += 36; return; }\n','')
         bodies.append(body.replace('__imp__sub_'+address,'sub_'+address))
     selector=(area/'generated/game/x86_recomp.16.cpp').read_text()
@@ -428,6 +461,8 @@ def stage_tests(area,art):
                                (65,'0026EA3F','0026EA49','PromptRewardQuery')):
         source=(area/f'generated/game/x86_recomp.{chunk}.cpp').read_text()
         body=source[source.index('\t// '+begin+' '):source.index('\t// '+end+' ')]
+        # Footer mouse hit metadata is tested separately; this oracle runs the original draw.
+        body=re.sub(r'^\s*TrialGuestHook\(ctx, base, (?:51|52)\);\n','',body,flags=re.M)
         bodies.append('X86_FUNC('+name+') {\nX86_LOAD_FLAGS();\n'+body+'\n}')
     body='\n'.join(bodies);context=context.replace('/* PROMPT_ORIGINAL_FUNCTIONS */',body)
     image=(area/'assets/Default.xbe').read_bytes();image_base=struct.unpack_from('<I',image,0x104)[0]

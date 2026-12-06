@@ -28,7 +28,11 @@ behavior. Missing or invalid replacements fall back safely.
 The HD UI setting switches both mouse and controller interfaces. Artwork is
 prepared at startup; there is no image generation or filtering during gameplay.
 
-This candidate includes 75 restored PNGs covering 139 texture-name mappings.
+This candidate includes 102 restored PNGs covering 184 texture-name mappings.
+Multiplayer coverage includes nine shared Xbox Live/System Link map images,
+their full/small/locked variants, ten online status icons, and eight illustrated
+HUD icons. The map variants retain their original alpha and locked tint; sprites
+fit their original authored bounds. Both platforms use the same manifest.
 Fonts, ammo digits, reticles and flat action symbols use local reconstruction.
 The colored title logo, localized subtitle strips, and two previews with tiny
 warning labels retain filtered original artwork where generated versions failed

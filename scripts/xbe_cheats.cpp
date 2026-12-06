@@ -1,4 +1,5 @@
 #include "xbe_cheats.h"
+#include "xbe_cheat_policy.h"
 #include "app/app.h"
 #include "cpu/x86_ops.h"
 #include "kernel/memory.h"
@@ -38,7 +39,7 @@ Key key;
 uint64_t revision=0;
 uint32_t Read(const uint8_t* b,uint32_t at){uint32_t v;std::memcpy(&v,b+at,4);return v;}
 bool ReadNative(const uint8_t* b,uint64_t pause,Native& result){
-    if(!pause||!b||!TrialGuestReadable(profile,0x19c)||
+    if(!trial_cheat_policy::Allowed(b)||!pause||!b||!TrialGuestReadable(profile,0x19c)||
        !TrialGuestReadable(table,trial_cheats::RetailCount*20)||
        !TrialGuestReadable(0x51c4dc,4)||!TrialGuestReadable(0x5096e0,4))return false;
     const uint32_t world=Read(b,0x51c4dc),settings=Read(b,0x5096e0);
@@ -77,9 +78,9 @@ struct StackRestore {
 
 trial_cheats::State trial_cheats::Snapshot(){std::lock_guard<std::mutex> lock(cheats::mutex);return cheats::published;}
 void trial_cheats::Initialize(){cheats::corpse_shield=TrialCorpseShield;}
-bool trial_cheats::CorpseShieldEnabled(){return cheats::corpse_shield.load();}
+bool trial_cheats::CorpseShieldEnabled(const uint8_t* base){return trial_cheat_policy::Allowed(base)&&cheats::corpse_shield.load();}
 bool trial_cheats::Toggle(unsigned index,const State& expected){
-    if(index>=Count||!expected.valid||expected.pending||!expected.identity||!expected.pause_epoch)return false;
+    if(trial_coop::Requested()||trial_coop::Active()||index>=Count||!expected.valid||expected.pending||!expected.identity||!expected.pause_epoch)return false;
     // ImGui already holds UiLock; preserve that lock order before the guest queue lock.
     std::unique_lock<std::recursive_mutex> ui;
     if(index==CorpseShield)ui=std::unique_lock<std::recursive_mutex>(app::UiLock());

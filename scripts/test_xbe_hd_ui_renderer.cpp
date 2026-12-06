@@ -15,6 +15,14 @@
 
 #define CHECK(x) do { ++checks; if (!(x)) { std::fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x); std::abort(); } } while (0)
 static unsigned checks;
+// World replacements and graffiti are unavailable in this HD-menu fixture.
+// Keep the extracted production bind/retire methods intact as their callers
+// acquire unrelated optional rendering features.
+namespace uc_world_textures {struct Entry;}
+namespace uc_graffiti_alpha {
+static bool Eligible(bool,int,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t){CHECK(false);return false;}
+}
+static constexpr bool world_textures_available=false;
 using UINT16=uint16_t; using ULONGLONG=uint64_t;
 enum DXGI_FORMAT { DXGI_FORMAT_UNKNOWN, DXGI_FORMAT_B8G8R8A8_UNORM,
                    DXGI_FORMAT_R32G32B32A32_FLOAT, ORIGINAL_FORMAT };
@@ -64,9 +72,11 @@ struct TextureKey {uint32_t data,palette,signs;bool operator==(const TextureKey&
 struct TextureKeyHash {size_t operator()(const TextureKey& k)const{return k.data^(k.palette<<1)^(k.signs<<2);}};
 static uint32_t CubeSigns(const TextureDesc&,uint32_t signs){return signs;}
 }
-struct State {unsigned uc_prompt_variant=0,uc_prompt_player=0; std::array<std::array<unsigned,1>,4> tss{};};
+enum {kMBlendEnable=0x304,kMSrcBlend=0x344,kMDestBlend=0x348,kMBlendOp=0x350,kMColorWriteEnable=0x358,kTexGraffiti=8};
+struct State {unsigned uc_prompt_variant=0,uc_prompt_player=0; std::array<std::array<unsigned,1>,4> tss{};
+    std::array<uint32_t,(kMColorWriteEnable>>2)+1> simple{};};
 static constexpr unsigned kTssColorSign=0;
-struct TexInfo {unsigned shadow=0;};
+struct TexInfo {unsigned shadow=0,flags=0;};
 struct DrawTextures {
     std::array<TexInfo,4> info{};
     std::array<D3D12_SHADER_RESOURCE_VIEW_DESC,4> sv{};
@@ -124,6 +134,8 @@ public:
     void RetireHdUi(Tex&);
     void MatchHdUi(Tex&,const TextureDesc&,const FormatInfo&,const uint8_t*,uint32_t);
     ID3D12Resource* BindHdUi(Tex&,DrawTextures&,int);
+    void MatchWorld(Tex&,const TextureDesc&,const FormatInfo&,const uint8_t*,uint32_t){CHECK(!world_textures_available);}
+    ID3D12Resource* BindWorld(Tex&,DrawTextures&,int){CHECK(!world_textures_available);return nullptr;}
     ID3D12Resource* BindGuestTexture(const State&,int,const TextureDesc&,const FormatInfo&,DrawTextures&);
     ID3D12Resource* BindPcPrompt(unsigned,unsigned,unsigned,const TextureDesc&,DrawTextures&,int);
     void ReleaseOldTextures();

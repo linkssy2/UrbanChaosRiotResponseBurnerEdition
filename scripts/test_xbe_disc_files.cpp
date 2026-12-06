@@ -129,6 +129,39 @@ int main(){
     Iso(root/"game.iso");auto disc=std::make_unique<Disc>();std::string error;CHECK(disc->Open(root/"game.iso",error));
     MountDisc(std::move(disc));MountDefaults(assets.string(),(root/"data").string());
     CreateSymbolicLink("\\??\\E:","\\Device\\Harddisk0\\Partition1");
+    // Synthetic account sectors only: never use a real profile in this fixture.
+    const std::string raw="\\Device\\Harddisk0\\Partition0";
+    Name(raw);
+    CHECK(Call(190,{0x200,0xC0100080,0x300,0x220,0,0x80,1,1,0x20})==kObjectNameNotFound);
+    for(uint32_t disposition:{0u,2u,3u,4u,5u})
+        CHECK(Call(190,{0x200,0xC0100080,0x300,0x220,0,0x80,1,disposition,0x20})==kAccessDenied);
+    CHECK(!fs::exists(root/"data/Partition0.img"));
+    Write(root/"data/Partition0.img",std::string(1024,'A'));
+    Read(raw,std::string(1024,'A'));Read(raw,std::string(1024,'A'),true);
+    Read("\\device\\harddisk0\\partition0",std::string(1024,'A'));
+    CHECK(ResolvePath(raw+"\\child",0).empty());
+    Name(raw);CHECK(Call(195,{0x300})==kAccessDenied);
+    CHECK(Call(202,{0x200,0xC0100080,0x300,0x220,1,0x1020})==kAccessDenied);
+    const auto disk=Open(raw);W64(0x280,512);memory[0x1000]='B';
+    CHECK(Call(236,{disk,0,0,0,0x220,0x1000,1,0x280})==kSuccess);
+    W64(0x280,1024);
+    CHECK(Call(236,{disk,0,0,0,0x220,0x1000,1,0x280})==kInvalidParameter);
+    CHECK(R32(0x224)==0);
+    W64(0x280,0x7fffffffffffffffULL);
+    CHECK(Call(219,{disk,0,0,0,0x220,0x1000,2,0x280})==kInvalidParameter);
+    for(uint32_t cls:{13u,19u,20u})CHECK(Call(226,{disk,0x220,0x280,8,cls})==kAccessDenied);
+    CHECK(Rename(disk,"E:\\moved.img")==kAccessDenied);handles.erase(disk);
+    std::string sectors(1024,'A');sectors[512]='B';Read(raw,sectors);
+    CHECK(fs::file_size(root/"data/Partition0.img")==1024);
+    Name("E:\\..\\Partition0.img");CHECK(Call(195,{0x300})==kAccessDenied);
+    CHECK(Call(190,{0x200,0xC0100080,0x300,0x220,0,0x80,1,5,0x20})==kAccessDenied);
+    Read("E:\\..\\Partition0.img",sectors);
+    MountDefaults(assets.string(),(root/"second-instance").string());Name(raw);
+    CHECK(Call(202,{0x200,0x80100080,0x300,0x220,1,0x20})==kObjectNameNotFound);
+    CHECK(!fs::exists(root/"second-instance/Partition0.img"));
+    fs::create_directory(root/"second-instance/Partition0.img");
+    CHECK(Call(202,{0x200,0x80100080,0x300,0x220,1,0x20})==kObjectNameNotFound);
+    MountDefaults(assets.string(),(root/"data").string());Read(raw,sectors);
     Read("D:\\original.bin","Disc original");Read("D:\\1-01.ent",std::string(200,'E'));
     for(const auto* name:kPreparedArchives){
         const auto expected=std::string("Prepared ")+name;
@@ -151,6 +184,7 @@ int main(){
     Write(root/"data/E/save.bin","Save data");Read("E:\\save.bin","Save data");
     auto save=Open("E:\\save.bin");CHECK(!FileFromHandle(save)->read_only);
     CHECK(Rename(save,"D:\\coopinjection.lst")==kAccessDenied);
+    CHECK(Rename(save,raw)==kAccessDenied);
     W64(0x280,0);memory[0x1000]='N';CHECK(Call(236,{save,0,0,0,0x220,0x1000,1,0x280})==kSuccess);handles.erase(save);
     Read("E:\\save.bin","Nave data");
     CHECK(fs::remove(assets/"coopcharacters.lst"));Name("D:\\coopcharacters.lst");
@@ -164,5 +198,5 @@ int main(){
     // Only this newly-created private fixture directory can be removed.
     CHECK(fs::weakly_canonical(root).parent_path()==fs::weakly_canonical(fs::temp_directory_path()));
     CHECK(root.filename().wstring().find(L"ucrr-disc-files-")==0);fs::remove_all(root);
-    std::puts("disc files: actual ISO/extracted reads, prepared additions, Spanish voice/text priority, metadata, read-only guards and writable saves passed");
+    std::puts("disc files: ISO/extracted reads, language priority, writable saves and bounded account disk with mutation guards passed");
 }

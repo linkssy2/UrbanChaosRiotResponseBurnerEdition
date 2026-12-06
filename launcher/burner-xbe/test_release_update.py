@@ -21,6 +21,7 @@ def package(root, version, changed=b'old', platform='windows'):
     base = root
     blobs = {'Burner Edition Setup.exe': changed, 'Play Burner Edition.exe': b'play',
              'runtime/UrbanChaosXbeTrial.exe': changed,
+             'runtime/hd-ui/restored.png': b'PNG fixture: ' + changed,
              'tools/import_game.py': changed, 'tools/python/python.exe': b'python',
              'tools/python/python312._pth': b'python312.zip\n.\n..\n',
              'tools/release_update.py': (ROOT / 'release_update.py').read_bytes(),
@@ -28,8 +29,15 @@ def package(root, version, changed=b'old', platform='windows'):
     if changed != b'old':
         blobs['tools/new-file.txt'] = changed
         blobs['recomplauncher.json'] = b'{"format":1}'
+        blobs['runtime/hd-ui/multiplayer.png'] = b'new multiplayer PNG fixture'
     else:
         blobs['tools/obsolete.txt'] = b'obsolete'
+    blobs['tools/runtime-manifest.json'] = json.dumps({
+        'version': version,
+        'files': {'UrbanChaosXbeTrial.exe': hashlib.sha256(changed).hexdigest()},
+        'artwork': {name.removeprefix('runtime/'): hashlib.sha256(value).hexdigest()
+                    for name, value in blobs.items() if name.startswith('runtime/hd-ui/')},
+    }).encode()
     files = {}
     for name, value in blobs.items():
         file = base / name
@@ -53,10 +61,13 @@ class ReleaseUpdateTests(unittest.TestCase):
         self.root.mkdir()
         for name in ('GameData/versions/save.bin', 'GameData/installation-location.json',
                      'GameData/hd.pack', 'GameData/spanish.bin', '.proton/user.reg', 'personal-note.txt',
+                     'GameData/xbe-runtime/world-textures/manifest.txt',
+                     'GameData/xbe-runtime/world-textures/custom.uctex',
                      'assets/My Xbox Disc.iso', 'assets/second.XISO', 'windows/assets/private.iso'):
             file = self.root / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(b'preserve exactly')
+        (self.root / 'GameData/xbe-runtime/settings.toml').write_bytes(b'[Graphics]\nhd_ui = false\n')
 
     def snapshot(self):
         return {p.relative_to(self.root).as_posix(): p.read_bytes() for p in self.root.rglob('*')
@@ -86,6 +97,22 @@ class ReleaseUpdateTests(unittest.TestCase):
             if name not in value['files']:
                 self.assertEqual((self.root / name).read_bytes(), data)
         self.assertEqual(update.transaction(self.root)['phase'], 'committed')
+        self.check_hd_artwork_update(value, before)
+
+    def check_hd_artwork_update(self, transaction, before):
+        expected = {'hd-ui/restored.png': b'PNG fixture: new',
+                    'hd-ui/multiplayer.png': b'new multiplayer PNG fixture'}
+        artwork = json.loads((self.root / 'tools/runtime-manifest.json').read_text())['artwork']
+        self.assertEqual(set(artwork), set(expected))
+        for name, content in expected.items():
+            self.assertEqual((self.root / 'runtime' / name).read_bytes(), content)
+            self.assertEqual(artwork[name], hashlib.sha256(content).hexdigest())
+            self.assertIn('runtime/' + name, transaction['files'])
+        for name in ('GameData/xbe-runtime/settings.toml',
+                     'GameData/xbe-runtime/world-textures/manifest.txt',
+                     'GameData/xbe-runtime/world-textures/custom.uctex'):
+            self.assertNotIn(name, transaction['files'])
+            self.assertEqual((self.root / name).read_bytes(), before[name])
 
     def test_every_interrupted_replacement_restores_original_package(self):
         value, before = self.prepare()
@@ -184,8 +211,9 @@ class ReleaseUpdateTests(unittest.TestCase):
         self.assertFalse((self.root / update.STAGE).exists())
 
     def test_linux_keeps_prefix_and_embedded_interpreter_and_preserves_shell_mode(self):
-        _, before = self.prepare('linux')
+        value, before = self.prepare('linux')
         update.apply(self.root)
+        self.check_hd_artwork_update(value, before)
         self.assertEqual((self.root / '.proton/user.reg').read_bytes(), before['.proton/user.reg'])
         self.assertEqual((self.root / 'tools/python/python.exe').read_bytes(), b'python')
         for name in ('assets/My Xbox Disc.iso', 'assets/second.XISO', 'windows/assets/private.iso'):

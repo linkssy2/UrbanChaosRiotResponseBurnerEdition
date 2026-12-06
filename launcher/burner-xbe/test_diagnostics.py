@@ -84,7 +84,7 @@ class DiagnosticsTests(source.SourceSetupTests):
             calls = []
             def popen(command, **kwargs):
                 calls.append(kwargs)
-                return SimpleNamespace(stderr=io.BytesIO(b'runtime detail\n'), wait=lambda: 0)
+                return SimpleNamespace(stderr=io.BytesIO(b'runtime detail\nNetwork diagnostics: nat_registration_tx=11 registered=0 registration_timeout=1\n'), wait=lambda: 0)
             with patch.dict(os.environ, {'UCRR_SESSION_LOG':'1','XBE_CAPTURE_DIR':'bad','BURNER_AIM_LOG':'bad'}), patch.object(worker.subprocess, 'Popen', popen):
                 worker.launch(data)
             env = calls[-1]['env']
@@ -95,6 +95,7 @@ class DiagnosticsTests(source.SourceSetupTests):
         files = list((self.data/'logs').glob('game-*.log'))
         self.assertEqual(len(files),1)
         self.assertIn('runtime detail',files[0].read_text())
+        self.assertIn('Network diagnostics: nat_registration_tx=11 registered=0 registration_timeout=1',files[0].read_text())
         self.assertIn('Runtime SHA256',files[0].read_text())
         with patch.object(worker.subprocess,'Popen',return_value=SimpleNamespace(stderr=io.BytesIO(b'failure'),wait=lambda:2)):
             with self.assertRaises(RuntimeError):worker.launch(data)

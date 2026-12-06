@@ -69,7 +69,13 @@ void ucrr_menu_list_hover(void){
   if(t->owner!=owner||t->index>=count||MEM32(owner+8+t->index*4)!=t->row||
     !menu_pointer_readable(t->row,0x20)||!MEM8(t->row+4)||
     (t->table&&MEM32(t->row)!=t->table)||!ucrr_menu_target_hit(t,x,y))continue;
-  if((!t->action||t->action==0x16)&&(!MEM32(t->row+0xc)||MEM32(t->row+0xc)==0xffffffffu))continue;
+  if((!t->action||t->action==0x16)&&(!MEM32(t->row+0xc)||MEM32(t->row+0xc)==0xffffffffu)){
+   /*2635D0's lobby row reports selection/activation through byte fields.
+    *263400 still owns its query and virtual263580 activation, not a callback. */
+   if(!menu_pointer_readable(t->row,0x2c)||MEM32(t->row)!=0x487644||
+      MEM32(t->row+0xc)!=0xffffffffu||!menu_pointer_readable(MEM32(t->row+0x20),1)||
+      !menu_pointer_readable(MEM32(t->row+0x24),1)||MEM8(t->row+0x28)>1)continue;
+  }
   MEM32(selection)=t->index;
   if(click){menu_click_row=t->row;menu_click_action=t->action?t->action:0x16;}
   break;

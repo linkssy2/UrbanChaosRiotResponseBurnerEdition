@@ -20,11 +20,17 @@ static unsigned checks;
 #define CHECK(x) do{++checks;if(!(x)){std::fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x);std::abort();}}while(0)
 static void Hr(HRESULT hr){if(FAILED(hr)){std::fprintf(stderr,"HRESULT %08X\n",unsigned(hr));std::abort();}}
 namespace trial_graphics {static bool enabled=true;bool HdUi(){return enabled;}}
+namespace uc_world_textures {struct Entry;}
 struct Tex {
     ComPtr<ID3D12Resource> res,hd_ui_res;
     const uc_hd_ui::Image* hd_ui_image=nullptr;
     bool hd_ui_attempted=false;
     DXGI_FORMAT fmt=DXGI_FORMAT_UNKNOWN;uint32_t levels=1;
+    // No world replacements or graffiti are loaded in this GPU witness. The
+    // actual production RetireHdUi also retires their optional resource slots.
+    ComPtr<ID3D12Resource> world_res;
+    const uc_world_textures::Entry* world_entry=nullptr;
+    uint32_t world_levels=0;bool world_attempted=false,graffiti=false;
 };
 struct DrawTextures {D3D12_SHADER_RESOURCE_VIEW_DESC sv[4]{};};
 static D3D12_RESOURCE_DESC Buffer(uint64_t size){D3D12_RESOURCE_DESC d{};
@@ -149,6 +155,7 @@ int main(int argc,char**){std::setvbuf(stdout,nullptr,_IONBF,0);D3D12Backend b(a
         Raster(b,tx,image,rectangle,linear,outside);++cases;}
     const auto* retained=tx.hd_ui_res.Get();DrawTextures stages;trial_graphics::enabled=false;CHECK(!b.BindHdUi(tx,stages,0)&&tx.hd_ui_res.Get()==retained);
     trial_graphics::enabled=true;CHECK(b.BindHdUi(tx,stages,0)==retained);
-    b.Begin();b.RetireHdUi(tx);CHECK(!tx.hd_ui_res&&b.frame.garbage.size()==1);b.Finish();
+    b.Begin();b.RetireHdUi(tx);CHECK(!tx.hd_ui_res&&b.frame.garbage.size()==1);
+    CHECK(!tx.world_res&&!tx.world_entry&&!tx.world_levels&&!tx.world_attempted&&!tx.graffiti);b.Finish();
     std::printf("PASS %u HD UI GPU cases and %u checks: extracted upload/bind/retire, original normalized/rectangle coordinates, point/linear clamp, BGRA and alpha\n",cases,checks);
 }

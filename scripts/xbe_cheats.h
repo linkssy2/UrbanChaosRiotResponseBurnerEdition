@@ -21,7 +21,7 @@ struct State {
 };
 State Snapshot();
 void Initialize();
-bool CorpseShieldEnabled();
+bool CorpseShieldEnabled(const uint8_t* base);
 // Queues one toggle against the last copied pause/profile state. The UI never
 // reads or writes guest memory. The PC-only option saves on the UI thread.
 bool Toggle(unsigned index,const State& expected);

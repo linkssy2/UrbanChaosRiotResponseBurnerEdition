@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.3
+# Urban Chaos: Riot Response - Burner Edition 0.4
 ## Experimental Linux / Proton Package
 
 RecompLauncher can run the bundled Windows setup/play entry point through its
@@ -12,10 +12,23 @@ Windows and Linux/Proton use the same runtime, installation recipes and optional
 HD texture pack. These setup changes have automated checks; live Linux testing
 of this build remains pending.
 
+## Updating from v0.3
+
+Install the offered 0.3.1 compatibility update first, reopen the launcher, then
+check for updates again to install 0.4. This fixes the old launcher version
+comparison; both steps preserve your saves, settings and installed game files.
+New installations can download 0.4 directly.
+
+Use the standalone launcher's update action or `./burner.sh update`.
+RecompLauncher-managed installations use RecompLauncher's updater.
+Generated multiplayer level pictures, online icons and HUD artwork are bundled
+with the matching runtime in this normal update. Your HD HUD and menus setting
+and optional HD game-world texture pack are preserved. No new HD pack is needed.
+
 ## Updating from v0.21
 
 The v0.21 standalone updater cannot accept the new integration files. Download
-and extract the complete v0.3 Linux/Proton archive into a new folder. Configure
+and extract the complete current Linux/Proton archive into a new folder. Configure
 the existing Steam shortcut for that folder using the instructions below, then
 use the Use Existing Install command to select the previous package or GameData.
 Restore the normal launch command afterward. Keep the old data folder and any
@@ -101,6 +114,10 @@ Press Play and acknowledge the message, then restore the normal launch command.
 Use off instead of on to disable it. Files stay in this launcher's GameData/logs,
 including when another installation is selected. Share relevant logs manually;
 nothing is uploaded. They may include local paths, device names and settings.
+Online connection attempts include bounded DNS, NAT registration/timeout,
+direct/relay routing and socket-error diagnostics in the same game log. Network
+summaries omit identities, addresses, keys, tickets and packet payloads. Other runtime
+warnings may contain network addresses.
 The terminal alternative is ./burner.sh diagnostics on (or off).
 Game logs are capped at 64 MiB; setup/terminal Proton logs at 8 MiB each, retaining
 30 files per category. Turn logging off afterward; logging can affect timing.

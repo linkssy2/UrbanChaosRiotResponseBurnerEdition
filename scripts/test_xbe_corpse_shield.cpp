@@ -92,7 +92,7 @@ bool TrialCorpseShieldPhysicsCreate(const X86Context&,uint8_t*,TrialCorpseShield
 bool TrialCorpseShieldPhysicsBefore(const X86Context&,uint8_t*,TrialCorpseShieldPhysics&,const TrialCorpseShieldMatrix&,float){return false;}
 bool TrialCorpseShieldPhysicsAfter(const X86Context&,uint8_t*,TrialCorpseShieldPhysics&,const TrialCorpseShieldMatrix&,float){return corpse_shield_test::physics_after_result;}
 void TrialCorpseShieldPhysicsDestroy(const X86Context&,uint8_t*,TrialCorpseShieldPhysics& s){if(s.ragdoll)corpse_shield_test::lifecycle.push_back(1);s={};}
-namespace trial_cheats {bool CorpseShieldEnabled(){return corpse_shield_test::enabled;}}
+namespace trial_cheats {bool CorpseShieldEnabled(const uint8_t*){return corpse_shield_test::enabled;}}
 uint32_t TrialCoopPlayer(unsigned slot){return slot<2?corpse_shield_test::owners[slot]:0;}
 uint32_t TrialCoopBodyForPlayer(const uint8_t*,uint32_t owner){
     for(unsigned slot=0;slot<2;++slot)if(owner==corpse_shield_test::owners[slot])return corpse_shield_test::bodies[slot];return 0;

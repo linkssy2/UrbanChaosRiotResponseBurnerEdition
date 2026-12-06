@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <filesystem>
+#include "xbe_online_guide_input.h"
 
 extern bool TrialShowFps;
 extern bool TrialSmoothFog;

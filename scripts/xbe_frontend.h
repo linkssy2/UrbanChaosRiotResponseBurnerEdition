@@ -3,8 +3,9 @@
 #include <cstdint>
 #include <cstring>
 #include "hybrid_frontend_guest.h"
+#include "xbe_online_game_menu.h"
 
-enum { TRIAL_HF_NAME=6, TRIAL_HF_DELETE=8, TRIAL_HF_CONTROLLER=9 };
+enum { TRIAL_HF_NAME=6, TRIAL_HF_DELETE=8, TRIAL_HF_CONTROLLER=9, TRIAL_HF_MULTILEVELS=10, TRIAL_HF_CONTINUE=11 };
 struct TrialLevelRect { float x=0,y=0,w=0,h=0; };
 struct TrialFrontendFrame {
     UcHybridFrontendSnapshot source{};
@@ -20,6 +21,8 @@ struct TrialFrontendFrame {
     char delete_name[20]{};
     bool pause_dialog=false;
     char dialog_message[128]{};
+    bool online_signed_in=false;
+    char setup_help[512]{};
 };
 struct TrialFrontendNameActionData {
     UcHybridFrontendAction identity{};
@@ -82,7 +85,11 @@ inline bool TrialFrontendSupported(const TrialFrontendFrame& f) {
           TrialFrontendPauseTitle(s.rows[0].callback)));
     return (s.kind==TRIAL_HF_NAME&&s.count==1&&f.name_capacity==15)||
            (s.kind==UC_HF_LIST&&f.list_kind>=1&&f.list_kind<=7&&s.count<=20)||
+           (s.kind==UC_HF_LIST&&TrialMultiplayerHub(s)&&
+               ((f.list_kind==8&&TrialOnlineHub(s))||(f.list_kind==9&&TrialSystemLinkHub(s))))||
+           (s.kind==UC_HF_LIST&&f.list_kind==10&&TrialMultiplayerSetup(s))||
            (s.kind==UC_HF_LEVELS&&s.count<=17)||
+           (s.kind==TRIAL_HF_MULTILEVELS&&s.count==9)||
            (s.kind==UC_HF_REWARD_BROWSER&&s.count<=55);
 }
 // Keep copied presentation through a title transition; revoke input separately.
@@ -104,6 +111,7 @@ struct TrialFrontendPresentation {
 };
 void TrialFrontendPublish(const TrialFrontendFrame& frame);
 bool TrialFrontendTakeAction(UcHybridFrontendAction& action);
+bool TrialFrontendTakeContinue(UcHybridFrontendAction& action);
 bool TrialFrontendOwns(uint32_t owner,uint32_t kind);
 // Rendering qualification only. Does not authorize input or guest callbacks.
 bool TrialFrontendPresents(uint32_t owner,uint32_t kind);

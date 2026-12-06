@@ -1,18 +1,25 @@
-build/
-dist/
-.tools/
+# User-supplied copyrighted game material
+*.iso
+*.xiso
+*.img
+*.bin
+*.xbe
 game_files/
+
+# Disc-derived analysis and lifted game code
 analysis/
 src/recomp/gen/
-__pycache__/
-*.pyc
-*.iso
-*.xbe
-*.geo
-*.ent
-*.xmv
-*.wmv
-*.ucmat
-*.pdb
-*.log
-*.dmp
+
+# Project-local tool runtime and build products
+.tools/
+.reference/
+build/
+out/
+
+# Editor and OS noise
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+.DS_Store

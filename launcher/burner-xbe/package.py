@@ -11,7 +11,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-VERSION = '0.3'
+VERSION = '0.4'
 SDK = REPO / 'build/upstream-review-xboxxbe-20261014'
 RUNTIME_NAME = 'UrbanChaosXbeTrial.exe'
 RUNTIME_FILES = (RUNTIME_NAME, 'zlib1.dll', 'libusb-1.0.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
@@ -142,7 +142,10 @@ def artwork_sources(directory):
         placement = row.get('placement', 'canvas')
         bound_sprite = name.startswith('hud\\') or name in {
             'frontend\\frt_content\\' + leaf for leaf in ('lc_medal01.tga', 'lc_medal02.tga',
-                'lc_medal03.tga', 'lc_medal04.tga', 'lc_medal01smg.tga', 'reward_star.tga')}
+                'lc_medal03.tga', 'lc_medal04.tga', 'lc_medal01smg.tga', 'reward_star.tga')} or name in {
+            'frontend\\frt_content\\icons\\' + leaf for leaf in ('friend.tga', 'friend_request.tga',
+                'friend_requested.tga', 'invitation_sent.tga', 'invitation_received.tga', 'speaker_off.tga',
+                'speaker_on.tga', 'speaker_speaking.tga', 'voice_attachment.tga', 'gun_icon.tga')}
         if (placement not in ('canvas', 'source_bounds') or
                 (placement == 'source_bounds' and (row['alpha'] != 'png' or not bound_sprite))):
             raise ValueError('Invalid approved artwork placement')
@@ -192,6 +195,7 @@ def sources(runtime):
         'recomplauncher.json': REPO / 'recomplauncher.json',
         'tools/recomplauncher.py': HERE / 'recomplauncher.py',
         'tools/import_game.py': HERE / 'import_game.py',
+        'tools/online_setup.py': HERE / 'online_setup.py',
         'tools/setup_feedback.py': HERE / 'setup_feedback.py',
         'tools/diagnostics.py': HERE / 'diagnostics.py',
         'tools/release_check.py': HERE / 'release_check.py',
@@ -228,6 +232,9 @@ def sources(runtime):
         'licenses/XboxXBERecomp.txt': SDK / 'LICENSE',
         'licenses/XboxXBERecomp-third-party.txt': SDK / 'THIRD_PARTY.txt',
         'licenses/zlib.txt': HERE / 'zlib-license.txt',
+        'licenses/nlohmann-json.md': REPO / 'docs/NLOHMANN-JSON-LICENSE.md',
+        'licenses/RexLiveless-Guide.md': REPO / 'scripts/rexliveless/README.md',
+        'licenses/Selawik-OFL.txt': REPO / 'scripts/rexliveless/OFL.txt',
         'licenses/Microsoft-Visual-Cpp-Runtime-license.rtf': HERE / 'Microsoft-Visual-Cpp-Runtime-license.rtf',
         'licenses/Microsoft-Visual-Studio-Redist.txt': VS / 'Licenses/1033/Redist.txt',
         'licenses/Microsoft-Visual-Cpp-Redistribution.txt': HERE / 'Microsoft-Visual-Cpp-Redistribution.txt',

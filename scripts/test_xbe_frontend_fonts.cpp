@@ -160,7 +160,7 @@ int main(int argc,char** argv){
     CheckFont(atlas,hd_body,hd_medium);CheckFont(atlas,hd_title,hd_large);
     hd_selected=false;
     CHECK(TrialFrontendFontForUi(body)==body&&TrialFrontendFontForUi(title)==title);
-    for(unsigned code:{13u,unsigned('Q'),unsigned('D'),unsigned('R'),37u,38u,39u,40u,1u,27u,2u,0x101u,0x102u,0x103u,0x104u,0x105u}){
+    for(unsigned code:{13u,unsigned('Q'),unsigned('D'),unsigned('R'),unsigned('F'),37u,38u,39u,40u,1u,27u,2u,0x101u,0x102u,0x103u,0x104u,0x105u}){
         float uv[4]{};CHECK(TrialMenuIconUV(code,uv));
         CHECK(uv[0]>=0&&uv[1]>=0&&uv[2]<=1&&uv[3]<=1&&uv[2]>uv[0]&&uv[3]>uv[1]);
         unsigned visible=0;
@@ -181,7 +181,7 @@ int main(int argc,char** argv){
     trial_controller::family=0;
     const auto* atlas_pixels=atlas->TexPixelsRGBA32;
     const int atlas_width=atlas->TexWidth,atlas_height=atlas->TexHeight,atlas_rects=atlas->CustomRects.Size;
-    for(unsigned code:{13u,38u,40u,1u,0x101u,0x102u,0x103u,0x104u,0x105u,0x201u,0x301u,0x401u}){
+    for(unsigned code:{13u,38u,40u,unsigned('F'),1u,0x101u,0x102u,0x103u,0x104u,0x105u,0x201u,0x301u,0x401u}){
         float original[4],hd[4];hd_selected=false;CHECK(TrialMenuIconUV(code,original));
         hd_selected=true;CHECK(TrialMenuIconUV(code,hd));
         if(code>=0x101&&code<=0x105){
@@ -189,10 +189,10 @@ int main(int argc,char** argv){
             CHECK(Near((original[2]-original[0])*atlas_width,32)&&Near((original[3]-original[1])*atlas_height,32));
         }else CHECK(!std::memcmp(original,hd,sizeof(hd))); // Native PC/PS/Nintendo artwork stays 128px.
     }
-    // Up/Down footer hints must contain their key labels, not empty frames or controller art.
-    for(unsigned code:{38u,40u}){
+    // Navigation/Continue hints retain their labels across HD/device changes.
+    for(unsigned code:{38u,40u,unsigned('F')}){
         std::vector<uint32_t> expected(128*128);
-        CHECK(native_hud_keycap(expected.data(),code,code==38?"UP":"DOWN",nullptr));
+        CHECK(native_hud_keycap(expected.data(),code,code==38?"UP":code==40?"DOWN":"F",nullptr));
         float original[4]{};hd_selected=false;CHECK(TrialMenuIconUV(code,original));
         CHECK(Near((original[2]-original[0])*atlas_width,128)&&Near((original[3]-original[1])*atlas_height,128));
         const unsigned left=unsigned(std::lround(original[0]*atlas_width)),top=unsigned(std::lround(original[1]*atlas_height));
@@ -244,13 +244,13 @@ int main(int argc,char** argv){
     CHECK(!missing_body&&!missing_title&&missing_atlas.Fonts.empty()&&missing_atlas.CustomRects.empty());
     float new_icon[4]{};CHECK(!TrialMenuIconUV(13,new_icon));
     CHECK(!TrialWeaponIconUV("pistol",new_icon)&&!TrialFrontendBodyFont());
-    CHECK(!TrialMenuIconUV(38,new_icon)&&!TrialMenuIconUV(40,new_icon));
+    CHECK(!TrialMenuIconUV(38,new_icon)&&!TrialMenuIconUV(40,new_icon)&&!TrialMenuIconUV('F',new_icon));
     // A later successful startup publishes the newly packed coordinates;
     // failed startup cannot leave a previous GPU atlas's coordinates active.
     ImFontAtlas rebuilt;rebuilt.TexDesiredWidth=8192;
     CHECK(TrialLoadFrontendFonts(&rebuilt,/* GAME_PATH */,missing_body,missing_title));
     CHECK(TrialMenuIconUV(13,new_icon)&&std::memcmp(old_icon,new_icon,sizeof(old_icon)));
-    CHECK(TrialMenuIconUV(38,new_icon)&&TrialMenuIconUV(40,new_icon));
+    CHECK(TrialMenuIconUV(38,new_icon)&&TrialMenuIconUV(40,new_icon)&&TrialMenuIconUV('F',new_icon));
     WeaponIconChecks(&rebuilt);
     CHECK(!TrialLoadFrontendFonts(nullptr,/* GAME_PATH */,missing_body,missing_title));
     CHECK(!TrialMenuIconUV(13,new_icon));
