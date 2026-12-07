@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.4
+# Urban Chaos: Riot Response - Burner Edition 0.4.1
 ## Experimental Linux / Proton Package
 
 RecompLauncher can run the bundled Windows setup/play entry point through its
@@ -295,3 +295,16 @@ Release details and credits: README.md and licenses/
 Proton: https://github.com/ValveSoftware/Proton#runtime-config-options
 Steam Linux Runtime: https://github.com/ValveSoftware/steam-runtime
 Direct3D 12 translation: https://github.com/HansKristian-Work/vkd3d-proton
+# Import extracted Xbox game files
+
+In the setup launcher, choose **Select Game > Import Game Folder**, then select
+the original extracted folder containing `Default.xbe`. Setup verifies and copies
+the files. After successful import, the ISO and source folder are no longer needed.
+Existing saves, settings and online profiles are preserved.
+
+For the direct Proton wrapper, use:
+
+```sh
+./burner.sh import-folder "/path/to/extracted Xbox game"
+```
+

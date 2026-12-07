@@ -10,7 +10,7 @@ ISO here for future launches and updates; the source image is never modified.
 
 Existing installations take priority. Dropping in an ISO will not replace one.
 If more than one image is here, choose it explicitly with SELECT GAME > USE ISO
-DIRECTLY. To copy the game once and remove the ISO afterward, choose IMPORT ONCE.
+DIRECTLY. To copy the game once and remove the ISO afterward, choose INSTALL FROM ISO.
 USE EXISTING INSTALL reuses an older package or GameData without duplicating it.
 If an ISO used directly moves, select its new location with USE ISO DIRECTLY.
 

@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.4
+# Urban Chaos: Riot Response - Burner Edition 0.4.1
 
 HD HUD is still a work in progress and has known prompt/display issues.
 Turn HD UI Off to use the original HUD, which works normally.
@@ -9,6 +9,15 @@ PC controls and menus. Original gameplay is statically recompiled from Xbox code
 XboxXBERecomp: https://github.com/TGP482/XboxXBERecomp
 
 ## This Update
+
+- Fixes the Steam Deck launcher error caused by linked host paths while keeping
+  links inside managed account storage blocked. Actual Deck gameplay remains unverified.
+
+- Select Game > Import Game Folder accepts extracted original Xbox game files.
+  Select the folder containing `Default.xbe`. Setup verifies and copies the
+  supported disc files; afterward neither the source folder nor ISO is required.
+  Existing saves, settings and online accounts remain in place. Modified or
+  incomplete game files are rejected without replacing the current installation.
 
 - Generated multiplayer level pictures, online status icons and multiplayer HUD
   artwork are included in the normal Windows and Linux/Proton updates. No separate
@@ -80,7 +89,9 @@ The steps below apply to the Windows package.
    An existing installation takes priority; dropping in an ISO does not replace it.
 3. Alternatively, open Setup > SELECT GAME and choose one of these options:
    USE ISO DIRECTLY: select the image and keep it in place for future launches.
-   IMPORT ONCE: copy and prepare the game locally; remove the ISO after success.
+   INSTALL FROM ISO: copy and prepare the game locally; play and updates need no
+   ISO after success. This also converts an existing direct-ISO installation.
+   IMPORT GAME FOLDER: copy verified files from an already extracted Xbox disc.
    USE EXISTING INSTALL: select a previous package or its GameData folder. Files,
    saves and add-ons stay there and are reused without being copied.
 4. When ready, choose PLAY. Play Burner Edition.exe starts the same selected

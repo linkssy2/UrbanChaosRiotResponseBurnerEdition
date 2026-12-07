@@ -139,6 +139,7 @@ class SourceSetupTests(unittest.TestCase):
 
     def test_reuse_installation_verifies_and_selects_without_copying(self):
         self.setup(direct=False)
+        self.iso.unlink()
         saved = self.preserve_state()
         other = self.root / 'New release'
         (other / 'tools').mkdir(parents=True)
@@ -241,7 +242,14 @@ class SourceSetupTests(unittest.TestCase):
         self.assertEqual(seen[-1]['env']['UCRR_GAME_ISO'], str(self.iso))
         self.assertEqual(seen[-1]['env']['UCRR_GAME_ASSETS'], str(self.data / 'installed/game_files'))
         self.assertNotIn('XBE_TEST', seen[-1]['env'])
-        self.setup(direct=False)
+        self.preserve_state()
+        (self.data / 'xbe-runtime/settings.toml').write_text('[game]\nlanguage = 0\n')
+        saved = file_snapshot(self.data / 'xbe-runtime')
+        code, _ = self.command('import', '--iso', str(self.iso), '--cancel', str(self.cancel))
+        self.assertEqual(code, 0)
+        self.iso.unlink()
+        self.assertTrue(worker.verify_installation(self.data)['ready'])
+        self.assertEqual(file_snapshot(self.data / 'xbe-runtime'), saved)
         with patch.object(worker.subprocess, 'Popen', Process), patch.dict(os.environ, {'UCRR_GAME_ISO': 'wrong'}):
             worker.launch(self.data)
         self.assertNotIn('UCRR_GAME_ISO', seen[-1]['env'])

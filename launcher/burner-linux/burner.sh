@@ -12,6 +12,7 @@ tools/README-linux.md. This wrapper does not set up the Steam Linux Runtime cont
 
   ./burner.sh use-iso "/path/to/your Xbox game.iso"
   ./burner.sh import "/path/to/your Xbox game.iso"
+  ./burner.sh import-folder "/path/to/extracted Xbox game"
   ./burner.sh use-installation "/path/to/previous package or GameData"
   ./burner.sh play
   ./burner.sh verify
@@ -27,8 +28,8 @@ tools/README-linux.md. This wrapper does not set up the Steam Linux Runtime cont
   ./burner.sh language [english|french|italian|german|spanish]
 
 Place one supported Xbox ISO/XISO in assets/ for automatic first-time setup.
-Use-iso keeps that image required. Import copies it once; use-installation reuses
-existing game data, saves and add-ons without copying them.
+Use-iso keeps that image required. Import copies it once; play and updates then
+need no ISO. Use-installation reuses existing game data, saves and add-ons.
 
 Use an installed Proton version. To choose it explicitly:
   BURNER_PROTON="/path/to/Proton/proton" ./burner.sh play
@@ -48,7 +49,7 @@ if (( $# )); then shift; fi
 case "$action" in
     help|-h|--help) usage; exit 0 ;;
     import|use-iso|textures|voices) [[ $# == 1 ]] || fail "$action requires exactly one file path." ;;
-    use-installation) [[ $# == 1 ]] || fail 'use-installation requires one package or GameData folder.' ;;
+    import-folder|use-installation) [[ $# == 1 ]] || fail "$action requires exactly one folder path." ;;
     play|status|verify|auto-setup|check-updates|update|recover-update) [[ $# == 0 ]] || fail "$action does not take arguments." ;;
     language) [[ $# -le 1 ]] || fail 'language accepts one language name.' ;;
     diagnostics) [[ $# -le 1 ]] || fail 'diagnostics accepts on or off.' ;;
@@ -106,7 +107,7 @@ input=''
 if [[ $action == import || $action == use-iso || $action == textures || $action == voices ]]; then
     [[ -f $1 ]] || fail "File not found: $1"
     input=$(CDPATH= cd -- "$(dirname -- "$1")" && pwd -P)/$(basename -- "$1")
-elif [[ $action == use-installation ]]; then
+elif [[ $action == use-installation || $action == import-folder ]]; then
     [[ -d $1 ]] || fail "Folder not found: $1"
     input=$(CDPATH= cd -- "$1" && pwd -P)
 fi
@@ -159,6 +160,7 @@ if [[ -n $input ]]; then
     win_input=$(compat_path "$input")
     option=--iso
     [[ $action != textures ]] || option=--pack
+    [[ $action != import-folder ]] || option=--folder
     [[ $action != use-installation ]] || option=--installation
     args+=("$option" "$win_input")
     if [[ $action != use-installation ]]; then

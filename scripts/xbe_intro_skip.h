@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cmath>
 #include <algorithm>
+#include <array>
 
 namespace trial_intro {
 struct TitleGate {
@@ -16,30 +17,30 @@ struct Gate {
     uint32_t owner=0, kind=0;
     unsigned keyboard=0, pending=0;
     bool ready=false, used=false;
-    float hold_seconds=0;
+    std::array<float,6> hold_seconds{};
     static constexpr float HoldDuration=.65f;
     bool held[6]={}, blocked[6]={}, consumed[6]={}; // keyboard, four pads, mouse
 
     void Context(uint32_t next, uint32_t movie, bool opening, bool eligible) {
         if(owner&&!next)for(unsigned i=0;i<6;++i)consumed[i]|=held[i];
-        if(next!=owner||movie!=kind||opening){pending=0;used=false;hold_seconds=0;}
+        if(next!=owner||movie!=kind||opening){pending=0;used=false;hold_seconds.fill(0);}
         owner=next;kind=movie;ready=next&&eligible;
-        if(!ready){pending=0;hold_seconds=0;}
+        if(!ready){pending=0;hold_seconds.fill(0);}
     }
     void Close(uint32_t previous) {
         if(owner&&owner==previous){
             for(unsigned i=0;i<6;++i)consumed[i]|=held[i];
-            owner=kind=pending=0;ready=used=false;hold_seconds=0;
+            owner=kind=pending=0;ready=used=false;hold_seconds.fill(0);
         }
     }
     void FocusLost() {
-        pending=0;hold_seconds=0;
+        pending=0;hold_seconds.fill(0);
         for(auto& value:blocked)value=true;
     }
     void Poll(unsigned source,bool down,bool focused) {
         if(source>=6)return;
-        if(!focused){blocked[source]=true;pending=0;hold_seconds=0;held[source]=down;return;}
-        if(!down){blocked[source]=consumed[source]=false;if(source==0){pending&=~1u;hold_seconds=0;}}
+        if(!focused){blocked[source]=true;pending=0;hold_seconds.fill(0);held[source]=down;return;}
+        if(!down){blocked[source]=consumed[source]=false;if(source==0||source==5){pending&=~(1u<<source);hold_seconds[source]=0;}}
         if(down&&!held[source]&&!blocked[source]&&owner&&ready&&!used)
             pending|=1u<<source;
         held[source]=down;
@@ -57,16 +58,24 @@ struct Gate {
         Poll(unsigned(port)+1,down,focused);
     }
     void Advance(float seconds) {
-        if(owner&&ready&&!used&&held[0]&&!blocked[0]&&(pending&1)&&std::isfinite(seconds)&&seconds>0)
-            hold_seconds=std::min(HoldDuration,hold_seconds+seconds);
+        if(!owner||!ready||used||!std::isfinite(seconds)||seconds<=0)return;
+        for(unsigned source:{0u,5u})
+            if(held[source]&&!blocked[source]&&(pending&(1u<<source)))
+                hold_seconds[source]=std::min(HoldDuration,hold_seconds[source]+seconds);
     }
     float Progress() const {
-        return owner&&ready&&!used&&held[0]&&!blocked[0]&&(pending&1)?hold_seconds/HoldDuration:0;
+        if(!owner||!ready||used)return 0;
+        float progress=0;
+        for(unsigned source:{0u,5u})
+            if(held[source]&&!blocked[source]&&(pending&(1u<<source)))
+                progress=std::max(progress,hold_seconds[source]/HoldDuration);
+        return progress;
     }
     bool Take(uint32_t screen,unsigned port) {
         if(!owner||owner!=screen||port>=4||!ready||used)return false;
         const unsigned mask=(1u<<(port+1))|(port==0?33u:0u);
-        const unsigned eligible=pending&((hold_seconds>=HoldDuration?1u:0u)|~1u);
+        const unsigned eligible=pending&((hold_seconds[0]>=HoldDuration?1u:0u)|
+                                         (hold_seconds[5]>=HoldDuration?32u:0u)|~33u);
         if(!(eligible&mask))return false;
         pending=0;used=true;
         for(unsigned i=0;i<6;++i)consumed[i]|=held[i];

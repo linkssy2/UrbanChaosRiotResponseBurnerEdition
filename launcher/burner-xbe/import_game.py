@@ -352,7 +352,50 @@ def manifest():
     return data
 
 
-def import_iso(iso_path, data, cancel, *, direct=False):
+def read_game_folder(folder, required, target, cancel):
+    """Copy only authenticated disc files; tolerate Xbox filename casing."""
+    unlinked_path(folder, root=folder)
+    if not folder.is_dir():
+        raise ValueError('Choose the extracted Xbox game folder containing Default.xbe.')
+    directories = {}
+    for index, (name, row) in enumerate(required.items()):
+        check_cancel(cancel)
+        source = folder
+        for part in name.split('/'):
+            unlinked_path(source, root=folder)
+            if source not in directories:
+                entries = {}
+                for entry in source.iterdir():
+                    key = entry.name.lower()
+                    if key in entries:
+                        raise ValueError('Duplicate extracted game filename: ' + entry.name)
+                    entries[key] = entry
+                directories[source] = entries
+            source = directories[source].get(part.lower())
+            if source is None:
+                raise ValueError('Missing original game file: ' + name)
+        unlinked_path(source, root=folder)
+        if not source.is_file() or source.stat().st_size != row['size']:
+            raise ValueError('Unsupported original game file: ' + name)
+        dest = target / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with source.open('rb') as reader, dest.open('xb') as writer:
+            remaining = row['size']
+            while remaining:
+                check_cancel(cancel)
+                chunk = reader.read(min(1024 * 1024, remaining))
+                if not chunk:
+                    raise ValueError('Original game file changed during import: ' + name)
+                writer.write(chunk)
+                remaining -= len(chunk)
+            if reader.read(1):
+                raise ValueError('Original game file changed during import: ' + name)
+        if not supported_hash(name, sha(dest), row['sha256']):
+            raise ValueError('Original game file verification failed: ' + name)
+        progress('Importing original game files', 5 + int(80 * (index + 1) / len(required)))
+
+
+def import_iso(iso_path, data, cancel, *, direct=False, extracted=False):
     """Verify the disc, then publish assets while preserving existing portable saves."""
     check_cancel(cancel)
     required = manifest()['files']
@@ -366,13 +409,15 @@ def import_iso(iso_path, data, cancel, *, direct=False):
         progress('Checking Xbox disc', 1)
         iso_path = Path(iso_path).absolute()
         unlinked_path(iso_path, root=iso_path)
-        if not iso_path.is_file():
+        if direct and extracted:
+            raise ValueError('Extracted folders must be imported.')
+        if not extracted and not iso_path.is_file():
             raise ValueError('Select a supported Xbox ISO/XISO file.')
         if iso_path.resolve().is_relative_to((data / 'installed').resolve()):
             raise ValueError('Keep the source ISO outside the managed installed folder before selecting it.')
         source = iso_path.stat()
         marker = {'version': 1, 'disc_manifest': sha(ROOT / 'tools/disc-manifest.json'),
-                  'files': len(required), 'importer': 'burner-xbe-0.4',
+                  'files': len(required), 'importer': 'burner-xbe-0.4.1',
                   'source_mode': 'iso' if direct else 'extracted'}
         if direct:
             marker.update(iso_path=str(iso_path), iso_size=source.st_size,
@@ -381,12 +426,15 @@ def import_iso(iso_path, data, cancel, *, direct=False):
         if shutil.disk_usage(data).free < sum(required[name]['size'] for name in names) + 256 * BLOCK:
             raise ValueError('Not enough free space to prepare the game while keeping your current install.')
         record = dict(iso_path=str(iso_path), iso_size=source.st_size, iso_mtime_ns=source.st_mtime_ns)
-        with source_disc(record) as disc:
-            read_disc_files(disc, required, cancel, game, names)
+        if extracted:
+            read_game_folder(iso_path, required, game, cancel)
+        else:
+            with source_disc(record) as disc:
+                read_disc_files(disc, required, cancel, game, names)
         check_cancel(cancel)
         _ensure_coop_assets(game, data, cancel=cancel)
         after = iso_path.stat()
-        if ((source.st_dev, source.st_ino, source.st_size, source.st_mtime_ns) !=
+        if not extracted and ((source.st_dev, source.st_ino, source.st_size, source.st_mtime_ns) !=
                 (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)):
             raise ValueError('The source ISO changed during setup. Retry with an unchanged file.')
         (stage / 'installed.json').write_text(json.dumps(marker), encoding='utf-8')
@@ -489,7 +537,7 @@ def auto_setup(data, cancel, *, interactive=False):
     if len(images) == 1:
         if interactive:
             import setup_feedback
-            setup_feedback.notify('Press OK to prepare the Xbox ISO in assets. Keep it there for future play. Setup may take several minutes.')
+            setup_feedback.notify('Press OK to use the Xbox ISO in assets directly. Keep it there for play and updates. To copy the game files instead, use Select Game > Install from ISO. Setup may take several minutes.')
         import_iso(images[0], data, cancel, direct=True)
         return installation_status(data)
     return state
@@ -927,13 +975,14 @@ def main():
             raise ValueError(message)
 
     parser = SetupParser()
-    parser.add_argument('action', choices=['import', 'use-iso', 'use-installation', 'verify', 'auto-setup', 'status', 'launch', 'textures', 'download-textures', 'voices', 'language', 'diagnostics', 'startup', 'check-updates', 'update'])
+    parser.add_argument('action', choices=['import', 'import-folder', 'use-iso', 'use-installation', 'verify', 'auto-setup', 'status', 'launch', 'textures', 'download-textures', 'voices', 'language', 'diagnostics', 'startup', 'check-updates', 'update'])
     parser.add_argument('--launcher-pid', type=int)
     parser.add_argument('--logging', choices=['on', 'off'])
     parser.add_argument('--skip-startup', choices=['on', 'off'])
     parser.add_argument('--data', type=Path)
     parser.add_argument('--installation', type=Path)
     parser.add_argument('--iso', type=Path)
+    parser.add_argument('--folder', type=Path)
     parser.add_argument('--pack', type=Path)
     parser.add_argument('--cancel', type=Path)
     parser.add_argument('--language', type=int, choices=range(5))
@@ -954,8 +1003,8 @@ def main():
                 setup_feedback.notify(state['message'])
             return 0
         data = state_root() / 'GameData' if action in ('use-installation', 'startup') else selected_data(args.data)
-        if args.interactive and action in ('import', 'use-iso', 'textures', 'download-textures', 'voices'):
-            setup_feedback.notify('Press OK to start ' + {'import': 'ISO import.', 'use-iso': 'direct ISO setup. Keep the ISO in place for future play.',
+        if args.interactive and action in ('import', 'import-folder', 'use-iso', 'textures', 'download-textures', 'voices'):
+            setup_feedback.notify('Press OK to start ' + {'import': 'ISO import.', 'import-folder': 'extracted game folder import.', 'use-iso': 'direct ISO setup. Keep the ISO in place for future play.',
                 'textures': 'HD texture installation.', 'download-textures': 'HD texture download and installation from GitHub.', 'voices': 'Spanish voice installation.'}[action] +
                 '\n\nThis can take several minutes. Leave Steam running; another message will confirm success or explain any error.')
         read_only = (action == 'status' or (action == 'language' and args.language is None) or
@@ -1006,13 +1055,14 @@ def main():
                 print(json.dumps(state))
             elif action == 'startup':
                 print(json.dumps(startup_settings(args.skip_startup)))
+            elif action == 'import-folder':
+                if args.folder is None or args.cancel is None:
+                    raise ValueError('Folder import requires a game folder and cancellation path.')
+                import_iso(args.folder, data, args.cancel, extracted=True)
             elif action in ('import', 'use-iso'):
                 if args.iso is None or args.cancel is None:
                     raise ValueError('Import requires an ISO and cancellation path.')
-                if action == 'use-iso':
-                    import_iso(args.iso, data, args.cancel, direct=True)
-                else:
-                    import_iso(args.iso, data, args.cancel)
+                import_iso(args.iso, data, args.cancel, direct=(action == 'use-iso'))
             elif action == 'use-installation':
                 if args.installation is None:
                     raise ValueError('Choose a previous launcher folder or its GameData folder.')
@@ -1057,6 +1107,7 @@ def main():
                 launch(data, args.language, interactive=args.interactive)
         if args.interactive and action != 'launch':
             setup_feedback.notify({'import': 'ISO import completed successfully. Restore the normal play command in Steam.',
+                'import-folder': 'Game folder import completed. The source folder and ISO are no longer needed for play.',
                 'use-iso': 'Direct ISO setup completed successfully. Keep your ISO in place and restore the normal play command in Steam.',
                 'use-installation': 'Existing installation selected. Your files and saves stay there without duplication.',
                 'verify': 'Game file verification completed successfully.',

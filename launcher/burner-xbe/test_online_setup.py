@@ -1,5 +1,6 @@
 """Fresh identity, account activation, preservation and interrupted setup."""
 import json
+import stat
 from pathlib import Path
 import sys
 import tempfile
@@ -10,6 +11,62 @@ import online_setup as setup
 
 
 class OnlineSetupTests(unittest.TestCase):
+    @unittest.skipIf(sys.platform == 'win32', 'Real host symlink fixture runs on Linux')
+    def test_real_linux_library_link(self):
+        library = self.root / 'library'
+        library.mkdir()
+        linked = self.root / 'steam-library'
+        linked.symlink_to(library, target_is_directory=True)
+        runtime = linked / 'runtime'
+        runtime.mkdir()
+        with self.assertRaises(ValueError):setup.checked(runtime)
+        setup.prepare(runtime,{})
+        before = (runtime/'online/console.txt').read_bytes()
+        setup.prepare(runtime,{})
+        self.assertEqual((runtime/'online/console.txt').read_bytes(),before)
+        outside = self.root / 'outside'
+        outside.mkdir()
+        (runtime/'hdd').symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(ValueError):setup.checked(runtime/'hdd/Partition0.img',root=runtime)
+        self.assertEqual(list(outside.iterdir()),[])
+
+    def test_host_mapping_allowed_through_setup_activation_and_recovery(self):
+        original = Path.lstat
+        ancestor = self.root.parent
+        def mapped(path):
+            info = original(path)
+            if path == ancestor:
+                class Link:
+                    st_mode = stat.S_IFLNK
+                    st_file_attributes = stat.FILE_ATTRIBUTE_REPARSE_POINT
+                return Link()
+            return info
+        with patch.object(Path, 'lstat', mapped):
+            # Preserve the original failure witness: an unbounded check rejects it.
+            with self.assertRaises(ValueError):setup.checked(self.root)
+            setup.prepare(self.root,{})
+            self.request();setup.activate(self.root)
+            setup.prepare(self.root,{},True)
+            self.test_crash_journal_restores_previous_pair()
+
+    def test_managed_links_rejected_before_read_or_write(self):
+        original = Path.lstat
+        for target in (self.root,self.root/'online',self.root/'online/console.txt',
+                       self.root/'hdd',self.root/'hdd/Partition0.img'):
+            self.request();setup.activate(self.root)
+            before=(self.root/'hdd/Partition0.img').read_bytes()
+            def linked(path):
+                if path == target:
+                    class Link:
+                        st_mode = stat.S_IFDIR
+                        st_file_attributes = stat.FILE_ATTRIBUTE_REPARSE_POINT
+                    return Link()
+                return original(path)
+            with self.subTest(target=target),patch.object(Path,'lstat',linked):
+                with self.assertRaises(ValueError):setup.prepare(self.root,{})
+                with self.assertRaises(ValueError):setup.activate(self.root)
+            self.assertEqual((self.root/'hdd/Partition0.img').read_bytes(),before)
+
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name); self.env={}; setup.prepare(self.root,self.env)
@@ -96,10 +153,10 @@ class OnlineSetupTests(unittest.TestCase):
         self.request();setup.activate(self.root)
         state=self.root/'online/account.json';before=state.read_bytes();self.request('Second')
         real=setup.atomic; failed=False
-        def write(path,data):
+        def write(path,data, **kwargs):
             nonlocal failed
             if path==state and not failed:failed=True;raise OSError('fixture interrupted')
-            return real(path,data)
+            return real(path,data, **kwargs)
         with patch.object(setup,'atomic',side_effect=write):
             with self.assertRaises(OSError):setup.activate(self.root)
         self.assertEqual(state.read_bytes(),before)

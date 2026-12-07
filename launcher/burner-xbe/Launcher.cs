@@ -105,7 +105,7 @@ class BurnerLauncher : Form {
         };content.Controls.Add(artwork,0,0);
         pages.Dock=DockStyle.Fill;pages.Margin=Padding.Empty;pages.BackColor=Color.FromArgb(12,24,27);pages.Padding=new Padding(16,10,10,10);pages.Controls.AddRange(new Control[]{home,source,manage});content.Controls.Add(pages,1,0);
         heading.Text="PREPARE YOUR GAME";heading.Dock=DockStyle.Fill;heading.Font=new Font("Segoe UI",20,FontStyle.Bold|FontStyle.Italic);heading.Margin=Padding.Empty;Add(home,heading,48);
-        description.Text="Choose your Xbox ISO or reuse an existing installation. You can also place one ISO/XISO in the assets folder for automatic setup.";description.Dock=DockStyle.Fill;description.Font=new Font("Segoe UI",11);description.ForeColor=Color.FromArgb(187,201,193);description.Margin=Padding.Empty;Add(home,description,92);
+        description.Text="Choose your Xbox ISO, extracted game files, or an existing installation. You can also place one ISO/XISO in the assets folder for automatic setup.";description.Dock=DockStyle.Fill;description.Font=new Font("Segoe UI",11);description.ForeColor=Color.FromArgb(187,201,193);description.Margin=Padding.Empty;Add(home,description,92);
         play=MakeButton("PLAY",async(s,e)=>await Play(),true);select=MakeButton("SELECT GAME",(s,e)=>ShowPage(source),true);
         var primary=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0,3,8,3)};primary.Controls.AddRange(new Control[]{play,select});
         var homeActions=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};homeActions.RowStyles.Add(new RowStyle(SizeType.Percent,100));homeActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));homeActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));homeActions.Controls.Add(primary,0,0);
@@ -113,9 +113,11 @@ class BurnerLauncher : Form {
         Add(home,TextLabel("Single-player and co-op use the same game.\nSettings, add-ons and support are in Manage."),60);
         Add(source,PageHeading("SELECT GAME","sourceBack"),42);
         Add(source,MakeButton("USE ISO DIRECTLY",async(s,e)=>await SelectIso(true),true),46);
-        Add(source,TextLabel("Play from your ISO. Keep it in place; only preparation files are copied.",9),42);
-        Add(source,MakeButton("IMPORT ONCE",async(s,e)=>await SelectIso(false)),46);
-        Add(source,TextLabel("Copy all game files once. You can remove the ISO after setup.",9),42);
+        Add(source,TextLabel("Use less disk space. Keep the ISO available for play and updates.",9),42);
+        Add(source,MakeButton("INSTALL FROM ISO",async(s,e)=>await SelectIso(false)),46);
+        Add(source,TextLabel("Copy all game files once. Play and updates need no ISO after setup.",9),42);
+        Add(source,MakeButton("IMPORT GAME FOLDER",async(s,e)=>await SelectGameFolder()),46);
+        Add(source,TextLabel("Copy extracted original Xbox files. No ISO needed after import.",9),42);
         Add(source,MakeButton("USE EXISTING INSTALL",async(s,e)=>await Existing()),46);
         Add(source,TextLabel("Reuse a previous launcher or GameData folder, including its saves and add-ons.",9),46);
         Add(manage,PageHeading("MANAGE","manageBack"),42);
@@ -128,7 +130,7 @@ class BurnerLauncher : Form {
         manage.RowCount++;manage.RowStyles.Add(new RowStyle(SizeType.Percent,100));manage.Controls.Add(manager,0,manage.RowCount-1);
         Add(manageSettings,TextLabel("LANGUAGE",10),26);
         language.DropDownStyle=ComboBoxStyle.DropDownList;language.Dock=DockStyle.Fill;language.AccessibleName="Game language";language.Font=new Font("Segoe UI",11);language.BackColor=Color.FromArgb(24,42,43);language.ForeColor=ForeColor;language.FlatStyle=FlatStyle.Flat;
-        language.Items.AddRange(new object[]{"English","Français","Italiano","Deutsch","Español (ZARF beta)"});language.SelectedIndex=0;Add(manageSettings,language,36);
+        language.Items.AddRange(new object[]{"English","FranÃ§ais","Italiano","Deutsch","EspaÃ±ol (ZARF beta)"});language.SelectedIndex=0;Add(manageSettings,language,36);
         language.SelectionChangeCommitted+=(s,e)=>{if(language.SelectedIndex==4&&!spanishAvailable){status.Text="Set up your Xbox game first. Spanish text is included; optional voices come from your European PS2 ISO.";language.SelectedIndex=0;}else status.Text="Language will be saved when you press PLAY.";};
         Add(manageSettings,TextLabel("Saved when you press Play. Spanish text is included; voices are an optional add-on.",9),56);
         skipStartup=MakeButton("SKIP STARTUP: OFF",async(s,e)=>await Operation("startup"," --skip-startup "+(skipStartupEnabled?"off":"on")));Add(manageSettings,skipStartup,48);
@@ -167,7 +169,7 @@ class BurnerLauncher : Form {
         var feedback=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Margin=new Padding(0,10,0,4)};feedback.RowStyles.Add(new RowStyle(SizeType.Absolute,20));feedback.RowStyles.Add(new RowStyle(SizeType.Percent,100));feedback.RowStyles.Add(new RowStyle(SizeType.Absolute,8));
         feedback.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         var statusTitle=TextLabel("STATUS",8);statusTitle.ForeColor=Color.FromArgb(172,183,144);feedback.Controls.Add(statusTitle,0,0);status.Text="Checking game data...";status.Dock=DockStyle.Fill;status.Font=new Font("Segoe UI",9);status.Margin=Padding.Empty;feedback.Controls.Add(status,0,1);progress.Dock=DockStyle.Fill;progress.Visible=false;progress.Margin=Padding.Empty;feedback.Controls.Add(progress,0,2);layout.Controls.Add(feedback,0,2);
-        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,122));footer.Controls.Add(TextLabel("v0.4  /  WINDOWS + PROTON\nOriginal disc files are not included.",9),0,0);
+        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,122));footer.Controls.Add(TextLabel("v0.4.1  /  WINDOWS + PROTON\nOriginal disc files are not included.",9),0,0);
         cancel=MakeButton("QUIT",(s,e)=>{if(busy&&!running&&cancelPath!=null){File.WriteAllText(cancelPath,"");status.Text="Cancelling safely...";cancel.Enabled=false;}else if(!busy)Close();});footer.Controls.Add(cancel,1,0);layout.Controls.Add(footer,0,3);
         ApplyStatus(new Dictionary<string,object>{{"ready",false}});ShowPage(home);
 #if !LAUNCHER_PREVIEW
@@ -181,7 +183,7 @@ class BurnerLauncher : Form {
         diagnosticLogging=Field(row,"diagnostic_logging")=="True";diagnostics.Text=diagnostics.AccessibleName="DIAGNOSTIC LOGGING: "+(diagnosticLogging?"ON":"OFF");
         skipStartupEnabled=Field(row,"skip_startup")=="True";skipStartup.Text=skipStartup.AccessibleName="SKIP STARTUP: "+(skipStartupEnabled?"ON":"OFF");
         heading.Text=ready?"READY TO PLAY":"PREPARE YOUR GAME";
-        description.Text=ready?(Field(row,"source_mode")=="iso"?"Your Xbox ISO is connected. Keep it in place for play and updates.":"Your installed game is ready. No ISO is needed to play."):"Choose your Xbox ISO or reuse an existing installation. You can also place one ISO/XISO in the assets folder for automatic setup.";
+        description.Text=ready?(Field(row,"source_mode")=="iso"?"Your Xbox ISO is connected. Keep it in place for play and updates.":"Your installed game is ready. No ISO is needed to play."):"Choose your Xbox ISO, extracted game files, or an existing installation. You can also place one ISO/XISO in the assets folder for automatic setup.";
         status.Text=Field(row,"message",ready?"Ready to play.":"Select Game to get started.");SetEnabled();
     }
     void SetEnabled(){pages.Enabled=!busy;play.Enabled=!busy&&ready;downloadTextures.Enabled=textures.Enabled=voices.Enabled=verify.Enabled=language.Enabled=!busy&&ready;folder.Enabled=saves.Enabled=!busy&&Directory.Exists(data);cancel.Text=busy&&!running?"CANCEL":"QUIT";cancel.Enabled=!busy||(!running&&cancelPath!=null);progress.Visible=busy&&!running;}
@@ -217,6 +219,7 @@ class BurnerLauncher : Form {
         finally{busy=false;running=false;SetEnabled();if(File.Exists(cancelPath))File.Delete(cancelPath);cancelPath=null;}
     }
     async Task SelectIso(bool direct){using(var d=new OpenFileDialog{Title="Select your Urban Chaos Xbox ISO / XISO",Filter="Xbox disc images (*.iso;*.xiso)|*.iso;*.xiso",CheckFileExists=true}){if(d.ShowDialog(this)!=DialogResult.OK)return;await Operation(direct?"use-iso":"import"," --iso "+Quote(d.FileName));}}
+    async Task SelectGameFolder(){using(var d=new FolderBrowserDialog{Description="Select the extracted original Xbox game folder containing Default.xbe.",ShowNewFolderButton=false}){if(d.ShowDialog(this)!=DialogResult.OK)return;await Operation("import-folder"," --folder "+Quote(d.SelectedPath));}}
     async Task Existing(){using(var d=new FolderBrowserDialog{Description="Select the previous Burner Edition folder or its GameData folder. Files and saves will stay there.",ShowNewFolderButton=false}){if(d.ShowDialog(this)!=DialogResult.OK)return;await Operation("use-installation"," --installation "+Quote(d.SelectedPath));}}
     async Task SelectAddon(bool voice){using(var d=new OpenFileDialog{Title=voice?"Select your European Urban Chaos PS2 ISO (SLES-53991)":"Select the Burner Edition HD texture ZIP",Filter=voice?"PS2 disc image (*.iso)|*.iso":"HD texture pack (*.zip)|*.zip",CheckFileExists=true}){if(d.ShowDialog(this)!=DialogResult.OK)return;await Operation(voice?"voices":"textures",(voice?" --iso ":" --pack ")+Quote(d.FileName));}}
     void OpenFolder(string path){if(Directory.Exists(path))Process.Start(new ProcessStartInfo("explorer.exe",Quote(path)){UseShellExecute=true});else status.Text="This folder has not been created yet.";}

@@ -134,6 +134,17 @@ esac
         self.assertIn('--recover', result.stdout)
         self.assertFalse(self.calls())
 
+    def test_folder_import_quotes_path_and_supplies_cancellation(self):
+        name = "game files ' folder"
+        (self.folder/name).mkdir()
+        result = self.run_script('import-folder',name)
+        self.assertEqual(result.returncode,0,result.stderr)
+        calls = self.calls()
+        source = calls[1][4]
+        self.assertTrue(source.endswith('/'+name))
+        argv = calls[2][3:]
+        self.assertEqual(argv[4:8],['import-folder','--folder','Z:'+source,'--cancel'])
+
     def test_import_textures_and_voices_quote_relative_input(self):
         name = "source pack ' $not_a_command ;.iso"
         (self.folder / name).touch()

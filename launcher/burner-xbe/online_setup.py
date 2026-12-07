@@ -6,15 +6,14 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shader_seed
 
 RESTART_CODE = 0x58424C01
 
 
-def checked(path):
+def checked(path, *, root=None):
     path = Path(path).absolute()
-    for p in (path, *path.parents):
-        if p.is_symlink() or p.is_junction():
-            raise ValueError('Online setup cannot use linked paths.')
+    shader_seed.unlinked(path, root=root)
     return path
 
 
@@ -44,8 +43,8 @@ def valid_account_sectors(disk):
     return True
 
 
-def atomic(path, data):
-    checked(path)
+def atomic(path, data, *, root=None):
+    checked(path, root=root)
     temporary = path.with_name('.online-' + secrets.token_hex(12))
     try:
         with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as stream:
@@ -58,15 +57,15 @@ def atomic(path, data):
             temporary.unlink()
 
 
-def load(path, maximum=32768):
-    checked(path)
+def load(path, maximum=32768, *, root=None):
+    checked(path, root=root)
     if not path.is_file() or path.stat().st_size > maximum:
         raise ValueError('Invalid online setup file.')
     return path.read_bytes()
 
 
-def identity(path):
-    raw = load(path, 1024)
+def identity(path, *, root=None):
+    raw = load(path, 1024, root=root)
     fields = dict(line.split('=', 1) for line in raw.decode('ascii').splitlines())
     if set(fields) != {'serial', 'mac', 'hdd_key', 'online_key'}:
         raise ValueError('Invalid online console identity.')
@@ -81,11 +80,11 @@ def identity(path):
 
 
 def prepare(runtime, env, resume=False):
-    runtime = checked(runtime)
-    directory = checked(runtime / 'online')
+    runtime = checked(runtime, root=runtime)
+    directory = checked(runtime / 'online', root=runtime)
     directory.mkdir(mode=0o700, exist_ok=True)
     recover(runtime)
-    console = checked(directory / 'console.txt')
+    console = checked(directory / 'console.txt', root=runtime)
     if not console.exists():
         mac = bytearray(secrets.token_bytes(6)); mac[0] = (mac[0] | 2) & 254
         values = dict(serial=''.join(str(secrets.randbelow(10)) for _ in range(12)),
@@ -94,18 +93,18 @@ def prepare(runtime, env, resume=False):
         # Never adopt or overwrite another installation's console/account profile.
         with open(os.open(console, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
             f.write(''.join(k+'='+v+'\n' for k,v in values.items()).encode('ascii'))
-    identity(console)
+    identity(console, root=runtime)
     env['UCRR_XBL_CONSOLE_FILE'] = str(console)
     env['UCRR_XBL_SETUP_DIR'] = str(directory)
-    state_path = checked(directory / 'account.json')
+    state_path = checked(directory / 'account.json', root=runtime)
     if state_path.exists():
-        state = json.loads(load(state_path))
-        disk = load(checked(runtime / 'hdd/Partition0.img'))
+        state = json.loads(load(state_path, root=runtime))
+        disk = load(checked(runtime / 'hdd/Partition0.img', root=runtime), root=runtime)
         # Logon can refresh account records. Loading is read-only; the game
         # authenticates them. Keep the stricter ownership check for replacement.
         if not owns_disk(state, disk) and not (valid_account_sectors(disk) and
                 disk[12*512+24:12*512+40].split(b'\0', 1)[0] == state['gamertag'].encode('ascii') and
-                disk[9*512+24:9*512+40].split(b'\0', 1)[0] == ('SN.' + identity(console)['serial']).encode('ascii')):
+                disk[9*512+24:9*512+40].split(b'\0', 1)[0] == ('SN.' + identity(console, root=runtime)['serial']).encode('ascii')):
             raise ValueError('Online account data changed; existing data was preserved.')
         guest_ip(state['guest_ip'])
         env['UCRR_XBL_GUEST_IP'] = state['guest_ip']
@@ -122,11 +121,11 @@ def guest_ip(value):
 
 
 def activate(runtime):
-    runtime = checked(runtime); directory = checked(runtime / 'online')
+    runtime = checked(runtime, root=runtime); directory = checked(runtime / 'online', root=runtime)
     recover(runtime)
-    request_path = checked(directory / 'pending.json')
-    request = json.loads(load(request_path))
-    console = identity(directory / 'console.txt')
+    request_path = checked(directory / 'pending.json', root=runtime)
+    request = json.loads(load(request_path, root=runtime))
+    console = identity(directory / 'console.txt', root=runtime)
     if set(request) != {'serial', 'gamertag', 'guest_ip', 'disk'} or request['serial'] != console['serial']:
         raise ValueError('Online setup does not match this installation.')
     if not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9 ]{0,13}[A-Za-z0-9])?', request['gamertag']):
@@ -137,30 +136,30 @@ def activate(runtime):
     disk = bytes.fromhex(request['disk'])
     if not valid_account_sectors(disk):
         raise ValueError('Invalid game account sector or checksum.')
-    hdd = checked(runtime / 'hdd'); hdd.mkdir(exist_ok=True)
-    target = checked(hdd / 'Partition0.img'); state_path = checked(directory / 'account.json')
-    previous = load(target) if target.exists() else None
-    old_state = load(state_path) if state_path.exists() else None
+    hdd = checked(runtime / 'hdd', root=runtime); hdd.mkdir(exist_ok=True)
+    target = checked(hdd / 'Partition0.img', root=runtime); state_path = checked(directory / 'account.json', root=runtime)
+    previous = load(target, root=runtime) if target.exists() else None
+    old_state = load(state_path, root=runtime) if state_path.exists() else None
     if previous is not None and (old_state is None or not owns_disk(json.loads(old_state), previous)):
         raise ValueError('Existing account disk is not managed by this launcher; it was preserved.')
     state = json.dumps(dict(gamertag=request['gamertag'], guest_ip=request['guest_ip'], disk_sha256=digest(disk))).encode()
     # A complete rollback copy survives interruption between the two replacements.
-    backup = checked(directory / ('backup-' + secrets.token_hex(8)))
+    backup = checked(directory / ('backup-' + secrets.token_hex(8)), root=runtime)
     backup.mkdir(mode=0o700)
-    if previous is not None: atomic(backup / 'Partition0.img', previous)
-    if old_state is not None: atomic(backup / 'account.json', old_state)
+    if previous is not None: atomic(backup / 'Partition0.img', previous, root=runtime)
+    if old_state is not None: atomic(backup / 'account.json', old_state, root=runtime)
     journal = directory / 'transaction.json'
-    atomic(journal, json.dumps(dict(backup=backup.name, disk=digest(disk), state=digest(state))).encode())
+    atomic(journal, json.dumps(dict(backup=backup.name, disk=digest(disk), state=digest(state))).encode(), root=runtime)
     try:
-        atomic(target, disk)
-        atomic(state_path, state)
+        atomic(target, disk, root=runtime)
+        atomic(state_path, state, root=runtime)
     except BaseException:
         if previous is None:
             if target.exists(): target.unlink()
-        else: atomic(target, previous)
+        else: atomic(target, previous, root=runtime)
         if old_state is None:
             if state_path.exists(): state_path.unlink()
-        else: atomic(state_path, old_state)
+        else: atomic(state_path, old_state, root=runtime)
         journal.unlink()
         raise
     journal.unlink()
@@ -168,18 +167,19 @@ def activate(runtime):
 
 
 def recover(runtime):
-    directory = checked(runtime / 'online'); journal = checked(directory / 'transaction.json')
+    runtime = checked(runtime, root=runtime)
+    directory = checked(runtime / 'online', root=runtime); journal = checked(directory / 'transaction.json', root=runtime)
     if not journal.exists(): return
-    record = json.loads(load(journal))
+    record = json.loads(load(journal, root=runtime))
     if set(record) != {'backup', 'disk', 'state'} or not re.fullmatch(r'backup-[0-9a-f]{16}', record['backup']):
         raise ValueError('Invalid online recovery record; account data was preserved.')
-    target = checked(runtime / 'hdd/Partition0.img'); state = checked(directory / 'account.json')
-    if target.exists() and state.exists() and digest(load(target)) == record['disk'] and digest(load(state)) == record['state']:
+    target = checked(runtime / 'hdd/Partition0.img', root=runtime); state = checked(directory / 'account.json', root=runtime)
+    if target.exists() and state.exists() and digest(load(target, root=runtime)) == record['disk'] and digest(load(state, root=runtime)) == record['state']:
         journal.unlink(); return
-    backup = checked(directory / record['backup'])
+    backup = checked(directory / record['backup'], root=runtime)
     if not backup.is_dir(): raise ValueError('Missing online recovery backup.')
     for dest, name in ((target, 'Partition0.img'), (state, 'account.json')):
-        original = checked(backup / name)
-        if original.exists(): atomic(dest, load(original))
+        original = checked(backup / name, root=runtime)
+        if original.exists(): atomic(dest, load(original, root=runtime), root=runtime)
         elif dest.exists(): dest.unlink()
     journal.unlink()

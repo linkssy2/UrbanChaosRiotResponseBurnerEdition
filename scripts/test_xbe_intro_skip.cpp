@@ -219,9 +219,10 @@ static void Lifecycle(){
         assert(opens==4&&closes==4&&original_queries==0&&draws==28);
         Physical(physical,false);assert(!intro_gate.OwnsPad(physical<2?0:int(physical-2)));
     }
-    // A fresh mouse click skips even when released before the next movie tick.
+    // A mouse tap must not skip or leave a queued confirmation.
     intro_gate={};Ready();intro_gate.Key(2,true,true);intro_gate.Key(2,false,true);
-    Tick(.016f);assert(g_base[screen+0x18]);Finish();Ready("EidosLogo");
+    Tick(.016f);assert(!g_base[screen+0x18]&&TrialIntroProgress()==0);
+    intro_gate.Key(2,true,true);Tick(.65f);assert(g_base[screen+0x18]);Finish();Ready("EidosLogo");
     for(unsigned i=0;i<10;++i)Tick(.016f);
     assert(!g_base[screen+0x18]);
     // No input before or exactly at the retail minimum-delay boundary is queued.
@@ -278,13 +279,18 @@ static void Guards(){
     assert(Tick(.016f)==0x2723b0&&g_base[screen+0x17]&&!intro_gate.owner);
 }
 static void HoldChecks(){
-    for(const char* name:{"dolby","intro_1","intro_13"}){
-        intro_gate={};Ready(name);intro_gate.Key(1,true,true);
+    // Switching input sources cannot transfer partial hold time.
+    intro_gate={};Ready("intro_1");intro_gate.Key(1,true,true);Tick(.4f);
+    intro_gate.Key(2,true,true);intro_gate.Key(1,false,true);Tick(.3f);
+    assert(!g_base[screen+0x18]&&TrialIntroProgress()>0&&TrialIntroProgress()<1);
+    Tick(.36f);assert(g_base[screen+0x18]);Finish();
+    for(unsigned key:{1u,2u})for(const char* name:{"dolby","intro_1","intro_13"}){
+        intro_gate={};Ready(name);intro_gate.Key(key,true,true);
         Tick(.3f);assert(!g_base[screen+0x18]&&TrialIntroProgress()>0&&TrialIntroProgress()<1);
-        intro_gate.Key(1,false,true);Tick(.4f);assert(!g_base[screen+0x18]&&TrialIntroProgress()==0);
-        intro_gate.Key(1,true,true);Tick(.3f);intro_gate.FocusLost();Tick(.4f);
+        intro_gate.Key(key,false,true);Tick(.4f);assert(!g_base[screen+0x18]&&TrialIntroProgress()==0);
+        intro_gate.Key(key,true,true);Tick(.3f);intro_gate.FocusLost();Tick(.4f);
         assert(!g_base[screen+0x18]&&TrialIntroProgress()==0);
-        intro_gate.Key(1,false,true);intro_gate.Key(1,true,true);Tick(.3f);Tick(.36f);
+        intro_gate.Key(key,false,true);intro_gate.Key(key,true,true);Tick(.3f);Tick(.36f);
         assert(g_base[screen+0x18]&&TrialIntroProgress()==0);Finish();
         Ready("EidosLogo");Tick(1);assert(!g_base[screen+0x18]);
     }
