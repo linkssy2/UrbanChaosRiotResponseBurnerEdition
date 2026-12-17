@@ -9,6 +9,7 @@
 #include <dxgi1_6.h>
 #include <wrl/client.h>
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -20,6 +21,11 @@ static unsigned checks;
 #define CHECK(x) do{++checks;if(!(x)){std::fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x);std::abort();}}while(0)
 static void Hr(HRESULT hr){if(FAILED(hr)){std::fprintf(stderr,"HRESULT %08X\n",unsigned(hr));std::abort();}}
 namespace trial_graphics {static bool enabled=true;bool HdUi(){return enabled;}}
+namespace uc_hd_ui {
+static const Image* icon;
+Statistics Stats(){return {1};}
+const Image* Hud(size_t index){CHECK(index==0);return icon;}
+}
 namespace uc_world_textures {struct Entry;}
 struct Tex {
     ComPtr<ID3D12Resource> res,hd_ui_res;
@@ -88,6 +94,8 @@ public:
         b.Transition={r,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,state,next};cl_->ResourceBarrier(1,&b);state=next;}
     void UploadTextureLevel(Tex&,uint32_t,uint32_t,const std::vector<uint8_t>&,uint32_t);
     ID3D12Resource* BindHdUi(Tex&,DrawTextures&,int);
+    const void* ext_=nullptr;
+/* PRODUCTION_HUD_FIELDS */
     void RetireHdUi(Tex&);
     void Begin(){Hr(allocator->Reset());Hr(cl_->Reset(allocator.Get(),nullptr));}
     void Finish(){Hr(cl_->Close());ID3D12CommandList* lists[]={cl_.Get()};queue->ExecuteCommandLists(1,lists);
@@ -150,9 +158,13 @@ float4 LinearMain(V v):SV_Target{return tex.Sample(filtered,((v.uv*span+offset)*
 int main(int argc,char**){std::setvbuf(stdout,nullptr,_IONBF,0);D3D12Backend b(argc>1);uc_hd_ui::Image image{16,16,std::vector<uint8_t>(16*16*4)};
     for(unsigned y=0;y<16;++y)for(unsigned x=0;x<16;++x){auto* p=image.bgra.data()+(y*16+x)*4;
         p[0]=uint8_t(x*11);p[1]=uint8_t(y*13);p[2]=uint8_t((x+y)*7);p[3]=uint8_t((x*5+y*9)%256);}
-    Tex tx;tx.hd_ui_image=&image;unsigned cases=0;
+    Tex cold;cold.hd_ui_image=&image;Raster(b,cold,image,false,false,false);
+    Tex tx;tx.hd_ui_image=&image;unsigned cases=1;
+    uc_hd_ui::icon=&image;b.Begin();b.WarmHud();b.Finish();
+    CHECK(b.hud_count_==1&&b.hud_[0].resource);
     for(bool rectangle:{false,true})for(bool linear:{false,true})for(bool outside:{false,true}){
-        Raster(b,tx,image,rectangle,linear,outside);++cases;}
+        Raster(b,tx,image,rectangle,linear,outside);++cases;
+        CHECK(tx.hd_ui_res.Get()==b.hud_[0].resource.Get());}
     const auto* retained=tx.hd_ui_res.Get();DrawTextures stages;trial_graphics::enabled=false;CHECK(!b.BindHdUi(tx,stages,0)&&tx.hd_ui_res.Get()==retained);
     trial_graphics::enabled=true;CHECK(b.BindHdUi(tx,stages,0)==retained);
     b.Begin();b.RetireHdUi(tx);CHECK(!tx.hd_ui_res&&b.frame.garbage.size()==1);

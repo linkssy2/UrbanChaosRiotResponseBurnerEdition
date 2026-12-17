@@ -21,6 +21,7 @@ bool TrialDeathConvulsions = true;
 bool TrialGameplayBlur = true;
 bool TrialFrameGhosting = true;
 bool TrialFirstPersonBody = true;
+bool TrialIronSights = false;
 uint32_t TrialReticleScale = 100;
 std::array<uint32_t,4> TrialReticleColors[2]{};
 uint32_t TrialWeaponFovScale = 100;
@@ -36,6 +37,7 @@ static std::atomic<bool> death_convulsions{true};
 static std::atomic<bool> gameplay_blur{true};
 static std::atomic<bool> frame_ghosting{true};
 static std::atomic<bool> first_person_body{true};
+static std::atomic<bool> iron_sights{false};
 static std::atomic<uint32_t> reticle_scale{100};
 static std::atomic<uint32_t> reticle_colors[2][4]{};
 uint32_t ReticleColor(unsigned player,unsigned state){
@@ -52,6 +54,7 @@ bool DeathConvulsions(){return death_convulsions.load();}
 bool GameplayBlur(){return gameplay_blur.load();}
 bool FrameGhosting(){return frame_ghosting.load();}
 bool FirstPersonBody(){return first_person_body.load();}
+bool IronSights(){return iron_sights.load();}
 bool HdUi(){return hd_ui.load();}
 uint32_t ReticleScale(){return reticle_scale.load();}
 uint32_t WeaponFovScale(){return weapon_fov_scale.load();}
@@ -72,6 +75,7 @@ static void PublishEffects(const Draft& d){
     gameplay_blur=d.gameplay_blur;
     frame_ghosting=d.frame_ghosting;
     first_person_body=d.first_person_body;
+    iron_sights=d.iron_sights;
     reticle_scale=d.reticle_scale;
     for(unsigned p=0;p<2;++p)for(unsigned s=0;s<4;++s)reticle_colors[p][s]=TrialReticleColors[p][s];
     weapon_fov_scale=d.weapon_fov;
@@ -81,7 +85,7 @@ static void PublishEffects(const Draft& d){
     effects=uint32_t(d.scenery)|(uint32_t(d.characters)<<1)|(d.character_quality<<2)|(d.ragdolls<<3);
 }
 static Draft Current(){return {app::Get(),TrialAspectRatio,TrialMsaaSamples,
-    TrialSceneryLighting,TrialCharacterLighting,TrialCharacterQuality,TrialRagdollMode,TrialFieldOfView,TrialHdUi,TrialReticleScale,TrialWorldTextures,TrialWeaponFovScale,TrialFmvScale,TrialReticleColors[0],TrialDeathConvulsions,TrialGameplayBlur,TrialFrameGhosting,TrialFirstPersonBody};}
+    TrialSceneryLighting,TrialCharacterLighting,TrialCharacterQuality,TrialRagdollMode,TrialFieldOfView,TrialHdUi,TrialReticleScale,TrialWorldTextures,TrialWeaponFovScale,TrialFmvScale,TrialReticleColors[0],TrialDeathConvulsions,TrialGameplayBlur,TrialFrameGhosting,TrialFirstPersonBody,TrialIronSights};}
 static Draft Current(unsigned player){
     Draft d=Current();
     if(player<2)d.reticle_colors=TrialReticleColors[player];
@@ -99,6 +103,7 @@ static void Store(const Draft& d){
     TrialGameplayBlur=d.gameplay_blur;
     TrialFrameGhosting=d.frame_ghosting;
     TrialFirstPersonBody=d.first_person_body;
+    TrialIronSights=d.iron_sights;
     TrialReticleScale=d.reticle_scale;
     TrialReticleColors[0]=d.reticle_colors;
     TrialWeaponFovScale=d.weapon_fov;

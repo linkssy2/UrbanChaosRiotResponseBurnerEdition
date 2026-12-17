@@ -55,7 +55,7 @@ def changes():
         ('        uint32_t srv = 0;\n', '        uint32_t srv = 0;\n'+FIELDS),
         ('CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 1, true, ui_heap_);',
          'CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 1+kFrames, true, ui_heap_);'),
-        ('    f.draw_batches_remaining = 16;\n', '    f.draw_batches_remaining = 16;\n    f.guide_picture_used=false;\n'),
+        ('    f.draw_batches_remaining = Frame::kDrawBatchLimit;\n', '    f.draw_batches_remaining = Frame::kDrawBatchLimit;\n    f.guide_picture_used=false;\n'),
         ('void D3D12Backend::RenderUi() {', METHOD+'\nvoid D3D12Backend::RenderUi() {'),
         ('    if (app::kGame.ui) app::kGame.ui(fps_);', SCOPE+'    if (app::kGame.ui) app::kGame.ui(fps_);'),
         ('}  // namespace gpu\n', '}  // namespace gpu\n'+EXPORT),

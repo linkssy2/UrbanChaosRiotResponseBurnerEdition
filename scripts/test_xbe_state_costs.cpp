@@ -172,6 +172,7 @@ void* HostPtr(uint32_t address) {
 uint32_t R32(uint32_t address) {uint32_t out;std::memcpy(&out,HostPtr(address),4);return out;}
 }
 namespace baseline {struct Pipeline {/* BASELINE_HEADER */};}
+namespace prior {struct Pipeline {/* PRIOR_HEADER */};}
 namespace candidate {struct Pipeline {/* OPTIMIZED_HEADER */};}
 static void Fill(Memory& m,uint32_t at,uint32_t type) {
     auto* bytes=at==kGuardBase?m.guard:m.source.data()+at;
@@ -201,6 +202,15 @@ static void Equivalent() {
         assert(u==v);Equal(a,b,x,y);++checks;return u;
     };
     step(0); a.ring_=b.ring_=0;step(0xffffffff);a.ring_=b.ring_=kRingBase;
+    // Four textures, four palettes, sixteen streams and two surfaces.
+    // Changing the bytes of a bound header must still create a new snapshot.
+    Fill(x,128,0x40000);y.source=x.source;
+    const auto first=step(128);
+    const auto cursor=b.ring_pos_;
+    for(unsigned i=0;i<26;++i)assert(step(0)==0);
+    assert(b.ring_pos_==cursor&&step(128)==first);
+    x.source[128+19]^=1;y.source=x.source;
+    assert(step(128)!=first);
     for(unsigned type=0;type<8;++type) for(unsigned alignment=0;alignment<32;++alignment) {
         const unsigned at=256+alignment;
         Fill(x,at,type<<16);y.source=x.source;
@@ -234,9 +244,38 @@ static void Equivalent() {
 #endif
     std::printf("Header equivalence: %u snapshots, all types/alignments, every source byte, zero tails, recent collisions, ring expiry/wrap, delayed bytes, 12/20-byte guard-page boundaries pass\n",checks);
 }
+
+// Isolate the new entry check. Both sides use the same 12/20-byte copy.
+using Slots=std::array<uint32_t,26>;
+template<class Pipeline> __declspec(noinline) static double HeaderBench(const Slots& slots) {
+    Memory m;kernel::memory=&m;
+    Pipeline p;p.ring_=kRingBase;
+    for(auto h:slots)if(h){Fill(m,h,0x40000);p.Header(h);}
+    uint64_t sum=0;
+    constexpr unsigned draws=32768;
+    auto start=std::chrono::steady_clock::now();
+    for(unsigned i=0;i<draws;++i)for(auto h:slots)sum+=p.Header(h);
+    auto end=std::chrono::steady_clock::now();
+    sink=sink+sum;
+    kernel::memory=nullptr;
+    return std::chrono::duration<double,std::nano>(end-start).count()/draws;
+}
+static void HeaderBenchmark() {
+    for(unsigned active:{5u,26u}) {
+        Slots slots{};
+        for(unsigned i=0;i<active;++i)slots[i]=128+32*i;
+        double(*runs[])(const Slots&)={HeaderBench<prior::Pipeline>,HeaderBench<candidate::Pipeline>};
+        std::vector<double> times[2];
+        for(unsigned i=0;i<18;++i){
+            const auto which=(i^(i>>1))&1;
+            times[which].push_back(runs[which](slots));
+        }
+        std::printf("Header bench %u/26 bound: median %.2f -> %.2f ns/draw\n",active,Median(times[0]),Median(times[1]));
+    }
+}
 }
 
 int main(int argc, char** argv) {
     ComparisonEdges(); Equivalent(); header_test::Equivalent();
-    if (argc > 1 && !std::strcmp(argv[1],"--bench")) Benchmark();
+    if (argc > 1 && !std::strcmp(argv[1],"--bench")) { Benchmark();header_test::HeaderBenchmark(); }
 }

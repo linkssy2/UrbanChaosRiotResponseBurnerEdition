@@ -1,4 +1,5 @@
 #include "xbe_coop_preview.h"
+#include "xbe_coop.h"
 #include "xbe_coop_preview_assets.h"
 #include <algorithm>
 #include <array>
@@ -18,9 +19,10 @@ struct Preview {
     std::vector<Cell> cells;
     std::vector<Projected> projected;
     std::vector<uint32_t> order;
+    std::vector<float> depths;
     float center[3]{},height=0,radius=0;
 };
-struct State {ImFontAtlas* atlas=nullptr;std::array<Preview,5> models;bool ready=false;};
+struct State {ImFontAtlas* atlas=nullptr;std::array<Preview,trial_coop::CharacterCount> models;bool ready=false;};
 State state;
 
 bool Valid(Preview& preview,size_t& pixels){
@@ -59,6 +61,7 @@ bool Valid(Preview& preview,size_t& pixels){
         std::hypot(vertex.position[0]-preview.center[0],vertex.position[2]-preview.center[2]));
     if(preview.height<.0001f||preview.radius<.0001f)return false;
     preview.projected.resize(m.vertices.size());preview.order.resize(m.triangles.size());
+    preview.depths.resize(m.triangles.size());
     std::iota(preview.order.begin(),preview.order.end(),0u);return true;
 }
 bool Owned(){
@@ -86,9 +89,10 @@ bool Initialize(ImFontAtlas* atlas,const std::filesystem::path& game){
     if(!atlas||atlas->Locked||atlas->TexID)return false;
     Reset();
     try{
-        std::array<Preview,5> models;size_t pixels=0;std::string error;
+        std::array<Preview,trial_coop::CharacterCount> models;size_t pixels=0;std::string error;
+        Source source(game);
         for(unsigned i=0;i<models.size();++i)
-            if(!Load(game,i,models[i].model,error)||!Valid(models[i],pixels))return false;
+            if(!source.Load(i,models[i].model,error)||!Valid(models[i],pixels))return false;
         state.models=std::move(models);state.atlas=atlas;
         atlas->TexDesiredWidth=std::max(atlas->TexDesiredWidth,4096);
         for(auto& preview:state.models)for(size_t i=0;i<preview.cells.size();++i){
@@ -142,14 +146,24 @@ bool Draw(unsigned character,ImVec2 minimum,ImVec2 maximum,double elapsed_second
         preview.projected[i]={{center.x+(x*cosine+z*sine)*scale,center.y-y*scale},-x*sine+z*cosine,
             .65f+.35f*std::clamp(facing,0.f,1.f)};
     }
-    auto depth=[&](uint32_t index){const auto& t=model.triangles[index];return preview.projected[t.indices[0]].depth+
-        preview.projected[t.indices[1]].depth+preview.projected[t.indices[2]].depth;};
+    for(size_t i=0;i<model.triangles.size();++i){
+        const auto& t=model.triangles[i];
+        preview.depths[i]=preview.projected[t.indices[0]].depth+
+            preview.projected[t.indices[1]].depth+preview.projected[t.indices[2]].depth;
+    }
     // shortcut: average-depth sorting can overlap intersecting faces; use a depth-buffer pass if real previews show artifacts.
-    std::sort(preview.order.begin(),preview.order.end(),[&](uint32_t a,uint32_t b){const auto da=depth(a),db=depth(b);return da==db?a<b:da<db;});
+    std::sort(preview.order.begin(),preview.order.end(),[&](uint32_t a,uint32_t b){const auto da=preview.depths[a],db=preview.depths[b];return da==db?a<b:da<db;});
     auto* draw=ImGui::GetWindowDrawList();draw->PushClipRect(minimum,maximum,true);draw->PushTextureID(state.atlas->TexID);
-    for(auto index:preview.order){
+    // ImGui splits 16-bit indices at VtxOffset boundaries.
+    size_t reserved=0;
+    for(size_t i=0;i<preview.order.size();++i){
+        if(i==reserved){
+            const int count=static_cast<int>(std::min<size_t>(16384,preview.order.size()-i));
+            draw->PrimReserve(count*3,count*3);
+            reserved+=count;
+        }
+        const auto index=preview.order[i];
         const auto& triangle=model.triangles[index];const auto& cell=preview.cells[triangle.image];
-        draw->PrimReserve(3,3);
         for(auto vertex_index:triangle.indices){
             const auto& vertex=model.vertices[vertex_index];const auto& projected=preview.projected[vertex_index];
             draw->PrimVtx(projected.position,{cell.origin.x+vertex.uv[0]*cell.scale.x,cell.origin.y+vertex.uv[1]*cell.scale.y},Color(vertex.color,projected.light));

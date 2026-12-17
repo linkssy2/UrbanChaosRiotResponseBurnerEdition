@@ -10,8 +10,8 @@ static uint8_t ram[0x800000];
 struct X86Context {};
 static X86Context context,*regs=&context;
 static uint64_t cheats_epoch;
-void TrialCheatsUpdate(X86Context& c,uint8_t* b,uint64_t epoch){
-    if(&c!=regs||b!=ram)std::abort();cheats_epoch=epoch;
+void TrialCheatsUpdate(X86Context& c,uint8_t* b,uint64_t epoch,bool verified_main){
+    if(!verified_main||&c!=regs||b!=ram)std::abort();cheats_epoch=epoch;
 }
 void TrialCheatsInvalidate(){cheats_epoch=0;}
 size_t g_xbox_total_ram=sizeof(ram);

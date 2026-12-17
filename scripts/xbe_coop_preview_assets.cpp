@@ -1,4 +1,5 @@
 #include "xbe_coop_preview_assets.h"
+#include "xbe_coop.h"
 #include "xbe_hd_ui_filter.h"
 extern "C" {
 #include "native/archive_reader/archive_reader.h"
@@ -15,9 +16,15 @@ extern "C" {
 #include <limits>
 #include <memory>
 #include <stdexcept>
+#include <string_view>
+#include <unordered_map>
 #include <xmmintrin.h>
 
 namespace trial_coop_preview {
+struct Archive {
+    std::unique_ptr<UCArchive,decltype(&uc_archive_close)> data{nullptr,uc_archive_close};
+    std::unordered_map<std::string,size_t> entries;
+};
 namespace {
 constexpr size_t ArchiveLimit=16*1024*1024,EntryLimit=2*1024*1024,PixelLimit=32*1024*1024;
 constexpr const char* Models[]={
@@ -26,6 +33,7 @@ constexpr const char* Models[]={
     "assets_characters\\cha_multiplayer\\cha_multiplayer_burners\\cha_multiplayer_banger_skin.amf",
     "assets_characters\\cha_multiplayer\\cha_multiplayer_burners\\cha_multiplayer_magnum_skin.amf",
     "assets_characters\\cha_multiplayer\\cha_multiplayer_burners\\cha_multiplayer_prophet_skin.amf"};
+static_assert(std::size(Models)==trial_coop::FirstSkin);
 constexpr const char* Stand="assets_characteranimation\\characterspecific\\cca_multiplayer\\cca_multiplayer_anim_stand.kfa";
 constexpr const char* Lowered="assets_characteranimation\\characterspecific\\cca_multiplayer\\cca_multiplayer_anim_handgun_idle_lowered.kfa";
 constexpr const char* Pistol="assets_characters\\cha_multiplayer\\cha_multiplayer_tzero\\cha_multiplayer_tzero_handgun_skin.amf";
@@ -42,20 +50,18 @@ std::string Key(const char* text){
     }
     return result;
 }
-void Read(const UCArchive* archive,const char* name,Bytes& bytes){
-    const auto key=Key(name);size_t found=SIZE_MAX;
-    for(size_t i=0;i<uc_archive_count(archive);++i){
-        const auto* entry=uc_archive_entry(archive,i);
-        if(Key(reinterpret_cast<const char*>(entry->name))!=key)continue;
-        Require(found==SIZE_MAX&&!entry->selection_tag&&entry->unpacked_bytes<=EntryLimit,
-                "Ambiguous or oversized preview resource");found=i;
-    }
-    Require(found!=SIZE_MAX&&uc_archive_read(archive,found,UC_AR_LOCAL_PAYLOAD,&bytes.value)==UC_AR_OK,
+void Read(const Archive* archive,const char* name,Bytes& bytes){
+    const auto it=archive->entries.find(Key(name));
+    Require(it!=archive->entries.end()&&it->second!=SIZE_MAX,"Missing or invalid co-op preview resource");
+    const auto* entry=uc_archive_entry(archive->data.get(),it->second);
+    Require(entry&&!entry->selection_tag&&entry->unpacked_bytes<=EntryLimit,
+            "Ambiguous or oversized preview resource");
+    Require(uc_archive_read(archive->data.get(),it->second,UC_AR_LOCAL_PAYLOAD,&bytes.value)==UC_AR_OK,
             "Missing or invalid co-op preview resource");
 }
 struct Recipe {bool sequence=false,vertex_alpha=false;};
 Recipe Material(const UCMaterialAsset& m){
-    // These exact 40-01 recipes differ only in dependency names. No source
+    // Pin each reviewed multiplayer and campaign material recipe. No source
     // shader is executed; unknown programs or setup instructions fail closed.
     uint64_t hash=1469598103934665603ull;size_t size=0;
     const auto add=[&](const uint8_t* p,size_t n){size+=n;for(size_t i=0;i<n;++i){hash^=p[i];hash*=1099511628211ull;}};
@@ -73,9 +79,13 @@ Recipe Material(const UCMaterialAsset& m){
     if(hash==0x9f754e75e0f0b16full&&size==84)return {};
     // The pistol uses the same skin/texture formula with authored white alpha.
     if(hash==0xf5c7c3827372d964ull&&size==790)return {false,true};
+    // Firefighter face and officer glasses / visor.
+    if((hash==0xc657b73d7bf4d8a4ull&&size==893)||(hash==0xc3030e95ab00c099ull&&size==15))return {};
+    if(hash==0x3a5a5bbc4ee3df0aull&&size==809)return {true};
+    if(hash==0xf95ab7858b352933ull&&size==893)return {};
     throw std::runtime_error("Unsupported co-op preview material recipe");
 }
-Image Texture(const UCArchive* archive,const char* name){
+Image Texture(const Archive* archive,const char* name){
     Bytes bytes;Read(archive,name,bytes);Owner<UCTextureAsset,uc_texture_free> decoded;
     Require(uc_texture_decode(bytes.value.data,bytes.value.size,&decoded.value)==UC_TEXTURE_OK,
             "Unsupported co-op preview texture");
@@ -88,10 +98,10 @@ Image Texture(const UCArchive* archive,const char* name){
     for(size_t i=0;i<image.rgba.size();i+=4)std::swap(image.rgba[i],image.rgba[i+2]);
     return image;
 }
-Image MaterialImage(const UCArchive* archive,const UCMaterialAsset& m,const Recipe& recipe){
+Image MaterialImage(const Archive* archive,const UCMaterialAsset& m,const Recipe& recipe){
     Require(m.dependency_count&&m.dependencies[0].kind,"Missing preview material texture");
     const char* name=m.dependencies[0].name;
-    if(!recipe.sequence)return Texture(archive,name);
+    if(!recipe.sequence&&!std::string_view(name).ends_with(".ifl"))return Texture(archive,name);
     Bytes bytes;Read(archive,name,bytes);Owner<UCTextureSequence,uc_texture_sequence_free> sequence;
     Require(uc_texture_sequence_decode(bytes.value.data,bytes.value.size,&sequence.value)==UC_SEQUENCE_OK&&
             sequence.value.count<=16,"Unsupported preview texture sequence");
@@ -107,7 +117,7 @@ void Tile(Model& model,unsigned image_index){
     auto& image=model.images[image_index];float low[2]{0,0},high[2]{1,1};
     for(const auto& triangle:model.triangles)if(triangle.image==image_index)
         for(auto index:triangle.indices)for(unsigned k=0;k<2;++k){
-            const float uv=model.vertices[index].uv[k];Require(std::isfinite(uv)&&std::abs(uv)<=4,"Invalid preview UV");
+            const float uv=model.vertices[index].uv[k];Require(std::isfinite(uv)&&std::abs(uv)<=32,"Invalid preview UV");
             low[k]=std::min(low[k],uv);high[k]=std::max(high[k],uv);
         }
     const int start[2]={int(std::floor(low[0])),int(std::floor(low[1]))};
@@ -127,7 +137,7 @@ void Tile(Model& model,unsigned image_index){
         for(auto index:triangle.indices)for(unsigned k=0;k<2;++k)
             model.vertices[index].uv[k]=(model.vertices[index].uv[k]-start[k])/count[k];
 }
-void Append(const UCArchive* archive,const UCModel& model,const UCModelRender& mesh,Model& result){
+void Append(const Archive* archive,const UCModel& model,const UCModelRender& mesh,Model& result){
     const auto image_base=static_cast<unsigned>(result.images.size());
     const auto vertex_base=static_cast<uint32_t>(result.vertices.size());
     Require(mesh.ready&&model.material_count<=MaxImages-image_base&&mesh.vertex_count<=120000-vertex_base,
@@ -160,24 +170,39 @@ void Append(const UCArchive* archive,const UCModel& model,const UCModelRender& m
     }
 }
 }
-bool Load(const std::filesystem::path& game,unsigned character,Model& out,std::string& error){
+static Archive Open(const std::filesystem::path& path){
+    std::ifstream file(path,std::ios::binary|std::ios::ate);
+    Require(bool(file),"Co-op character archive is unavailable");const auto length=file.tellg();
+    Require(length>=0xc8&&length<=std::streamoff(ArchiveLimit),"Invalid co-op character archive size");
+    std::vector<uint8_t> data(static_cast<size_t>(length));file.seekg(0);
+    Require(bool(file.read(reinterpret_cast<char*>(data.data()),std::streamsize(data.size()))),"Cannot read co-op character archive");
+    UCArchive* raw=nullptr;Require(uc_archive_copy(data.data(),data.size(),&raw)==UC_AR_OK,"Invalid co-op character archive");
+    Archive result;
+    result.data.reset(raw);
+    result.entries.reserve(uc_archive_count(raw));
+    for(size_t i=0;i<uc_archive_count(raw);++i){
+        const auto* entry=uc_archive_entry(raw,i);
+        auto [it,inserted]=result.entries.emplace(Key(reinterpret_cast<const char*>(entry->name)),i);
+        // Unused duplicate particle textures are legitimate. Reject ambiguous preview reads.
+        if(!inserted)it->second=SIZE_MAX;
+    }
+    return result;
+}
+bool Source::Load(unsigned character,Model& out,std::string& error){
     const unsigned previous=_mm_getcsr();
     struct Restore {unsigned value;~Restore(){_mm_setcsr(value);}} restore{previous};_mm_setcsr(0x1f80);
     try {
-        Require(character<std::size(Models),"Invalid co-op preview character");
-        std::ifstream file(game/"coopcharacters.lst",std::ios::binary|std::ios::ate);
-        Require(bool(file),"Co-op character archive is unavailable");const auto length=file.tellg();
-        Require(length>=0xc8&&length<=std::streamoff(ArchiveLimit),"Invalid co-op character archive size");
-        std::vector<uint8_t> data(static_cast<size_t>(length));file.seekg(0);
-        Require(bool(file.read(reinterpret_cast<char*>(data.data()),std::streamsize(data.size()))),"Cannot read co-op character archive");
-        UCArchive* raw=nullptr;Require(uc_archive_copy(data.data(),data.size(),&raw)==UC_AR_OK,"Invalid co-op character archive");
-        std::unique_ptr<UCArchive,decltype(&uc_archive_close)> archive(raw,uc_archive_close);
-        Bytes bytes;Read(archive.get(),Models[character],bytes);Owner<UCModel,uc_model_free> source;
+        Require(character<trial_coop::CharacterCount,"Invalid co-op preview character");
+        if(!common)common=std::make_shared<Archive>(Open(game/"coopcharacters.lst"));
+        const auto* skin=character<trial_coop::FirstSkin?nullptr:&trial_coop::Skins[character-trial_coop::FirstSkin];
+        auto extra=skin?Open(game/(std::string(skin->archive)+".lst")):Archive{};
+        auto* body=skin?&extra:common.get();
+        Bytes bytes;Read(body,skin?skin->model:Models[character],bytes);Owner<UCModel,uc_model_free> source;
         Require(uc_model_load(bytes.value.data,bytes.value.size,&source.value)==UC_MODEL_OK,"Unsupported co-op preview model");
         auto& m=source.value;
         Require(m.bone_count==73&&m.vertex_count<=8192&&m.batch_count<=128&&m.material_count<=MaxImages,
                 "Unexpected co-op preview model layout");
-        Bytes template_bytes,clip_bytes,upper_bytes;Read(archive.get(),m.animation_template,template_bytes);Read(archive.get(),Stand,clip_bytes);Read(archive.get(),Lowered,upper_bytes);
+        Bytes template_bytes,clip_bytes,upper_bytes;Read(common.get(),m.animation_template,template_bytes);Read(common.get(),Stand,clip_bytes);Read(common.get(),Lowered,upper_bytes);
         Owner<UCAnimationTemplate,uc_animation_template_free> skeleton;
         Owner<UCAnimationSample,uc_animation_sample_free> clip;
         Owner<UCAnimationSample,uc_animation_sample_free> upper;
@@ -217,7 +242,7 @@ bool Load(const std::filesystem::path& game,unsigned character,Model& out,std::s
                 prepared.value.vertex_count<=150000&&
                 uc_model_render_update(&prepared.value,pose.value.local,Identity,nullptr,nullptr)==UC_MODEL_RENDER_OK,
                 "Cannot prepare co-op character geometry");
-        Append(archive.get(),m,prepared.value,result);
+        Append(body,m,prepared.value,result);
         // FD530/FD7F0 attach the original third-person pistol to posed gundummy.
         int gun_bone=-1;
         for(uint32_t bone=0;bone<skeleton.value.bone_count;++bone)if(Key(skeleton.value.bone_names[bone])=="gundummy"){
@@ -227,7 +252,7 @@ bool Load(const std::filesystem::path& game,unsigned character,Model& out,std::s
         // 21B0D0 converts the weapon's authored Y/Z basis before the hand world.
         float attachment[16];constexpr unsigned rows[]={0,2,1,3};
         for(unsigned row=0;row<4;++row)std::copy_n(prepared.value.world[gun_bone]+rows[row]*4,4,attachment+row*4);
-        Bytes gun_bytes;Read(archive.get(),Pistol,gun_bytes);Owner<UCModel,uc_model_free> gun;
+        Bytes gun_bytes;Read(common.get(),Pistol,gun_bytes);Owner<UCModel,uc_model_free> gun;
         Require(uc_model_load(gun_bytes.value.data,gun_bytes.value.size,&gun.value)==UC_MODEL_OK&&
                 gun.value.bone_count<=128&&gun.value.vertex_count<=8192&&gun.value.batch_count<=128,
                 "Unsupported co-op preview pistol");
@@ -238,7 +263,7 @@ bool Load(const std::filesystem::path& game,unsigned character,Model& out,std::s
         Require(uc_model_render_init_lighting(&gun.value,gun_draw.data(),&gun_mesh.value)==UC_MODEL_RENDER_OK&&
                 uc_model_render_update(&gun_mesh.value,nullptr,attachment,nullptr,nullptr)==UC_MODEL_RENDER_OK,
                 "Cannot prepare co-op preview pistol");
-        Append(archive.get(),gun.value,gun_mesh.value,result);
+        Append(common.get(),gun.value,gun_mesh.value,result);
         float low[3]{INFINITY,INFINITY,INFINITY},high[3]{-INFINITY,-INFINITY,-INFINITY};
         for(const auto& v:result.vertices)for(unsigned k=0;k<3;++k){low[k]=std::min(low[k],v.position[k]);high[k]=std::max(high[k],v.position[k]);}
         Require(!result.triangles.empty(),"Empty co-op preview geometry");

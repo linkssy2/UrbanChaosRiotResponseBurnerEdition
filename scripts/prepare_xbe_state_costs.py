@@ -43,6 +43,23 @@ HEADER_COPY = '''        // UC_HEADER_COPY_SIZE: keep short headers bounded and 
         else
             std::memcpy(now, kernel::HostPtr(header), kHeaderBytes);'''
 
+HEADER_ENTRY = '''    uint32_t Header(uint32_t header) {
+        if (!header || !ring_) return header;'''
+
+HEADER_FAST = HEADER_ENTRY + '''
+        // UC_HEADER_FAST: keep empty slots out of the snapshot routine's stack frame.
+        return SnapshotHeader(header);
+    }
+
+    uint32_t SnapshotHeader(uint32_t header) {'''
+
+
+def split_header(source):
+    if '// UC_HEADER_FAST:' in source:
+        assert source.count(HEADER_FAST) == 1
+        return source
+    return once(source, HEADER_ENTRY, HEADER_FAST)
+
 
 def transform(source):
     if '// UC_STATE_COMPARE64:' in source:
@@ -56,8 +73,9 @@ def transform(source):
         source = once(source, ORIGINAL_BLOCKS, SPLIT64)
     if '// UC_HEADER_COPY_SIZE:' in source:
         assert source.count(HEADER_COPY) == 1 and ORIGINAL_HEADER_COPY not in source
-        return source
-    return once(source, ORIGINAL_HEADER_COPY, HEADER_COPY)
+    else:
+        source = once(source, ORIGINAL_HEADER_COPY, HEADER_COPY)
+    return split_header(source)
 
 
 def replay(source):
@@ -98,19 +116,21 @@ def prepare(area):
     area = Path(area)
     path = area / 'src/compat/render_thread.cpp'
     source = path.read_text()
-    baseline = source.replace(SPECIAL64, '')
+    baseline = source.replace(SPECIAL64, '').replace(HEADER_FAST, HEADER_ENTRY)
     if '// UC_STATE_BLOCKS64:' in baseline:
         baseline = once(baseline, SPLIT64, ORIGINAL_BLOCKS)
     if '// UC_HEADER_COPY_SIZE:' in baseline:
         baseline = once(baseline, HEADER_COPY, ORIGINAL_HEADER_COPY)
     optimized = transform(source)
     assert transform(optimized) == optimized
-    assert optimized.replace(SPECIAL64, '').replace(SPLIT64, ORIGINAL_BLOCKS).replace(HEADER_COPY, ORIGINAL_HEADER_COPY) == baseline
+    assert optimized.replace(SPECIAL64, '').replace(SPLIT64, ORIGINAL_BLOCKS).replace(
+        HEADER_COPY, ORIGINAL_HEADER_COPY).replace(HEADER_FAST, HEADER_ENTRY) == baseline
     path.write_text(optimized)
     fixture = Path(__file__).with_name('test_xbe_state_costs.cpp').read_text()
     fixture = once(fixture, '/* BASELINE_TRANSPORT */', replay(baseline))
     fixture = once(fixture, '/* OPTIMIZED_TRANSPORT */', replay(optimized))
     fixture = once(fixture, '/* HEADER_CONSTANTS */', between(source, 'constexpr uint32_t kHeaderBytes', 'enum class WaitFor'))
     fixture = once(fixture, '/* BASELINE_HEADER */', header_replay(baseline))
+    fixture = once(fixture, '/* PRIOR_HEADER */', header_replay(once(optimized, HEADER_FAST, HEADER_ENTRY)))
     fixture = once(fixture, '/* OPTIMIZED_HEADER */', header_replay(optimized))
     (area / 'src/compat/test_state_costs.cpp').write_text(fixture)

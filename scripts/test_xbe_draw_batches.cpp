@@ -32,7 +32,7 @@ static D3D12_RESOURCE_DESC Buffer(uint64_t bytes) {
     d.SampleDesc.Count = 1; d.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
     return d;
 }
-constexpr unsigned Width = 32, MaxDraws = 8192;
+constexpr unsigned Width = 32, MaxDraws = 17413;
 struct Result { double milliseconds; unsigned extra; std::vector<uint8_t> pixels; };
 
 struct D3D12Backend {
@@ -63,7 +63,7 @@ struct D3D12Backend {
     std::set<ID3D12GraphicsCommandList*> submitted_since_wait;
     Frame& CurrentFrame() { return frames_[frame_ % frames_.size()]; }
     void UseFrameDrawList(Frame&);
-    void MaybeSplitDrawBatch();
+    void MaybeSplitDrawBatch(bool early = false);
     void Begin() {
         CurrentFrame().draw_batch_draws = 0;
         ++begins;
@@ -101,7 +101,7 @@ struct D3D12Backend {
         if (f.fence) WaitFence(f.fence);
         Check(f.alloc->Reset()); ++resets;
         UseFrameDrawList(f);
-        f.draw_batches_remaining = 16;
+        f.draw_batches_remaining = Frame::kDrawBatchLimit;
         f.used = 0; f.srv = 0; f.garbage.clear();
         Check(cl_->Reset(f.alloc.Get(), nullptr));
         Begin();
@@ -112,7 +112,7 @@ struct D3D12Backend {
         Check(dev_->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,state,nullptr,IID_PPV_ARGS(&r)));
     }
     void Init();
-    Result Run(unsigned count, bool chunked, unsigned flush_at = 0, unsigned cpu_us = 0, bool gpu_copies = false);
+    Result Run(unsigned count, bool chunked, unsigned flush_at = 0, unsigned cpu_us = 0, bool gpu_copies = false, unsigned early_at = ~0u);
     void ValidateMessages();
     void QueuedFrames();
     ~D3D12Backend() { if(event_)CloseHandle(event_); }
@@ -140,6 +140,10 @@ void D3D12Backend::Init() {
     event_=CreateEventW(nullptr,FALSE,FALSE,nullptr); assert(event_);
     for(auto& f:frames_) {
         Check(dev_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT,IID_PPV_ARGS(&f.alloc)));
+        f.WarmDrawLists(dev_.Get());
+        for(const auto& slot:f.draw_lists) assert(slot);
+        // Exercise lazy creation alongside warmed lists on the same allocator.
+        f.draw_lists[0].Reset();
         Resource(f.upload,D3D12_HEAP_TYPE_UPLOAD,Buffer(MaxDraws*256),D3D12_RESOURCE_STATE_GENERIC_READ);
         D3D12_RANGE none{}; Check(f.upload->Map(0,&none,reinterpret_cast<void**>(&f.map)));
     }
@@ -183,7 +187,7 @@ float4 ps():SV_Target{return color;}
     Resource(copy_dest_,D3D12_HEAP_TYPE_DEFAULT,Buffer(8*1024*1024),D3D12_RESOURCE_STATE_COPY_DEST);
 }
 
-Result D3D12Backend::Run(unsigned count,bool chunked,unsigned flush_at,unsigned cpu_us,bool gpu_copies) {
+Result D3D12Backend::Run(unsigned count,bool chunked,unsigned flush_at,unsigned cpu_us,bool gpu_copies,unsigned early_at) {
     assert(count<=MaxDraws);
     ResetFrame();
     auto& f=CurrentFrame();
@@ -206,7 +210,7 @@ Result D3D12Backend::Run(unsigned count,bool chunked,unsigned flush_at,unsigned 
         const auto old_srv=f.srv;
         const auto old_garbage=f.garbage.size();
         const auto old_resets=resets,old_waits=waits;
-        if(chunked)MaybeSplitDrawBatch();
+        if(chunked)MaybeSplitDrawBatch(i==early_at);
         assert(resets==old_resets && waits==old_waits);
         assert(f.used==old_used && f.srv==old_srv && f.garbage.size()==old_garbage);
         assert(f.draw_main.Get()==primary);
@@ -256,7 +260,7 @@ Result D3D12Backend::Run(unsigned count,bool chunked,unsigned flush_at,unsigned 
     }
     pixels_->Unmap(0,&no_write);
     unsigned extras=submits-before_submits-1-expected_flushes;
-    assert(extras<=16);
+    assert(extras<=Frame::kDrawBatchLimit);
     if(!chunked)assert(extras==0);
     std::printf("draw-batch case draws=%u chunked=%u flush=%u extra=%u waits=%u query/pixel exact=1 time=%.3f ms\n",
         count,unsigned(chunked),expected_flushes,extras,expected_flushes,elapsed);
@@ -294,14 +298,27 @@ int main() {
     D3D12Backend b;b.Init();
     assert(b.Run(256,true).extra==0); // Threshold only splits at the next draw.
     assert(b.Run(257,true).extra==1);
+    auto early=b.Run(190,true,0,0,false,155);
+    assert(early.extra==1 && early.pixels==b.Run(190,false).pixels);
+    assert(b.Run(190,true,0,0,false,0).extra==0); // Never submit an empty batch.
     auto burst_serial=b.Run(4365,false);
     auto burst_chunked=b.Run(4365,true);
-    assert(burst_chunked.extra==16 && burst_serial.pixels==burst_chunked.pixels);
+    assert(burst_chunked.extra==17 && burst_serial.pixels==burst_chunked.pixels);
+    assert(b.Run(5121,true).extra==20);
+    assert(b.Run(6144,true).extra==20);
+    assert(b.Run(6145,true).extra==21);
     auto serial=b.Run(6500,false);
     auto chunked=b.Run(6500,true);
-    assert(chunked.extra==16 && serial.pixels==chunked.pixels);
+    assert(chunked.extra==21 && serial.pixels==chunked.pixels);
+    auto handoff=b.Run(6500,true,0,0,false,6445);
+    assert(handoff.extra==22 && serial.pixels==handoff.pixels);
     auto flushed=b.Run(6500,true,1000);
-    assert(flushed.extra==16 && flushed.pixels==serial.pixels);
+    assert(flushed.extra==21 && flushed.pixels==serial.pixels);
+    auto cold=b.Run(MaxDraws,false);
+    auto split=b.Run(MaxDraws,true);
+    assert(split.extra==32 && cold.pixels==split.pixels);
+    auto cold_flushed=b.Run(MaxDraws,true,9000);
+    assert(cold_flushed.extra==31 && cold.pixels==cold_flushed.pixels);
     // Cycle every allocator/list pool again; each retains its own list identities.
     std::array<ID3D12GraphicsCommandList*,3> primaries{};
     for(unsigned i=0;i<3;++i)primaries[i]=b.frames_[i].draw_main.Get();

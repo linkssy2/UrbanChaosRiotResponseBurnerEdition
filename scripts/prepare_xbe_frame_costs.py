@@ -2,9 +2,22 @@
 from pathlib import Path
 from prepare_xbe_perf import once, function
 
+def upload_address(source):
+    # The primary upload is created once per frame slot and never replaced.
+    # Spill pages and transient buffers still use their own resource addresses.
+    if 'f.upload_base + o' in source:
+        assert 'f.upload_base = f.upload->GetGPUVirtualAddress();' in source
+        return source
+    member = '        uint8_t* map = nullptr;'
+    mapped = '        f.upload->Map(0, nullptr, reinterpret_cast<void**>(&f.map));'
+    source = once(source, member, member + '\n        D3D12_GPU_VIRTUAL_ADDRESS upload_base = 0;')
+    source = once(source, mapped, mapped + '\n        f.upload_base = f.upload->GetGPUVirtualAddress();')
+    return once(source, 'f.upload->GetGPUVirtualAddress() + o', 'f.upload_base + o')
+
 def transform(source):
     if '#include "xbe_frame_reuse.h"' in source:
         return source
+    source = upload_address(source)
     source=once(source,'#include "core/diag.h"','#include "core/diag.h"\n#include "xbe_frame_reuse.h"')
     source=once(source,'    Alloc Upload(uint64_t size, uint64_t align = 256);',
         '''    uc_frame_reuse::Qualification<PixelKey> fog_qualification_;
@@ -374,6 +387,50 @@ def target_lookup(source):
     return once(source, body, once(body, TARGET_CURRENT_LOOKUP_OLD, TARGET_CURRENT_LOOKUP_NEW))
 
 
+# XboxXBERecomp 0fd0044: skip repeated current-frame ownership stamps.
+# Surface addresses are page aligned. Recheck both fields on a hash hit.
+# The owning map survives target replacement and has no erase or clear path.
+STAMP = """    struct TargetStamp { uint64_t frame; uint32_t data; bool valid; };
+    TargetStamp recent_targets_[32]{};
+    void MarkTargetUsed(uint32_t data) {
+        auto& last = recent_targets_[((data >> 12) ^ (data >> 17)) & 31];
+        if (last.valid && last.frame == frame_ && last.data == data) return;
+        target_used_[data] = frame_;
+        last = {frame_, data, true};
+    }"""
+
+
+def target_stamps(source):
+    if STAMP in source:
+        return source
+    assert source.count('target_used_') == 6  # declaration, three stores, find/end
+    assert source.count('target_used_[slot.data] = frame_;') == 2
+    marker = '    std::unordered_map<uint32_t, uint64_t> target_used_;'
+    source = once(source, marker, STAMP + '\n' + marker)
+    return source.replace('target_used_[slot.data] = frame_;', 'MarkTargetUsed(slot.data);')
+
+
+def reuse_bound_target(source, *, restore=False):
+    # Use the same address and header snapshot for both fast hits and misses.
+    # ReleaseTarget and the backend reset clear bound pointers before reuse.
+    lookup = function(source, 'Target* D3D12Backend::FindTarget(')
+    if ('Target* bound = depth ? bound_ds_ : bound_rt_;' in lookup) != restore:
+        return source
+    slot = function(source, 'D3D12Backend::TargetSlot D3D12Backend::FindTargetSlot(')
+    snapshot = slot[slot.index('    TargetSlot slot;'):slot.index('    return slot;')]
+    key = '    slot.key = SizedTargetKey(slot.data, depth, slot.gw, slot.gh) | alt;'
+    fast = '''    Target* bound = depth ? bound_ds_ : bound_rt_;
+    if (!ext_ && bound && bound->data == slot.data && bound->gw == slot.gw && bound->gh == slot.gh) {
+        MarkTargetUsed(slot.data);
+        return bound;
+    }
+'''
+    snapshot = once(snapshot, key, fast + key)
+    original = '    TargetSlot slot = FindTargetSlot(s, depth, alt);\n'
+    old, new = (snapshot, original) if restore else (original, snapshot)
+    return once(source, lookup, once(lookup, old, new))
+
+
 def target_lookup_fixture(source, texture, memory):
     original = once(source, TARGET_CURRENT_LOOKUP_NEW, TARGET_CURRENT_LOOKUP_OLD)
     assert target_lookup(original) == source
@@ -393,19 +450,42 @@ def target_lookup_fixture(source, texture, memory):
     unchecked = once(source, TARGET_CURRENT_LOOKUP_NEW, '    Target* rt = ext_ ? FindTarget(s.rt, false) : draw_rt_;')
     for label, value in [('BEFORE', original), ('AFTER', source), ('UNCHECKED', unchecked)]:
         body = function(value, 'ID3D12Resource* D3D12Backend::BindTargetTexture(')
-        text = once(text, '/* ' + label + ' */', shared + '\n' + body)
+        code = shared
+        if label != 'BEFORE':
+            code = code.replace('target_used_[slot.data] = frame_;', 'MarkTargetUsed(slot.data);')
+        if label == 'AFTER':
+            code = reuse_bound_target(code)
+        text = once(text, '/* ' + label + ' */', code + '\n' + body)
     return text
+
+
+def initialize_copy_locations(source):
+    # Select the correct union member even for mip zero. Footprint copies
+    # fill in their layout immediately afterwards. Keep the dynamic mip.
+    import re
+    pattern = r'(D3D12_TEXTURE_COPY_LOCATION \w+)\{([^,{}\n]+),\s*(D3D12_TEXTURE_COPY_TYPE_(SUBRESOURCE_INDEX|PLACED_FOOTPRINT))\};'
+    def initialize(match):
+        name, resource, tag, kind = match.groups()
+        member = 'SubresourceIndex' if kind == 'SUBRESOURCE_INDEX' else 'PlacedFootprint'
+        return f'{name}{{.pResource = {resource}, .Type = {tag}, .{member} = {{}}}};'
+    source = re.sub(pattern, initialize, source)
+    assert source.count('D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, .SubresourceIndex = {}') == 8
+    assert source.count('D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, .PlacedFootprint = {}') == 6
+    return source
 
 
 def finalize_target_lookup(sdk, area):
     local = Path(__file__).parent
     compat = Path(area)/'src/compat'
     path = compat/'d3d12.cpp'
-    source = target_lookup(path.read_text())
+    source = reuse_bound_target(path.read_text(), restore=True)
+    if STAMP in source:
+        source = once(source, STAMP + "\n", "").replace("MarkTargetUsed(slot.data);", "target_used_[slot.data] = frame_;")
+    source = target_lookup(source)
     assert target_lookup(source) == source
     witness = target_lookup_fixture(source, (compat/'texture.cpp').read_text(),
                       (Path(sdk)/'runtime/kernel/memory.cpp').read_text())
-    path.write_text(source)
+    path.write_text(initialize_copy_locations(reuse_bound_target(target_stamps(source))))
     (compat/'test_xbe_target_lookup.cpp').write_text(witness)
     name = 'test_xbe_target_lookup_model.inc'
-    (compat/name).write_text((local/name).read_text())
+    (compat/name).write_text(once((local/name).read_text(), '    /* TARGET_STAMP */', STAMP))

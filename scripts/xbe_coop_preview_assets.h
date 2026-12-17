@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <string>
 #include <vector>
+#include <memory>
 
 namespace trial_coop_preview {
 inline constexpr unsigned MaxImages=32, MaxImageDimension=1024;
@@ -20,5 +21,15 @@ struct Model {
 };
 // Owned original Stand-pose geometry. Wrapped source textures are tiled so all
 // returned UVs are within [0,1]. Failure preserves out; names never become paths.
-bool Load(const std::filesystem::path& game,unsigned character,Model& out,std::string& error);
+struct Archive;
+class Source {
+    std::filesystem::path game;
+    std::shared_ptr<const Archive> common;
+public:
+    explicit Source(const std::filesystem::path& path):game(path){}
+    bool Load(unsigned character,Model& out,std::string& error);
+};
+inline bool Load(const std::filesystem::path& game,unsigned character,Model& out,std::string& error){
+    return Source(game).Load(character,out,error);
+}
 }

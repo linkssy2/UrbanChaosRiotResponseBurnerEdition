@@ -7,6 +7,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
+#include <chrono>
+#include <cstring>
+#include "xdk/layout.h"
 #include <vector>
 #include "xdk/hle.h"
 #include "cpu/x86_ops.h"
@@ -23,7 +26,7 @@ static std::array<uint32_t, 3> g_buffers{};
 static uint32_t g_buffer_count = 3;
 static std::recursive_mutex g_lock;
 static std::vector<uint32_t> freed;
-static unsigned public_calls;
+static unsigned public_calls, internal_calls;
 static uint32_t Dev(uint32_t offset) { return R32(kDevice + offset); }
 
 X86_EXTERN_FUNC(sub_003E5530);
@@ -41,16 +44,27 @@ X86_FUNC(sub_003E5450) {
 
 void x86_icall(X86Context& ctx, uint8_t* base, uint32_t address) {
     switch (address) {
-    case 0x3e5530: sub_003E5530(ctx, base); break;
+    case 0x3e5530: ++internal_calls; sub_003E5530(ctx, base); break;
     case 0x3e5570: ++public_calls; sub_003E5570(ctx, base); break;
     case 0x3e55b0: sub_003E55B0(ctx, base); break;
-    case 0x3e56d0: sub_003E56D0(ctx, base); break;
+    case 0x3e56d0: ++internal_calls; sub_003E56D0(ctx, base); break;
     default: std::abort();
     }
 }
 
 // GENERATED_CALL_GUEST
 // GENERATED_GETTERS
+static_assert(HAS_D3DDevice_SetTexture && HAS_D3DDevice_SetStreamSource);
+static_assert(SYM(D3D_InternalAddRef)==0x003e5530 && SYM(D3D_InternalRelease)==0x003e56d0);
+constexpr uint32_t kDevTextures=XDK_CDevice_Textures,kDirtyFlags=SYM(D3D_DirtyFlags);
+constexpr uint32_t kStreams=SYM(D3D_Streams),kStreamSize=XDK_Stream_Size;
+static void SetDev(uint32_t offset,uint32_t value){W32(kDevice+offset,value);}
+struct State {
+    struct Stream {uint32_t buffer,stride;};
+    uint32_t textures[4];
+    Stream streams[16];
+} g_state{};
+// GENERATED_SETTERS
 
 using Guest = void (*)(X86Context&, uint8_t*);
 static uint32_t Invoke(Guest function, bool has_arg = false, uint32_t argument = 0) {
@@ -88,7 +102,50 @@ static void ReleasePair() {
     Invoke(sub_003E56D0, true, child); // restoring RT releases the device hold
 }
 
-int main() {
+using Setter=uint32_t(*)(X86Context&,const uint32_t*);
+static void CheckBinds(Setter before, Setter after, bool stream){
+    for(unsigned slot=0;slot<(stream?16u:4u);++slot)
+    for(uint32_t refs:{0u,0x80000u,0x100000u,0x780000u})
+    for(uint32_t next:{child,parent,0u}){
+        auto run=[&](Setter setter){
+            Reset();internal_calls=0;g_state={};
+            W32(child,0x50001|refs);
+            if(stream)W32(kStreams+slot*kStreamSize+XDK_Stream_Buffer,child);
+            else SetDev(kDevTextures+slot*4,child);
+            X86Context ctx{};ctx.esp=0x60000;
+            const uint32_t args[]={slot,next,44};
+            assert(setter(ctx,args)==0&&ctx.esp==0x60000);
+            if(stream)assert(g_state.streams[slot].buffer==next&&g_state.streams[slot].stride==44);
+            else assert(g_state.textures[slot]==next&&(R32(kDirtyFlags)&XDK_DirtyFlags_Texture));
+            return std::array<uint32_t,5>{R32(child),R32(parent),R32(kDirtyFlags),
+                stream?R32(kStreams+slot*kStreamSize+XDK_Stream_Buffer):Dev(kDevTextures+slot*4),
+                R32(kStreams+slot*kStreamSize+XDK_Stream_Stride)};
+        };
+        const auto expected=run(before);const auto previous=freed;const auto calls=internal_calls;
+        assert(run(after)==expected&&previous==freed);
+        assert(internal_calls==(refs&&next==child?0:calls));
+    }
+}
+static long long TimeBinds(Setter setter,unsigned period){
+    Reset();X86Context ctx{};ctx.esp=0x60000;
+    auto start=std::chrono::steady_clock::now();
+    for(unsigned i=0;i<500000;++i){
+        const uint32_t args[]={0,(i/period)&1?parent:child,i&63};
+        setter(ctx,args);
+    }
+    return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count();
+}
+int main(int argc,char** argv) {
+    CheckBinds(BeforeSetTexture,AfterSetTexture,false);
+    CheckBinds(BeforeSetStreamSource,AfterSetStreamSource,true);
+    if(argc==2&&!std::strcmp(argv[1],"--bench")){
+        for(auto n:{1u,4u,500000u})for(int i=0;i<10;++i){
+            long long a,b;
+            if(i&1){b=TimeBinds(AfterSetTexture,n);a=TimeBinds(BeforeSetTexture,n);}
+            else{a=TimeBinds(BeforeSetTexture,n);b=TimeBinds(AfterSetTexture,n);}
+            std::printf("%u %lld %lld\n",n,a,b);
+        }
+    }
     // Reproduce the observed defect with the old raw increment. Original
     // releases then destroy the texture while the application still owns it.
     Reset(); W32(child, R32(child) + 1); ReleasePair();

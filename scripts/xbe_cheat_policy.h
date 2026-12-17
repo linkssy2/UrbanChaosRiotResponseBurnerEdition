@@ -27,4 +27,12 @@ inline uint8_t Read(const uint8_t* base,uint32_t address){
     }
     return base[address];
 }
+// Only the pinned campaign menu reads may consult saved unlocks before
+// the mission controller exists. Gameplay and other profile reads stay gated.
+inline uint8_t CampaignRead(const uint8_t* base,uint32_t address){
+    if((address==0x51542bu||address==0x51542fu)&&base&&
+       !trial_coop::Requested()&&!trial_coop::Active()&&TrialGuestReadable(0x509a60,4)&&
+       !Word(base,0x509a60))return base[address];
+    return Read(base,address);
+}
 }

@@ -25,6 +25,8 @@ def prepare():
  receiver=receiver[:receiver.index('int uc_control_model_vertex(')]
  receiver=once(receiver,'#include "control_model_receiver.h"','#include "native/control_model_receiver.h"')
  receiver=once(receiver,'#include "point_light_vertex.h"\n','')
+ # The signed reader is only used by the excluded vertex decoder.
+ receiver=once(receiver,next(line for line in receiver.splitlines(True) if line.startswith('static int16_t signed_short(')),'')
  (AREA/'src/compat/control_indexed.c').write_text(receiver)
  oracle=(AREA/'generated/game/x86_recomp.101.cpp').read_text()
  start=oracle.index('X86_FUNC(__imp__sub_0038590D) {')

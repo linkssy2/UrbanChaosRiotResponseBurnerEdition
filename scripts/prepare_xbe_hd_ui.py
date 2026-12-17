@@ -11,6 +11,11 @@ from prepare_xbe_hd_ui_artwork import prepare as prepare_artwork
 
 MARKER = 'UC_HD_UI_TEXTURES'
 
+HUD_FIELDS = '''    struct HudSlot { const uc_hd_ui::Image* image; ComPtr<ID3D12Resource> resource; };
+    std::array<HudSlot, 96> hud_{};
+    size_t hud_count_ = 0;
+    void WarmHud();'''
+
 METHODS = r'''
 // UC_HD_UI_TEXTURES: original and prepared images have independent GPU lifetimes.
 void D3D12Backend::RetireHdUi(Tex& tx) {
@@ -32,8 +37,32 @@ void D3D12Backend::MatchHdUi(Tex& tx, const TextureDesc& d, const FormatInfo& fi
     if (!tx.hd_ui_res) tx.hd_ui_attempted = false;
 }
 
+// First HUD use can upload a whole set of icons on a single gameplay frame.
+void D3D12Backend::WarmHud() {
+    if (ext_ || !trial_graphics::HdUi() || hud_count_) return;
+    size_t remaining = 16u << 20;
+    const size_t count = uc_hd_ui::Stats().images;
+    for (size_t i = 0; i < count && hud_count_ < hud_.size(); ++i) {
+        const auto* image = uc_hd_ui::Hud(i);
+        if (!image || image->bgra.size() > (512u << 10) || image->bgra.size() > remaining) continue;
+        Tex tx;
+        tx.hd_ui_image = image;
+        DrawTextures stages{};
+        if (!BindHdUi(tx, stages, 0)) break; // keep the usual on-demand fallback
+        hud_[hud_count_++] = {image, std::move(tx.hd_ui_res)};
+        remaining -= image->bgra.size();
+    }
+}
+
 ID3D12Resource* D3D12Backend::BindHdUi(Tex& tx, DrawTextures& stages, int stage) {
     if (!trial_graphics::HdUi() || !tx.hd_ui_image) return nullptr;
+    if (hud_count_ && !tx.hd_ui_res && !tx.hd_ui_attempted) {
+        for (size_t i = 0; i < hud_count_; ++i) {
+            if (hud_[i].image != tx.hd_ui_image) continue;
+            tx.hd_ui_res = hud_[i].resource;
+            break;
+        }
+    }
     if (!tx.hd_ui_res && !tx.hd_ui_attempted) {
         tx.hd_ui_attempted = true; // allocation failure falls back, not every draw
         const auto& image = *tx.hd_ui_image;
@@ -62,7 +91,8 @@ ID3D12Resource* D3D12Backend::BindHdUi(Tex& tx, DrawTextures& stages, int stage)
 
 def renderer_changes():
     return [
-        ('#include "xbe_pc_prompts.h"', '#include "xbe_pc_prompts.h"\n#include "xbe_hd_ui.h" // UC_HD_UI_TEXTURES'),
+        ('#include "xbe_pc_prompts.h"', '#include "xbe_pc_prompts.h"\n#include "xbe_hd_ui.h" // UC_HD_UI_TEXTURES\n#include <array>'),
+        ('    Begin();\n    LOGI("d3d12: %ux%u guest', '    Begin();\n    WarmHud();\n    LOGI("d3d12: %ux%u guest'),
         ('    unsigned pc_prompt_id = 0;\n', '''    unsigned pc_prompt_id = 0;
     const uc_hd_ui::Image* hd_ui_image = nullptr;
     ComPtr<ID3D12Resource> hd_ui_res;
@@ -72,7 +102,8 @@ def renderer_changes():
          '''    ID3D12Resource* BindPcPrompt(unsigned,unsigned,unsigned,const TextureDesc&,DrawTextures&,int);
     void RetireHdUi(Tex&);
     void MatchHdUi(Tex&, const TextureDesc&, const FormatInfo&, const uint8_t*, uint32_t);
-    ID3D12Resource* BindHdUi(Tex&, DrawTextures&, int);'''),
+    ID3D12Resource* BindHdUi(Tex&, DrawTextures&, int);
+''' + HUD_FIELDS),
         ('    tx = Tex{};\n', '    RetireHdUi(tx);\n    tx = Tex{};\n'),
         ('            tx.pc_prompt_id=uc_pc_prompts::Match(d,p,total);',
          '            tx.pc_prompt_id=uc_pc_prompts::Match(d,p,total);\n            MatchHdUi(tx, d, fi, p, total);'),
@@ -168,11 +199,12 @@ def art_undo(source):
 def renderer_fixture(source):
     signatures = ('bool SameTexture(', 'bool D3D12Backend::CreateTexture(',
                   'void D3D12Backend::RetireHdUi(', 'void D3D12Backend::MatchHdUi(',
-                  'ID3D12Resource* D3D12Backend::BindHdUi(',
+                  'void D3D12Backend::WarmHud(', 'ID3D12Resource* D3D12Backend::BindHdUi(',
                   'ID3D12Resource* D3D12Backend::BindGuestTexture(',
                   'ID3D12Resource* D3D12Backend::BindPcPrompt(',
                   'void D3D12Backend::ReleaseOldTextures(')
     fixture = (Path(__file__).parent/'test_xbe_hd_ui_renderer.cpp').read_text()
+    fixture = once(fixture, '/* PRODUCTION_HUD_FIELDS */', HUD_FIELDS)
     tex = source[source.index('struct Tex {'):source.index('\n};', source.index('struct Tex {'))+3]
     fixture = fixture.replace('/* PRODUCTION_TEX */', tex)
     return fixture.replace('/* PRODUCTION_METHODS */', '\n\n'.join(function(source, s) for s in signatures))
@@ -180,8 +212,10 @@ def renderer_fixture(source):
 
 def gpu_fixture(source):
     signatures = ('void CopyLevelRows(', 'void D3D12Backend::UploadTextureLevel(',
-                  'void D3D12Backend::RetireHdUi(', 'ID3D12Resource* D3D12Backend::BindHdUi(')
+                  'void D3D12Backend::RetireHdUi(', 'void D3D12Backend::WarmHud(',
+                  'ID3D12Resource* D3D12Backend::BindHdUi(')
     fixture = (Path(__file__).parent/'test_xbe_hd_ui_gpu.cpp').read_text()
+    fixture = once(fixture, '/* PRODUCTION_HUD_FIELDS */', HUD_FIELDS)
     return fixture.replace('/* PRODUCTION_GPU_METHODS */', '\n\n'.join(function(source, s) for s in signatures))
 
 
@@ -193,6 +227,7 @@ def prepare(area):
     source = path.read_text()
     transformed = renderer_transform(source)
     assert renderer_undo(transformed) == (renderer_undo(source) if MARKER in source else source)
+    assert '    Begin();\n    WarmHud();' in function(transformed, 'bool D3D12Backend::Init(')
     # Replacement cannot bypass guest render targets or alter their constants.
     for signature in ('ID3D12Resource* D3D12Backend::BindTexture(',
                       'void D3D12Backend::FillTextureConstants('):

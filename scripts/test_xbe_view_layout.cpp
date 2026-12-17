@@ -8,6 +8,8 @@
 namespace kernel {static std::array<uint8_t,0x800000> memory{};}
 namespace mem {bool IsCommitted(uint32_t page){return page<kernel::memory.size();}}
 namespace trial_graphics {
+static bool iron_sights=false;
+bool IronSights(){return iron_sights;}
 static unsigned fov=53,fov2=53,reticle_percent=100,weapon_percent=100,weapon_percent2=100;static bool wide=true;
 static float game_view_width=2560;
 static float aspect_override=0;
@@ -300,6 +302,89 @@ static void CheckPlayerReticle(uint8_t* b){
         const bool supported=item!=0&&item!=6&&item!=9&&item!=25&&item!=26;
         const bool player_view=mode==1||(mode==0&&slot==0);
         assert(h.root_==(player_view?hroot:0));
+        if(aspect==16.f/9.f){
+            // Live catalog targets: zero has no zoom, positive scope flags
+            // include one-stage scopes, and 25 is the mounted camera.
+            constexpr float targets[]={0,0,32,24,40,40,32,26,0,0,32,0,0,0,0,0,26,40,40,40,22,22,22,26,22,22,0,0};
+            const bool scope=item==7||(item>=20&&item<=23);
+            const bool ordinary=item==2||item==3||item==6||item==16||item==24;
+            const uint32_t actor=coop_players[slot],wrapper=0x67000,world=0x68000,items=0x69000;
+            const uint32_t entry=items+item*0x5c,definition=0x4e55d0+item*0xf0;
+            W(b,0x51c4dc,world);W(b,world,0x450c48);W(b,world+0x10,0);
+            W(b,actor+0x74,wrapper);W(b,wrapper,model);W(b,actor+0x498,items);
+            W(b,actor+0x4fc,item);b[entry]=1;W(b,entry+4,item);
+            Put(b,definition+0x90,targets[item]);Put(b,definition+0xdc,scope?.3f:0.f);
+            W(b,actor+0x438,1);W(b,actor+0x1cc,1);W(b,actor+0x35c,0);b[actor+0x2d1]=1;
+            W(b,actor+0x170,percent==125?4:0);Put(b,actor+0x360,targets[item]?targets[item]:32.f);
+            W(b,model,0x457880);W(b,model+0x60,0x180);W(b,view,0x456d88);
+            Put(b,model+0x110,.1f);Put(b,model+0x114,.15f);
+            const unsigned scale=std::min(percent,150u);
+            trial_graphics::weapon_percent=trial_graphics::weapon_percent2=scale;
+            auto layer=[&](TrialPlayerViewScope& scene,bool visible){
+                X86Context v{};v.ecx=actor;scene.Select(v,b);
+                v.edi=v.ecx=view;v.esi=model;v.esp=0x81000;
+                const uint32_t m=v.esp+0x54;W(b,v.esp,m);std::memset(b+m,0,64);
+                Put(b,m,1);Put(b,m+20,3);Put(b,m+44,1);
+                b[model+0x66]=visible;TrialWeaponProjection(v,b);
+                scene.Clear();b[model+0x66]=0;
+                return Real(b,m+36);
+            };
+            auto project=[&](bool visible=true){
+                TrialPlayerViewScope scene;
+                return layer(scene,visible);
+            };
+            auto check=[&](bool hidden){
+                TrialHudLayoutScope current(hctx,b);current.scale_=h.scale_;
+                const auto xy=draw(true);
+                if(hidden)assert(xy[0]==xy[2]&&xy[1]==xy[3]);
+                else assert(xy==fixed);
+            };
+            assert(!project());check(false);
+            trial_graphics::iron_sights=true;
+            const bool active=ordinary&&player_view;
+            const float offset=project();
+            const auto framing=SightFraming(item);
+            const float f=active?100.f/scale:0;
+            assert(std::fabs(offset-framing.y*3*f)<.00001f);
+            assert(std::fabs(Real(b,0x81054+32)-framing.x*f)<.00001f);
+            assert(std::fabs(Real(b,0x81054+48)-framing.lateral*f)<.00001f);
+            assert(Real(b,0x81054+52)==0);
+            check(active);check(false); // Each HUD consumes its own draw once.
+            if(active){
+                assert(!project(false));check(false);
+                Put(b,actor+0x360,(targets[item]+53)*.5f);
+                assert(std::fabs(project()-offset*.5f)<.00001f);check(true);
+                Put(b,actor+0x360,targets[item]);
+                assert(project());W(b,world+0x10,0x800);check(false);W(b,world+0x10,0);
+                for(unsigned stock:{4u,5u,7u,10u,17u,18u,19u}){
+                    assert(project());W(b,entry+4,stock);check(false);assert(!project());W(b,entry+4,item);
+                }
+                Put(b,definition+0xdc,.3f);assert(!project());check(false);Put(b,definition+0xdc,0);
+                assert(project());W(b,wrapper,0);check(false);W(b,wrapper,model);
+                assert(project());W(b,root+4,coop_players[1-slot]);
+                {TrialHudLayoutScope wrong(hctx,b);wrong.scale_=h.scale_;assert(draw(true)==old);}
+                W(b,root+4,actor);
+                assert(project());W(b,actor+0x170,11);check(false);W(b,actor+0x170,0);
+                if(mode==1){
+                    // Both layers are selected before either HUD draws.
+                    TrialPlayerViewScope scene;
+                    assert(layer(scene,true));
+                    X86Context v{};v.ecx=coop_players[1-slot];scene.Select(v,b);scene.Clear();
+                    W(b,hroot+4,v.ecx);W(b,root+4,v.ecx);check(false);
+                    W(b,hroot+4,actor);W(b,root+4,actor);check(true);
+                }
+                for(unsigned level:{2u,3u}){
+                    W(b,actor+0x1cc,level);assert(!project());check(false);
+                }
+                W(b,actor+0x1cc,1);W(b,actor+0x35c,1);assert(!project());check(false);
+                W(b,actor+0x35c,0);assert(project());W(b,actor+0x438,0);check(false);
+                assert(!project());check(false);W(b,actor+0x438,1);
+                assert(project());W(b,actor+0x4fc,0);check(false);W(b,actor+0x4fc,item);
+                assert(project());{TrialPlayerViewScope next;}check(false);
+                assert(project());trial_graphics::iron_sights=false;check(false);
+            }
+            trial_graphics::iron_sights=false;trial_graphics::weapon_percent=trial_graphics::weapon_percent2=100;
+        }
         if(player_view&&supported){
             const float original_u=(extent*.5f+.5f)/extent;
             const float hd_u=(extent*2+2)/(extent*4);assert(original_u==hd_u);

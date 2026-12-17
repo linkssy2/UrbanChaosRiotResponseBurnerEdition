@@ -36,6 +36,8 @@ const Image* Match(uint32_t width, uint32_t height, uint32_t format,
                    const uint8_t* payload, size_t bytes);
 const Image* Font(const char* name);
 const Image* Buttons();
+// Index the immutable Stats().images inventory. Non-HUD entries return null.
+const Image* Hud(size_t index);
 // Fixed weapon portrait inventory. Both variants are derived from the user's
 // imported archives; optional restored art is used only for the HD variant.
 inline constexpr const char* kWeaponNames[]={

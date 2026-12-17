@@ -417,7 +417,7 @@ def import_iso(iso_path, data, cancel, *, direct=False, extracted=False):
             raise ValueError('Keep the source ISO outside the managed installed folder before selecting it.')
         source = iso_path.stat()
         marker = {'version': 1, 'disc_manifest': sha(ROOT / 'tools/disc-manifest.json'),
-                  'files': len(required), 'importer': 'burner-xbe-0.4.1',
+                  'files': len(required), 'importer': 'burner-xbe-0.4.2',
                   'source_mode': 'iso' if direct else 'extracted'}
         if direct:
             marker.update(iso_path=str(iso_path), iso_size=source.st_size,
@@ -676,7 +676,7 @@ def coop_recipe(info=None, key='coop_assets'):
     return recipe
 
 
-def _ensure_coop_archive(game, data, key, info=None, cancel=None):
+def _ensure_coop_archive(game, data, key, info, cancel, rows, verified, *, skin=None):
     """Derive a managed LST; original disc files and player state stay untouched."""
     recipe = coop_recipe(info, key)
     if recipe is None:
@@ -687,10 +687,11 @@ def _ensure_coop_archive(game, data, key, info=None, cancel=None):
     turret = level is not None
     injection = key == 'coop_injection'
     corpse_shield = key == 'corpse_shield'
-    names = (('shield.lst', '40-01.ent', '12-01.ent') if corpse_shield else
+    names = ((skin[1], '40-01.ent') if skin else
+             ('shield.lst', '40-01.ent', '12-01.ent') if corpse_shield else
              (level + '.ent',) if turret else (('1-01.ent',) if injection else ('40-01.ent',)))
     sources = [game / name for name in names]
-    dest = game / ('corpseshield.lst' if corpse_shield else
+    dest = game / (f'coopskin{skin[0]:02d}.lst' if skin else 'corpseshield.lst' if corpse_shield else
                    key.replace('coop_', 'coop') + '.lst' if turret or injection else 'coopcharacters.lst')
     for path in (*sources, dest):
         unlinked_path(path, root=data)
@@ -707,12 +708,14 @@ def _ensure_coop_archive(game, data, key, info=None, cancel=None):
                 os.replace(temporary, sources[0])
             finally:
                 temporary.unlink(missing_ok=True)
-    rows = manifest()['files']
     for source in sources:
+        if source in verified:
+            continue
         row = rows.get(source.name)
         if (row is None or not source.is_file() or source.stat().st_size != row['size'] or
                 sha(source) != row['sha256']):
             raise ValueError('An original co-op resource archive is missing or changed. Import your supported Xbox ISO again.')
+    verified.update(sources)
     if dest.exists() and not dest.is_file():
         raise ValueError('Invalid managed co-op resource path.')
     if dest.is_file() and dest.stat().st_size == recipe['size'] and sha(dest) == recipe['sha256']:
@@ -741,6 +744,7 @@ def _ensure_coop_archive(game, data, key, info=None, cancel=None):
             sys.path[:] = old_path
         report = (builder.build_archive(game, temporary, level=level, cancel=check) if turret else
                   builder.build_archive(game, temporary, cancel=check) if injection or corpse_shield else
+                  builder.build_skin(sources[0], temporary, skin[0], cancel=check) if skin else
                   builder.build(sources[0], temporary, cancel=check))
         check()
         if (report['sha256'] != recipe['sha256'] or report['size'] != recipe['size'] or
@@ -756,8 +760,30 @@ def _ensure_coop_archive(game, data, key, info=None, cancel=None):
 
 
 def _ensure_coop_assets(game, data, info=None, cancel=None):
-    for key in ('coop_assets', 'coop_turrets03', 'coop_turrets08', 'coop_injection', 'corpse_shield'):
-        _ensure_coop_archive(game, data, key, info, cancel)
+    if info is None:
+        unlinked_path(ROOT / 'tools/runtime-manifest.json', root=ROOT)
+        info = json.loads((ROOT / 'tools/runtime-manifest.json').read_text())
+    if not isinstance(info, dict):
+        raise ValueError('Invalid runtime package metadata.')
+    keys = ('coop_assets', 'coop_turrets03', 'coop_turrets08', 'coop_injection', 'corpse_shield')
+    skins = info.get('coop_skins', [])
+    if not isinstance(skins, list) or len(skins) > 100:
+        raise ValueError('Invalid co-op skin recipes')
+    if not skins and not any(key in info for key in keys):
+        return
+    # One authenticated disc directory per setup pass. No verification state
+    # survives a new launch. Newly built archives still recheck their inputs.
+    rows = manifest()['files']
+    verified = set()
+    for key in keys:
+        _ensure_coop_archive(game, data, key, info, cancel, rows, verified)
+    for index, row in enumerate(skins):
+        if (not isinstance(row, list) or len(row) != 3 or not isinstance(row[0], str)
+                or row[0] not in spanish_text.FILES):
+            raise ValueError('Invalid co-op skin source')
+        recipe = dict(version=1, size=row[1], sha256=row[2])
+        _ensure_coop_archive(game, data, 'coop_assets', {'coop_assets': recipe}, cancel,
+                             rows, verified, skin=(index, row[0]))
 
 
 def ensure_coop_assets(data, info=None, cancel=None):

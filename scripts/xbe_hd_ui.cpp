@@ -30,7 +30,8 @@ struct Asset {
     std::vector<uint8_t> source;
     Image image;
     bool restored=false;
-    Image original_weapon;
+    Image original_weapon{};
+    bool hud=false;
 };
 struct Store {
     std::vector<Asset> assets;
@@ -137,7 +138,8 @@ void Add(Store& out,const UCArchive* archive,size_t index,const std::string& nam
     const bool multiplayer_preview=t.width==256&&t.height==256&&
         name.size()==multiplayer_prefix.size()+1+sizeof("%24b%.tga")-1&&name.starts_with(multiplayer_prefix)&&
         name[multiplayer_prefix.size()]>='1'&&name[multiplayer_prefix.size()]<='9'&&name.ends_with("%24b%.tga");
-    const unsigned scale=(font>=0||buttons||name.starts_with("hud\\")||std::max(t.width,t.height)<256||
+    const bool hud=name.starts_with("hud\\");
+    const unsigned scale=(font>=0||buttons||hud||std::max(t.width,t.height)<256||
         multiplayer_preview||reconstruct::LetteringScale4(name.c_str(),t.width,t.height))?4:2;
     const uint64_t hash=Hash(t.storage,t.storage_bytes);
     const auto* artwork=restored::Find(restored::kArtwork,name,t.width,t.height,format,{t.storage,t.storage_bytes});
@@ -189,6 +191,7 @@ void Add(Store& out,const UCArchive* archive,size_t index,const std::string& nam
     }
     if(font>=0&&out.fonts[font]==kMissing){out.fonts[font]=found;++out.stats.fonts;}
     if(buttons)out.buttons=found;
+    if(hud&&found!=kMissing)out.assets[found].hud=true;
     for(unsigned i=0;i<std::size(kWeaponNames);++i) {
         if(name!=std::string("hud\\hud_weapons_o_")+kWeaponNames[i]+".tga=nomipmap")continue;
         if(found==kMissing||t.width!=64||t.height!=32||format!=15)break;
@@ -227,12 +230,8 @@ void Initialize(const std::filesystem::path& game) {
 }
 const Image* Match(uint32_t width,uint32_t height,uint32_t format,const uint8_t* payload,size_t bytes) {
     if(!payload||!bytes||bytes>kEntryLimit||!width||!height||(format!=12&&format!=15))return nullptr;
-    if(std::none_of(store.assets.begin(),store.assets.end(),[&](const Asset& a){
-        return a.width==width&&a.height==height&&a.format==format&&a.source.size()==bytes;
-    }))return nullptr;
-    const uint64_t hash=Hash(payload,bytes);
     for(const auto& a:store.assets)
-        if(a.width==width&&a.height==height&&a.format==format&&a.source.size()==bytes&&a.hash==hash&&
+        if(a.width==width&&a.height==height&&a.format==format&&a.source.size()==bytes&&
            !std::memcmp(a.source.data(),payload,bytes))return &a.image;
     return nullptr;
 }
@@ -243,6 +242,10 @@ const Image* Font(const char* name) {
     return nullptr;
 }
 const Image* Buttons(){return store.buttons==kMissing?nullptr:&store.assets[store.buttons].image;}
+const Image* Hud(size_t index) {
+    if(index>=store.assets.size()||!store.assets[index].hud)return nullptr;
+    return &store.assets[index].image;
+}
 const Image* Weapon(const char* name,bool hd) {
     if(!name)return nullptr;
     for(unsigned i=0;i<std::size(kWeaponNames);++i)if(!std::strcmp(name,kWeaponNames[i])) {

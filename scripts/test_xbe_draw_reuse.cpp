@@ -21,9 +21,10 @@ struct Heap {int refs=0;std::array<Descriptor,96> descriptors{};};
 // Opaque fake resource pointers are never dereferenced as COM interfaces.
 template<class T> class CountedRef {
     T* value_=nullptr;
-    static void Add(T* p){if(p)++*reinterpret_cast<int*>(p);}
-    static void Release(T* p){if(p)--*reinterpret_cast<int*>(p);}
+    static void Add(T* p){if(p){++*reinterpret_cast<int*>(p);++operations;}}
+    static void Release(T* p){if(p){--*reinterpret_cast<int*>(p);++operations;}}
 public:
+    static inline uint64_t operations=0;
     CountedRef()=default;
     CountedRef(const CountedRef& o):value_(o.value_){Add(value_);}
     CountedRef& operator=(T* p){Add(p);Release(value_);value_=p;return *this;}
@@ -40,12 +41,12 @@ struct Device {
     }
 };
 static bool force_collision=false;
+static uint64_t tuple_hashes=0;
 /* ORIGINAL_HASH_IMPLEMENTATION */
 /* HASH_IMPLEMENTATION */
-static uint64_t Hash(const void* p,size_t n){return force_collision?0:ProductionHash(p,n,14695981039346656037ull);}
+static uint64_t Hash(const void* p,size_t n){++tuple_hashes;return force_collision?0:ProductionHash(p,n,1469598103934665603ull);}
 
 namespace Reference {
-#define TEST_CACHE 0
 // Shared fake descriptor device; the methods under test are extracted verbatim.
 template<class T> using ComPtr=CountedRef<T>;
 struct DrawTextures { ID3D12Resource* res[4]{}; D3D12_SHADER_RESOURCE_VIEW_DESC sv[4]{}; };
@@ -65,21 +66,13 @@ public:
     std::array<ComPtr<ID3D12Resource>,4> last_texture_resources_;
     D3D12_SHADER_RESOURCE_VIEW_DESC last_texture_views_[4]{};
     uint32_t last_texture_slot_=0;
-#if TEST_CACHE
-    using TextureViewCache=uc_srv_cache::Cache<ID3D12Resource,ComPtr<ID3D12Resource>,D3D12_SHADER_RESOURCE_VIEW_DESC>;
-    TextureViewCache texture_view_cache_;
-#endif
     D3D12Backend(){heaps_.emplace_back();srv_heap_=&heaps_.back();}
     Frame& CurrentFrame(){return frames_[frame_%kFrames];}
     void RenewDescriptorHeap(D3D12_DESCRIPTOR_HEAP_TYPE){heaps_.emplace_back();srv_heap_=&heaps_.back();++device_.renewals;}
     static CpuSlot Cpu(Heap* h,uint32_t i,uint32_t){return {h,i};}
     uint32_t TextureViewSlots(const DrawTextures& stages);
     uint32_t AllocSrvSlots(uint32_t n);
-    void ResetArena(){CurrentFrame().srv=0;last_texture_heap_=nullptr;
-#if TEST_CACHE
-        texture_view_cache_.Reset();
-#endif
-    }
+    void ResetArena(){CurrentFrame().srv=0;last_texture_heap_=nullptr;}
     void NewFrame(){++frame_;ResetArena();}
     void Validate(const DrawTextures& stages,uint32_t slot) const {
         for(unsigned i=0;i<4;++i){
@@ -89,11 +82,9 @@ public:
     }
 };
 
-#undef TEST_CACHE
 /* BEFORE */
 }
 namespace Candidate {
-#define TEST_CACHE 1
 // Shared fake descriptor device; the methods under test are extracted verbatim.
 template<class T> using ComPtr=CountedRef<T>;
 struct DrawTextures { ID3D12Resource* res[4]{}; D3D12_SHADER_RESOURCE_VIEW_DESC sv[4]{}; };
@@ -109,25 +100,15 @@ public:
     Device* dev_=&device_;
     uint32_t srv_inc_=1;
     ID3D12Resource* unused_=nullptr;
-    Heap* last_texture_heap_=nullptr;
-    std::array<ComPtr<ID3D12Resource>,4> last_texture_resources_;
-    D3D12_SHADER_RESOURCE_VIEW_DESC last_texture_views_[4]{};
-    uint32_t last_texture_slot_=0;
-#if TEST_CACHE
     using TextureViewCache=uc_srv_cache::Cache<ID3D12Resource,ComPtr<ID3D12Resource>,D3D12_SHADER_RESOURCE_VIEW_DESC>;
     TextureViewCache texture_view_cache_;
-#endif
     D3D12Backend(){heaps_.emplace_back();srv_heap_=&heaps_.back();}
     Frame& CurrentFrame(){return frames_[frame_%kFrames];}
     void RenewDescriptorHeap(D3D12_DESCRIPTOR_HEAP_TYPE){heaps_.emplace_back();srv_heap_=&heaps_.back();++device_.renewals;}
     static CpuSlot Cpu(Heap* h,uint32_t i,uint32_t){return {h,i};}
     uint32_t TextureViewSlots(const DrawTextures& stages);
     uint32_t AllocSrvSlots(uint32_t n);
-    void ResetArena(){CurrentFrame().srv=0;last_texture_heap_=nullptr;
-#if TEST_CACHE
-        texture_view_cache_.Reset();
-#endif
-    }
+    void ResetArena(){CurrentFrame().srv=0;texture_view_cache_.Reset();}
     void NewFrame(){++frame_;ResetArena();}
     void Validate(const DrawTextures& stages,uint32_t slot) const {
         for(unsigned i=0;i<4;++i){
@@ -137,7 +118,6 @@ public:
     }
 };
 
-#undef TEST_CACHE
 /* AFTER */
 }
 
@@ -205,6 +185,24 @@ int main(){
     AssertHashCompatibility();
     for(unsigned i=0;i<resources.size();++i)resources[i].id=i;
     {
+        Candidate::D3D12Backend next;
+        const auto a=Make(1),b=OtherBucket(a);
+        next.Validate(a,next.TextureViewSlots(a));
+        for(auto* p:a.res)if(p)assert(reinterpret_cast<Resource*>(p)->refs==1);
+        next.Validate(b,next.TextureViewSlots(b));
+        const auto refs=CountedRef<ID3D12Resource>::operations,hashes=tuple_hashes;
+        for(unsigned i=0;i<4096;++i){
+            const auto& s=(i&1)?b:a;
+            next.Validate(s,next.TextureViewSlots(s));
+            next.Validate(s,next.TextureViewSlots(s));
+        }
+        assert(next.device_.creates==8 && tuple_hashes-hashes==4096);
+        assert(CountedRef<ID3D12Resource>::operations==refs);
+        next.ResetArena();AssertNoReferences();
+        next.Validate(b,next.TextureViewSlots(b));assert(next.device_.creates==12);
+        std::puts("PASS 8192 paired material hits, 4096 hashes, no reference updates or descriptor writes");
+    }AssertNoReferences();
+    {
         Reference::D3D12Backend old;Candidate::D3D12Backend next;
         const auto a=Make(1),b=OtherBucket(a);
         Pair(old,next,a);Pair(old,next,b);
@@ -254,17 +252,23 @@ int main(){
         using Cache=Candidate::D3D12Backend::TextureViewCache;
         Cache cache;auto s=Make(1);auto key=Cache::MakeKey(s.res,s.sv);uint32_t slot=0;
         cache.Store(reinterpret_cast<void*>(1),key,0,7);
+        assert(cache.FindLast(reinterpret_cast<void*>(1),s.res,s.sv,slot)&&slot==7);
         for(auto* p:s.res)if(p)assert(reinterpret_cast<Resource*>(p)->refs>=1);
         assert(cache.Find(reinterpret_cast<void*>(1),key,0,slot)&&slot==7);
         auto different=key;different.views[2].Texture2D.MipLevels++;
         assert(!cache.Find(reinterpret_cast<void*>(1),different,0,slot));
-        assert(!cache.Find(reinterpret_cast<void*>(2),key,0,slot));AssertNoReferences();
+        assert(!cache.FindLast(reinterpret_cast<void*>(1),s.res,different.views.data(),slot));
+        assert(!cache.FindLast(reinterpret_cast<void*>(2),s.res,s.sv,slot));AssertNoReferences();
+        assert(!cache.Find(reinterpret_cast<void*>(1),key,0,slot));
         cache.Store(reinterpret_cast<void*>(2),key,0,11);
         auto replacement=Make(12);auto other=Cache::MakeKey(replacement.res,replacement.sv);
         cache.Store(reinterpret_cast<void*>(2),other,0,15); // exact-index eviction
+        assert(!cache.FindLast(reinterpret_cast<void*>(2),s.res,s.sv,slot));
+        assert(cache.FindLast(reinterpret_cast<void*>(2),replacement.res,replacement.sv,slot)&&slot==15);
         for(auto* p:s.res)if(p)assert(reinterpret_cast<Resource*>(p)->refs==0);
         for(auto* p:replacement.res)if(p)assert(reinterpret_cast<Resource*>(p)->refs>=1);
         cache.Reset();AssertNoReferences();
+        assert(!cache.FindLast(reinterpret_cast<void*>(2),replacement.res,replacement.sv,slot));
     }
     std::puts("PASS adjacent and nonadjacent reuse, full four-resource/view identity, collision rejection, allocator rollover, arena/frame wrap, null views and ownership");
     return 0;

@@ -21,7 +21,7 @@ import package as packager
 import coop_assets
 import coop_turret_assets
 import coop_injection_assets
-from test_coop_assets import archive
+from test_coop_assets import archive, skin_model
 from analyze_frontend import parse_archive, unpack_entry
 from test_setup import make_iso
 
@@ -49,7 +49,9 @@ class CoopSetup(unittest.TestCase):
         required += list(coop_assets.LIFECYCLE_RESOURCES)
         required += [root[:-4] + ext for root in coop_assets.ROOTS for ext in ('.mdlhk', '.entsupp')]
         source = self.base / 'original.ent'
-        archive(source, [(name, b'original fixture', 0) for name in required] +
+        donor = coop_assets.ROOTS[4]
+        archive(source, [(name, skin_model(attached=True) if name == donor else b'original fixture', 0)
+                         for name in required] +
                 [('40-01.ent', b'world excluded', 0), ('hud\\menu.tga', b'UI excluded', 0)])
         output = self.base / 'expected.lst'
         report = coop_assets.build(source, output)
@@ -99,6 +101,51 @@ class CoopSetup(unittest.TestCase):
         for key, content in self.keep.items():
             self.assertEqual(now[key], content, key)
         self.assertFalse(list(self.game.glob('.coop-characters-*')))
+
+    def test_all_skin_recipes(self):
+        owned = REPO / 'game_files'
+        self.assertEqual([s[0] for s in coop_assets.SKINS], [s[0] for s in packager.COOP_SKINS])
+        if not all((owned / file).is_file() for file in ('40-01.ent', *(s[0] for s in coop_assets.SKINS))):
+            self.skipTest('Owned character archives required')
+        for index, (filename, size, expected) in enumerate(packager.COOP_SKINS):
+            with self.subTest(character=coop_assets.SKINS[index][1]):
+                path = self.base / f'coopskin{index:02d}.lst'
+                coop_assets.build_skin(owned / filename, path, index)
+                self.assertEqual((path.stat().st_size, worker.sha(path)), (size, expected))
+
+    def test_responder_upgrade(self):
+        worker.ensure_coop_assets(self.data)
+        filename, _, name = coop_assets.SKINS[0]
+        source = self.game / filename
+        model = skin_model(attached=False, campaign=True)
+        archive(source, [(name[:-4] + ext, model if ext == '.amf' else b'companion', 0)
+                         for ext in ('.amf', '.mdlhk', '.entsupp')])
+        self.manifest['files'][source.name] = dict(size=source.stat().st_size, sha256=worker.sha(source))
+        (self.tools / 'disc-manifest.json').write_text(json.dumps(self.manifest))
+        expected = self.base / 'upgraded.lst'
+        report = coop_assets.build_skin(source, expected, 0)
+        info = dict(self.info, coop_skins=[[filename, report['size'], report['sha256']]])
+        with patch.object(worker, 'manifest', wraps=worker.manifest) as read_manifest:
+            worker.ensure_coop_assets(self.data, info)
+            read_manifest.assert_called_once_with()
+        self.assertEqual((self.game / 'coopskin00.lst').read_bytes(), expected.read_bytes())
+        raw, entries = parse_archive(self.game / "coopskin00.lst")
+        models = [e for e in entries if e['name'].startswith('assets_coop') and e['name'].endswith('.amf')]
+        self.assertEqual(len(models), 1)
+        for entry in models:
+            self.assertEqual(unpack_entry(raw, entry), skin_model(attached=True))
+        self.files[filename] = source.read_bytes()
+        (self.tools / 'runtime-manifest.json').write_text(json.dumps(info))
+        iso = self.base / 'skin.iso'
+        make_iso(iso, self.files)
+        self.keep.pop('installed/installed.json')
+        worker.import_iso(iso, self.data, self.cancel, direct=True)
+        self.assertEqual((self.game / 'coopskin00.lst').read_bytes(), expected.read_bytes())
+        source.write_bytes(b'invalid')
+        with self.assertRaises(ValueError):
+            worker.ensure_coop_assets(self.data, info)
+        self.assertEqual((self.game / 'coopskin00.lst').read_bytes(), expected.read_bytes())
+        self.assert_preserved()
 
     def test_existing_install_repair_and_atomic_failure(self):
         worker.ensure_coop_assets(self.data)
@@ -518,7 +565,10 @@ class CoopSetup(unittest.TestCase):
                     self.assertEqual(os.environ['UCRR_GAME_ASSETS'], 'wrong')
                     notify.assert_not_called()  # A successful launch does not open setup dialogs.
                 env = calls[-1]
-                expected = {'UCRR_GAME_ASSETS'}
+                expected = {'UCRR_GAME_ASSETS', 'UCRR_XBL_SETUP_DIR', 'UCRR_XBL_CONSOLE_FILE'}
+                online = self.data.resolve() / 'xbe-runtime/online'
+                self.assertEqual(env['UCRR_XBL_SETUP_DIR'], str(online))
+                self.assertEqual(env['UCRR_XBL_CONSOLE_FILE'], str(online / 'console.txt'))
                 self.assertEqual({name for name in env if name.upper().startswith(('UCRR_', 'XBE_', 'XBOX_LOG_'))}, expected)
                 self.assertEqual(env['UCRR_GAME_ASSETS'], str(self.game))
                 self.assertNotIn('UCRR_COOP_TEST', env)

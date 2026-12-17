@@ -11,7 +11,7 @@ inline bool Primary(const gpu::Target& t,uint32_t width,uint32_t height) {
         (t.depth || t.fmt==DXGI_FORMAT_B8G8R8A8_UNORM);
 }
 inline bool FormatSupports(ID3D12Device* dev,DXGI_FORMAT format,D3D12_FORMAT_SUPPORT1 bits) {
-    D3D12_FEATURE_DATA_FORMAT_SUPPORT q{format};
+    D3D12_FEATURE_DATA_FORMAT_SUPPORT q{};q.Format=format;
     return SUCCEEDED(dev->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT,&q,sizeof(q))) &&
         (q.Support1&bits)==bits;
 }

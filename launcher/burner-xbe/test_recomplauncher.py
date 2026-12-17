@@ -26,11 +26,12 @@ class RecompLauncherTests(unittest.TestCase):
                 process.assert_not_called()
                 self.assertFalse((data/'xbe-runtime'/worker.RUNTIME_NAME).exists())
                 state=data/'xbe-runtime';(state/'hdd').mkdir();(state/'hdd/profile').write_bytes(b'save')
-                (state/'settings.toml').write_text('first_person_body = false\nunknown = 7\n')
+                (state/'settings.toml').write_text('first_person_body = false\niron_sights = true\nunknown = 7\n')
                 iso.unlink() # updates must work without the disc
                 self.assertEqual(entry.main(['prepare']),0)
                 self.assertEqual((state/'hdd/profile').read_bytes(),b'save')
                 self.assertIn('unknown = 7',(state/'settings.toml').read_text())
+                self.assertIn('iron_sights = true',(state/'settings.toml').read_text())
                 # Killed publication: preceding complete assets stay recoverable.
                 (data/'installed').rename(data/'.previous-test')
                 self.assertEqual(entry.main(['prepare']),0)
@@ -74,6 +75,10 @@ class RecompLauncherTests(unittest.TestCase):
         self.assertEqual(manifest['start']['program'],manifest['prepare']['program'])
         self.assertNotIn('{input:game}',' '.join(manifest['start']['args']))
         for p in manifest['saves']:self.assertTrue(p.startswith('{data}/GameData/xbe-runtime/'))
+        sights, = [s for s in manifest['settings'] if s['id']=='iron_sights']
+        self.assertEqual(sights['defaults'],{'iron_sights':'false'})
+        self.assertEqual({c['label']:c['set'] for c in sights['choices']},
+                         {'On':{'iron_sights':'true'},'Off':{'iron_sights':'false'}})
         for setting in manifest['settings']:
             for choice in setting['choices']:
                 import tomllib

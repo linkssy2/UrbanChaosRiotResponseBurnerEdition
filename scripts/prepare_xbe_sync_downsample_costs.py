@@ -78,7 +78,21 @@ def fixture(source):
     text = once(text, '/* SHARED_METHODS */', shared.replace('D3D12Backend::', 'Base::'))
     for label, value in [('BEFORE', old), ('AFTER', source)]:
         text = once(text, '/* '+label+' */', function(value, 'D3D12Backend::CopySource D3D12Backend::PrepareCopySource('))
-    return text
+    # The runtime applies this patch later. Exercise its real fast path and
+    # blocking fallback on this same device, stopping before guest publication.
+    from prepare_xbe_front_read import patch
+    front = patch(source)
+    fields = front[front.index('    struct Late {'):front.index('    std::unordered_map<uint32_t, Late> late_;')]
+    text = once(text, '    /* FRONT_FIELDS */', fields)
+    methods = '\n\n'.join(function(front, signature) for signature in (
+        'void D3D12Backend::ResetLate(', 'ID3D12Resource* D3D12Backend::PrepareLateSource(',
+        'void D3D12Backend::RecordLateCopy(', 'void D3D12Backend::InvalidateMsaa(',
+        'void D3D12Backend::CopyFront(', 'bool D3D12Backend::ReadFront('))
+    text = once(text, '/* FRONT_METHODS */', methods)
+    sync = function(front, 'void D3D12Backend::Sync(')
+    branch = sync.split('    Target& t = it->second;\n', 1)[1].split('    // color targets', 1)[0]
+    assert 'ReadFront(t)' in branch and 'ReadBack(' in branch
+    return once(text, '    /* SYNC_READ */', branch)
 
 
 def prepare(area):

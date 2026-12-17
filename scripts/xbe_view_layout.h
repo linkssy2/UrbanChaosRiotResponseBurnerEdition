@@ -45,7 +45,7 @@ struct TrialTaserVertices {
 void TrialScopeBorders(X86Context&,uint8_t*);
 struct TrialHudLayoutScope {
     TrialHudLayoutScope* previous_;float scale_=1;
-    uint32_t root_=0,slot_=0;bool split_=false,notification_=false,help_=false;
+    uint32_t root_=0,slot_=0;bool split_=false,notification_=false,help_=false,iron_sights_=false;
     explicit TrialHudLayoutScope(const X86Context&,const uint8_t*);
     ~TrialHudLayoutScope();
 };

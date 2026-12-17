@@ -393,7 +393,7 @@ void CheckViewportRestore(){
 int main(){
     using Character=trial_coop::Character;
     trial_coop::Reset();
-    assert(!trial_coop::Request(static_cast<Character>(5),Character::TZero));
+    assert(!trial_coop::Request(static_cast<Character>(trial_coop::CharacterCount),Character::TZero));
     assert(!trial_coop::Request(Character::TZero,static_cast<Character>(-1)));
     assert(!trial_coop::Requested()&&!trial_coop::Active());
     assert(trial_coop::Request(Character::Avenger,Character::Prophet));

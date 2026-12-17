@@ -130,7 +130,7 @@ class BurnerLauncher : Form {
         manage.RowCount++;manage.RowStyles.Add(new RowStyle(SizeType.Percent,100));manage.Controls.Add(manager,0,manage.RowCount-1);
         Add(manageSettings,TextLabel("LANGUAGE",10),26);
         language.DropDownStyle=ComboBoxStyle.DropDownList;language.Dock=DockStyle.Fill;language.AccessibleName="Game language";language.Font=new Font("Segoe UI",11);language.BackColor=Color.FromArgb(24,42,43);language.ForeColor=ForeColor;language.FlatStyle=FlatStyle.Flat;
-        language.Items.AddRange(new object[]{"English","FranÃ§ais","Italiano","Deutsch","EspaÃ±ol (ZARF beta)"});language.SelectedIndex=0;Add(manageSettings,language,36);
+        language.Items.AddRange(new object[]{"English","Français","Italiano","Deutsch","Español (ZARF beta)"});language.SelectedIndex=0;Add(manageSettings,language,36);
         language.SelectionChangeCommitted+=(s,e)=>{if(language.SelectedIndex==4&&!spanishAvailable){status.Text="Set up your Xbox game first. Spanish text is included; optional voices come from your European PS2 ISO.";language.SelectedIndex=0;}else status.Text="Language will be saved when you press PLAY.";};
         Add(manageSettings,TextLabel("Saved when you press Play. Spanish text is included; voices are an optional add-on.",9),56);
         skipStartup=MakeButton("SKIP STARTUP: OFF",async(s,e)=>await Operation("startup"," --skip-startup "+(skipStartupEnabled?"off":"on")));Add(manageSettings,skipStartup,48);
@@ -169,7 +169,7 @@ class BurnerLauncher : Form {
         var feedback=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Margin=new Padding(0,10,0,4)};feedback.RowStyles.Add(new RowStyle(SizeType.Absolute,20));feedback.RowStyles.Add(new RowStyle(SizeType.Percent,100));feedback.RowStyles.Add(new RowStyle(SizeType.Absolute,8));
         feedback.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         var statusTitle=TextLabel("STATUS",8);statusTitle.ForeColor=Color.FromArgb(172,183,144);feedback.Controls.Add(statusTitle,0,0);status.Text="Checking game data...";status.Dock=DockStyle.Fill;status.Font=new Font("Segoe UI",9);status.Margin=Padding.Empty;feedback.Controls.Add(status,0,1);progress.Dock=DockStyle.Fill;progress.Visible=false;progress.Margin=Padding.Empty;feedback.Controls.Add(progress,0,2);layout.Controls.Add(feedback,0,2);
-        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,122));footer.Controls.Add(TextLabel("v0.4.1  /  WINDOWS + PROTON\nOriginal disc files are not included.",9),0,0);
+        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,122));footer.Controls.Add(TextLabel("v0.4.2  /  WINDOWS + PROTON\nOriginal disc files are not included.",9),0,0);
         cancel=MakeButton("QUIT",(s,e)=>{if(busy&&!running&&cancelPath!=null){File.WriteAllText(cancelPath,"");status.Text="Cancelling safely...";cancel.Enabled=false;}else if(!busy)Close();});footer.Controls.Add(cancel,1,0);layout.Controls.Add(footer,0,3);
         ApplyStatus(new Dictionary<string,object>{{"ready",false}});ShowPage(home);
 #if !LAUNCHER_PREVIEW

@@ -88,6 +88,8 @@ def validate(xbe):
 def prepare(area):
     area=Path(area);local=Path(__file__).parent
     validate((area/'assets/Default.xbe').read_bytes())
+    from coop_assets import skin_header
+    (area/'src/common/xbe_coop_skins.h').write_text(skin_header())
     for name in ('xbe_coop.h','xbe_coop_pause.h','xbe_coop_guest.h','xbe_coop_guest.cpp'):
         (area/'src/common'/name).write_text((local/name).read_text())
     hooks={

@@ -27,7 +27,42 @@ def archive(path, resources):
     path.write_bytes(data)
 
 
+def skin_model(*, attached, campaign=False):
+    """Small AMF fixture covering the two fixed bone tables and template name."""
+    metadata = 76 + 73 * 64
+    data = bytearray(metadata + 73 * 160)
+    struct.pack_into('<4sIII', data, 0, b'AMF\n', 1, 1, 73)
+    for bone, name, parent, child, sibling in (
+            (12, b'Bip01 L Hand', 11, 13, 0), (21, b'Bip01 L Finger4', 12, 22, 47 if attached else 0)):
+        struct.pack_into('<18sHHH', data, metadata + bone * 160 + 4, name, parent, child, sibling)
+    if attached:
+        struct.pack_into('<18sHHH', data, metadata + 47 * 160 + 4, b'gundummy2', 12, 0, 0)
+        struct.pack_into('<f', data, 76 + 47 * 64 + 60, 1.0)
+    template = (b'Assets_CharacterAnimation\\GCA_Character_template.sttxt' if campaign else
+                b'Assets_CharacterAnimation\\CharacterSpecific\\CCA_Multiplayer\\CCA_MultiPlayer_ThirdPerson_Template.sttxt')
+    return bytes(data) + struct.pack('<H', len(template)) + template
+
+
 class CoopAssets(unittest.TestCase):
+    def test_skin_attachment(self):
+        blank = skin_model(attached=False)
+        complete = skin_model(attached=True)
+        with tempfile.TemporaryDirectory() as temp:
+            donor = Path(temp) / '40-01.ent'
+            record = (coop_assets.ROOTS[4], complete, 0)
+            archive(donor, [record])
+            self.assertEqual(coop_assets._complete_offhand(blank, donor), complete)
+            self.assertIs(coop_assets._complete_offhand(complete, donor), complete)
+            for offset in (76 + 47 * 64, 76 + 73 * 64 + 47 * 160, 76 + 73 * 64 + 21 * 160 + 26):
+                bad = bytearray(blank)
+                bad[offset] = 1
+                with self.assertRaises(ValueError):
+                    coop_assets._complete_offhand(bad, donor)
+            for donor_entries in ([], [record, record], [(record[0], blank, 0)]):
+                archive(donor, donor_entries)
+                with self.assertRaises(ValueError):
+                    coop_assets._complete_offhand(blank, donor)
+
     def test_admission_and_roundtrip(self):
         required = list(coop_assets.ROOTS) + list(coop_assets.ANIMATIONS) + sorted(coop_assets.TEMPLATES)
         required += [root[:-4] + ext for root in coop_assets.ROOTS for ext in ('.mdlhk', '.entsupp')]

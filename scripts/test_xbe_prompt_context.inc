@@ -112,11 +112,11 @@ static void PromptContextChecks(){
     X86_MEMF32(0x66000)=20;X86_MEMF32(0x66008)=40;
     // Normal same-slot reuse clears the old interaction even before reset.
     X86_MEM32(kPromptOwner+0x1c)=0;text("HUD-Help-50");draw(7);CHECK(prompt_submissions.back()==0);
-    TrialPromptQueueReset(kPromptOwner);CHECK(!PromptRecordVariant(base,kPromptOwner));
+    TrialPromptQueueReset(kPromptOwner);CHECK(!PromptRecordTag(base,kPromptOwner));
     X86_MEM32(kPromptOwner+0x1c)=0;text("hud-operate-1");draw(7);CHECK(prompt_submissions.back()==1);
-    X86_MEM32(kPromptOwner+0x10)=kPromptBuffer+0x1000;CHECK(!PromptRecordVariant(base,kPromptOwner));
+    X86_MEM32(kPromptOwner+0x10)=kPromptBuffer+0x1000;CHECK(!PromptRecordTag(base,kPromptOwner));
     X86_MEM32(kPromptOwner+0x10)=kPromptBuffer;
-    X86_MEM32(kPromptOwner)=0;CHECK(!PromptRecordVariant(base,kPromptOwner));
+    X86_MEM32(kPromptOwner)=0;CHECK(!PromptRecordTag(base,kPromptOwner));
     X86_MEM32(kPromptOwner)=0x456bb8;
     for(const char* key:{"HUD-Help-50","HUD-Help-400","HUD-Help-40-extra","HUD-Help-47","HUD-Help-570","HUD-Help-57-extra","HUD-Help-1070","HUD-Help-107-extra","HUD-Operate-","HUD-Operate-7","HUD-Operate-9","HUD-Operate-10",
                          "HUD-Operate-11","HUD-Operate-1-extra","newfrontend-friends-111"}){

@@ -118,6 +118,33 @@ struct Backend {
 } backend;
 static Backend* g_backend = &backend;
 // GENERATED_VISIBILITY
+namespace raw_packets {
+uint32_t g_im_prim, g_im_mask;
+float g_im_attr[64];
+std::vector<float> g_im_vertices;
+unsigned ends;
+void EndPrimitive() { ++ends; g_im_prim = 0; }
+#define LOGR(...) ((void)0)
+// GENERATED_RAW_WALK
+#undef LOGR
+
+void CheckSplit() {
+    const uint32_t commands[] = {0x417fc, 5, 0xc1500, 0x3f800000, 0x40000000, 0x40400000,
+                                 0x40081880, 0, 0, 0x417fc, 0};
+    const auto saved = g_walk;
+    const auto start = g_scratch_push;
+    std::memcpy(HostPtr(start), commands, sizeof commands);
+    for (unsigned split = 0; split <= sizeof commands; split += 4) {
+        ends = 0;
+        g_walk = start;
+        raw_packets::Walk(start + split);
+        raw_packets::Walk(start + sizeof commands);
+        assert(ends == 1 && !g_im_prim && g_im_vertices.size() == 64);
+        assert(g_im_vertices[0] == 1 && g_im_vertices[1] == 2 && g_im_vertices[2] == 3);
+    }
+    g_walk = saved;
+}
+}
 // GENERATED_DRAWUP
 // GENERATED_PUSH
 // GENERATED_REFERENCE_PUSH
@@ -309,6 +336,7 @@ int main(int argc, char** argv) {
     for (uint32_t n : {1u, 2u, 38u, 39u, 0u, 1u}) Run(n);
     assert(allocations == 1 && warnings == 0 && draws == 5);
     PacketChecks();
+    raw_packets::CheckSplit();
     std::printf("inline quad draws: original producer and %u parser parity cases passed\n", cases);
     if (argc == 2 && !std::strcmp(argv[1], "--bench-reference")) Benchmark(true);
     if (argc == 2 && !std::strcmp(argv[1], "--bench-candidate")) Benchmark(false);

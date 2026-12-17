@@ -9,6 +9,7 @@
 #include "xbe_coop_cinematics.h"
 #include <cstring>
 #include <atomic>
+#include <algorithm>
 #include <xmmintrin.h>
 
 namespace {
@@ -38,7 +39,77 @@ unsigned SettingsPlayer(const uint8_t* b,uint32_t owner){
     return trial_coop::Active()&&LivePlayer(b,owner)&&Word(b,owner)==0x46fbe8&&
         !(Word(b,owner+0x5c)&1)&&Word(b,owner+0x368)==1&&TrialCoopPlayer(1)==owner?1u:0u;
 }
-float ReticleAimU(const uint8_t* b,const X86Context& c,uint32_t root){
+// 215060 draws both player layers before 215380 draws either HUD. The game
+// clears model visibility in between, so keep only the current scene's draws.
+struct SightView {
+    uint32_t owner=0,id=0,item=0,definition=0,model=0;
+    float target=0;
+};
+thread_local SightView sights[2];
+uint32_t Foreground(const uint8_t* b,uint32_t wrapper){
+    return TrialGuestReadable(wrapper,4)?Word(b,wrapper):0;
+}
+// The wheel calls the launcher "Grenade launcher" and the paired SMGs
+// "Machine pistol". Both, all shotguns (4,17-19) and unlisted art stay stock.
+struct Framing {
+    float lateral=0,x=0,y=0;
+    constexpr explicit operator bool()const{return lateral||x||y;}
+};
+constexpr Framing SightFraming(uint32_t definition){
+    switch(definition){
+    case 2:return {0,0,.036f};
+    case 3:return {-4.7f,0,-.028f};
+    case 6:return {0,-.003f,.081f};
+    case 16:return {0,0,.030f};
+    case 24:return {0,0,.019f};
+    default:return {};
+    }
+}
+// Both callers already validated the live player and camera. BEE50 uses
+// the equipped definition's scope flag, including single-stage scopes.
+SightView OrdinaryView(const uint8_t* b,uint32_t owner){
+    if(!TrialGuestReadable(owner,0x664)||Word(b,owner)!=0x46fbe8||(Word(b,owner+0x5c)&1)||
+       Word(b,owner+0x438)!=1||Word(b,owner+0x1cc)!=1||Word(b,owner+0x35c)||!b[owner+0x2d1])return {};
+    const uint32_t state=Word(b,owner+0x170),item=Word(b,owner+0x4fc),items=Word(b,owner+0x498);
+    if((state!=0&&state!=4)||!item||item>=25||!TrialGuestReadable(items,27*0x5c)||
+       !TrialGuestReadable(0x51c4dc,4))return {};
+    const uint32_t world=Word(b,0x51c4dc),entry=items+item*0x5c,definition=Word(b,entry+4);
+    if(!TrialGuestReadable(world,0x14)||Word(b,world)!=0x450c48||(Word(b,world+0x10)&0x800u)||
+       !b[entry]||!SightFraming(definition))return {};
+    const uint32_t descriptor=0x4e55d0+definition*0xf0;
+    if(!TrialGuestReadable(descriptor,0xf0)||Word(b,descriptor+0xdc)!=0)return {};
+    const float target=Real(b,descriptor+0x90);
+    if(!std::isfinite(target)||target<=0||target>=53)return {};
+    const uint32_t model=Foreground(b,Word(b,owner+0x74));
+    if(!TrialGuestReadable(model,0x118)||Word(b,model)!=0x457880u)return {};
+    return {owner,Word(b,owner+0x54),item,definition,model,target};
+}
+void ProjectSights(const X86Context& c,uint8_t* b,uint32_t matrix,float scaled_y){
+    const uint32_t owner=view_player,slot=Word(b,owner+0x368);
+    if(slot>1||Real(b,matrix+32)!=0||Real(b,matrix+36)!=0||Real(b,matrix+44)!=1||
+       Real(b,matrix+48)!=0)return;
+    if(trial_coop::Active()?(TrialCoopPresentation()!=1||TrialCoopPlayer(slot)!=owner):slot!=0)return;
+    const auto draw=OrdinaryView(b,owner);
+    if(!draw.model||!b[draw.model+0x66])return;
+    if(c.esi!=draw.model&&c.esi!=Foreground(b,Word(b,owner+0x2b8))&&
+       c.esi!=Foreground(b,Word(b,owner+0x660)))return;
+    // BF60A interpolates the native view before either user FOV setting.
+    // Use its actual target so shorter zooms also complete the transition.
+    const float current=Real(b,owner+0x360);
+    if(!std::isfinite(current)||current<=0||current>=53)return;
+    const float phase=std::min(1.f,(53.f-current)/(53.f-draw.target));
+    const float blend=phase*phase*(3.f-2.f*phase);
+    // Lens shifts use the actual scaled projection. Only the off-axis
+    // model needs a lateral translation to preserve perspective.
+    const auto frame=SightFraming(draw.definition);
+    const float scaled_x=Real(b,matrix);
+    if(scaled_x>16||scaled_y>16)return;
+    Put(b,matrix+32,frame.x*scaled_x*blend);
+    Put(b,matrix+36,frame.y*scaled_y*blend);
+    Put(b,matrix+48,frame.lateral*scaled_x*blend);
+    if(c.esi==draw.model)sights[slot]=draw;
+}
+float ReticleAimU(const uint8_t* b,const X86Context& c,uint32_t root,bool* ordinary=nullptr){
     if(!root||!TrialGuestReadable(c.esp,28))return 0;
     const uint32_t uv0=Word(b,c.esp+20),uv1=Word(b,c.esp+24);
     if(!TrialGuestReadable(uv0,8)||!TrialGuestReadable(uv1,8)||
@@ -50,12 +121,14 @@ float ReticleAimU(const uint8_t* b,const X86Context& c,uint32_t root){
     // 73790 retains each weapon's fade owner and the separate sniper fade.
     // Original and reconstructed HD art share these normalized aiming texels.
     for(unsigned i=0;i<28;++i){
-        if(i==0||i==6||i==9||i==25||i==26)continue; // Empty slots or diffuse soft-dot artwork.
+        const bool center=i!=0&&i!=6&&i!=9&&i!=25&&i!=26;
+        if(!center&&!ordinary)continue;
         const uint32_t fade=Word(b,root+0x20+i*4);
         if(!TrialGuestReadable(fade,8)||Word(b,fade)!=0x453d38u||Word(b,fade+4)!=c.esi)continue;
         const float extent=i==27?128.f:64.f;
         if(Real(b,c.esi+8)!=extent||Real(b,c.esi+12)!=extent)return 0;
-        return (extent*.5f+.5f)/extent;
+        if(ordinary)*ordinary=i>0&&i<27;
+        return center?(extent*.5f+.5f)/extent:0;
     }
     return 0;
 }
@@ -79,13 +152,23 @@ void TrialPlayerCameraCreated(const X86Context& c,const uint8_t* b){
     if(!b||!TrialGuestReadable(c.esi,0x36c))return;
     const uint32_t port=Word(b,c.esi+0x368),id=Word(b,c.esi+0x54);
     if(port>=4)return;
+    if(port<2)sights[port]={};
     auto& p=players[port];p.owner=0;p.ladder_model=0;p.weapon_effect_scale=0;
     if(c.eax==0xffffffffu||id==0xffffffffu)return;
     p.id=id;p.camera=c.eax;p.owner=c.esi;
 }
-TrialPlayerViewScope::TrialPlayerViewScope():previous_(view_player){view_player=0;}
+TrialPlayerViewScope::TrialPlayerViewScope():previous_(view_player){
+    view_player=0;
+    for(auto& draw:sights)draw={};
+}
 TrialPlayerViewScope::~TrialPlayerViewScope(){view_player=previous_;}
-void TrialPlayerViewScope::Select(const X86Context& c,const uint8_t* b){view_player=LivePlayer(b,c.ecx)?c.ecx:0;}
+void TrialPlayerViewScope::Select(const X86Context& c,const uint8_t* b){
+    view_player=LivePlayer(b,c.ecx)?c.ecx:0;
+    if(view_player){
+        const auto slot=Word(b,view_player+0x368);
+        if(slot<2)sights[slot]={};
+    }
+}
 void TrialPlayerViewScope::Clear(){view_player=0;}
 float TrialCameraTarget(const X86Context& c,const uint8_t* b){
     if(!TrialGuestReadable(c.ecx,0x230))return 0;
@@ -139,6 +222,7 @@ void TrialWeaponProjection(const X86Context& c,uint8_t* b){
     const float scale=100.f/percent,scaled_x=x*scale,scaled_y=y*scale;
     if(!std::isfinite(scaled_x)||!std::isfinite(scaled_y))return;
     Put(b,matrix,scaled_x);Put(b,matrix+20,scaled_y);
+    if(p&&trial_graphics::IronSights())ProjectSights(c,b,matrix,scaled_y);
     const float world_x=Real(b,c.edi+0xd0),world_y=Real(b,c.edi+0xe4);
     if(p&&std::isfinite(world_x)&&std::isfinite(world_y)&&world_x>0&&world_y>0){
         const float ratios[]={scaled_x/world_x,scaled_y/world_y};uint64_t bits;
@@ -193,6 +277,12 @@ TrialHudLayoutScope::TrialHudLayoutScope(const X86Context& c,const uint8_t* b):p
     const uint32_t slot=Word(b,owner+0x368);
     if(slot>1||(coop?TrialCoopPlayer(slot)!=owner:slot!=0))return;
     root_=c.ecx;slot_=slot;
+    const auto draw=sights[slot];sights[slot]={};
+    if(draw.owner==owner&&trial_graphics::IronSights()){
+        Arithmetic arithmetic;
+        const auto now=OrdinaryView(b,owner);
+        iron_sights_=draw.id==now.id&&draw.item==now.item&&draw.definition==now.definition&&draw.model==now.model;
+    }
 }
 TrialHudLayoutScope::~TrialHudLayoutScope(){hud=previous_;}
 void TrialScopeBorders(X86Context& c,uint8_t* b){
@@ -398,8 +488,12 @@ TrialHudQuadScope::TrialHudQuadScope(const X86Context& c,uint8_t* b):base_(b){
             x0-=dx;x1+=dx;y0-=dy;y1+=dy;
         }
         if(hud->scale_!=1){x0=trial_view::HudX(x0,hud->scale_);x1=trial_view::HudX(x1,hud->scale_);}
-        const float aim_u=ReticleAimU(b,c,reticle->root_);
-        if(aim_u&&x1>x0&&y1>y0){
+        bool hide=false;
+        const float aim_u=ReticleAimU(b,c,reticle->root_,hud->iron_sights_?&hide:nullptr);
+        if(hide){
+            // Collapse just this validated sprite for the duration of its draw.
+            x1=x0;y1=y0;
+        }else if(aim_u&&x1>x0&&y1>y0){
             // Each validated player viewport is 640 wide. Center the visible
             // aiming texel, not the quad midpoint; retain native vertical aim.
             const float dx=320-(x0+(x1-x0)*aim_u);x0+=dx;x1+=dx;

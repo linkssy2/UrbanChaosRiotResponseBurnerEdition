@@ -302,9 +302,15 @@ void D3D12Backend::RetainedFogDepth(Target& color,Target& depth) {
     state->uc_fog_pass=1;state->uc_fog_params_valid=1;
     fixture_color_=&color;fixture_depth_=&depth;assert(BindTargets(*state));
     smooth_fog_[&color]; // production PrepareFogLookup creates this before Begin
+    WarmFogTarget(0);
+    assert(!fog_reserve_);
+    WarmFogTarget(samples);
+    const auto reserved=fog_reserve_;
+    assert(reserved);
     fail_pipeline_=true;assert(!BeginSmoothFog(*state));fail_pipeline_=false;
-    assert(color.res.Get()==original_color.Get()&&!smooth_fog_[&color].active);
+    assert(color.res.Get()==original_color.Get()&&!smooth_fog_[&color].active&&fog_reserve_.Get()==reserved.Get());
     assert(BeginSmoothFog(*state));
+    assert(color.res.Get()==reserved.Get()&&!fog_reserve_);
     auto& fog=smooth_fog_.at(&color);
     assert(fog.active&&color.fmt==kSmoothFogFormat&&CheckedSamples(&color)==samples);
     if(samples>1)assert(ReadSamples(color)==original_samples); // coverage is not resolved and broadcast on promotion
@@ -316,7 +322,8 @@ void D3D12Backend::RetainedFogDepth(Target& color,Target& depth) {
     DrawShader(color,gradient);
     auto fine=ReadTarget(color);const auto before=Read(fine.res,*fine.state);
     auto* feedback=Feedback(color);assert(feedback&&feedback->GetDesc().Format==kSmoothFogFormat);
-    assert(Read(feedback,color.fb_state)==before);
+    assert(feedback!=color.res.Get()&&feedback==(samples>1?fine.res:color.fb.Get()));
+    assert(Read(feedback,samples>1?*fine.state:color.fb_state)==before);
 
     state->zs.header=2;state->rs[kRsZEnable]=1;state->rs[kRsStencilEnable]=1;
     auto tone_state=std::make_unique<State>(*state);tone_state->uc_fog_pass=2;
@@ -329,7 +336,15 @@ void D3D12Backend::RetainedFogDepth(Target& color,Target& depth) {
         fractional_lost+=original!=uint16_t(lost[p*4+2])*257u;
     }
     assert(fractional_lost>50);
-    assert(BindTargets(*state)&&BeginSmoothFog(*state));DrawShader(color,gradient);
+    // The previous full-screen target owns the now idle high-precision image.
+    Target previous;
+    auto& donor=smooth_fog_[&previous];
+    std::swap(donor.other,fog.other);
+    assert(donor.other.res.Get()==reserved.Get());
+    assert(BindTargets(*state)&&BeginSmoothFog(*state));
+    assert(color.res.Get()==reserved.Get()&&!donor.other.res);
+    ReleaseSmoothFog(previous);
+    DrawShader(color,gradient);
     assert(BindTargets(*state));
     assert(fog.active&&color.fmt==kSmoothFogFormat&&color.res.Get()!=original_color.Get());
     assert(CheckedSamples(&color)==samples&&depth.res.Get()==original_depth.Get());
@@ -491,11 +506,23 @@ static void Run(bool hardware){
             for(size_t i=0;i<bytes.size();i+=4)assert(bytes[i]==0x33&&bytes[i+1]==0x33&&bytes[i+2]==0x33&&bytes[i+3]==0x5a);
         }
         auto* feedback=b.Feedback(color);assert(feedback&&feedback->GetDesc().SampleDesc.Count==1);
-        auto copied=b.Read(feedback,color.fb_state);assert(copied==pixels);
+        assert(feedback!=color.res.Get()&&feedback==(n>1?c.res:color.fb.Get()));
+        assert(b.Read(feedback,n>1?*c.state:color.fb_state)==pixels);
+        if(n>1){
+            assert(!color.fb);
+            b.cap_=stdout;auto* captured=b.Feedback(color);b.cap_=nullptr;
+            assert(captured&&captured!=c.res&&captured==color.fb.Get());
+            assert(b.Read(captured,color.fb_state)==pixels);
+            gpu::Extension extension;b.ext_=&extension;
+            assert(b.Feedback(color)==captured);b.ext_=nullptr;
+            assert(b.Read(captured,color.fb_state)==pixels);
+        }
         b.RetainedFogDepth(color,depth);
         b.Scene(color,depth,false); // reset the next independent coverage witness
         // Real sample coverage yields fractional edge pixels at fixed 8x8 size.
-        b.Scene(color,depth,true);auto edge=b.ReadTarget(color);auto edges=b.Read(edge.res,*edge.state);
+        b.Scene(color,depth,true);
+        if(n>1)assert(b.Feedback(color)==c.res); // Resolve new coverage after a write.
+        auto edge=b.ReadTarget(color);auto edges=b.Read(edge.res,*edge.state);
         if(n>1){bool fractional=false;for(size_t i=3;i<edges.size();i+=4)fractional|=edges[i]>0&&edges[i]<127;assert(fractional);}
         // Production precision copy resolves MSAA -> RGBA16, then broadcasts
         // back to MSAA. Alpha and the unchanged target's dimensions survive.

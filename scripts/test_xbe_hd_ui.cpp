@@ -105,7 +105,7 @@ int main(int argc,char** argv) {
     const std::filesystem::path game=missing?"__absent_hd_ui_fixture__":argv[1];
     const auto begin=std::chrono::steady_clock::now();uc_hd_ui::Initialize(game);
     const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
-    if(missing){CHECK(!uc_hd_ui::Ready()&&!uc_hd_ui::Buttons()&&!uc_hd_ui::Font("medium"));
+    if(missing){CHECK(!uc_hd_ui::Ready()&&!uc_hd_ui::Buttons()&&!uc_hd_ui::Font("medium")&&!uc_hd_ui::Hud(0));
         CHECK(uc_hd_ui::Stats().images==0);std::printf("PASS missing archives fallback; %zu checks\n",checks);return 0;}
     CHECK(uc_hd_ui::Ready());const auto stats=uc_hd_ui::Stats();
     std::printf("prepared: images=%zu fonts=%zu contours=%zu restored=%zu pixels=%zu source=%zu rejected=%zu seconds=%.3f\n",
@@ -114,7 +114,7 @@ int main(int argc,char** argv) {
     CHECK(stats.source_bytes<=16*1024*1024&&stats.source_bytes+stats.pixel_bytes<=512*1024*1024);
     CHECK(stats.rejected==0);CHECK(!uc_hd_ui::Font("bogus")&&!uc_hd_ui::Font(nullptr));
     CHECK(uc_hd_ui::Buttons()&&uc_hd_ui::Buttons()->width==128&&uc_hd_ui::Buttons()->height==4096);
-    std::set<const uc_hd_ui::Image*> unique;
+    std::set<const uc_hd_ui::Image*> unique,hud;
     std::set<const uc_hd_ui::restored::Artwork*> approved;
     std::set<const uc_hd_ui::Image*> restored;
     std::set<const uc_hd_ui::restored::Artwork*> invalid_artwork;
@@ -148,6 +148,7 @@ int main(int argc,char** argv) {
             CHECK(uc_texture_decode(bytes.data,bytes.size,&t)==UC_TEXTURE_OK);
             const uint32_t format=t.format==UC_TEXTURE_BC1_UNORM?12:15;
             const auto* image=uc_hd_ui::Match(t.width,t.height,format,t.storage,t.storage_bytes);CHECK(image);
+            if(is_hud)hud.insert(image);
             const bool multiplayer=multiplayer_names.contains(name),social=social_names.contains(name);
             if(multiplayer) {
                 multiplayer_seen.insert(name);CHECK(format==15);
@@ -229,6 +230,10 @@ int main(int argc,char** argv) {
         uc_archive_close(archive);
     }
     CHECK(unique.size()==stats.images&&unique.size()==298);CHECK(total>stats.images&&full_chain>100);
+    CHECK(!hud.empty()&&!uc_hd_ui::Hud(stats.images));
+    for(size_t i=0;i<stats.images;++i)
+        if(const auto* image=uc_hd_ui::Hud(i))CHECK(hud.erase(image)==1);
+    CHECK(hud.empty());
     CHECK(multiplayer_seen==multiplayer_names&&multiplayer_full==9&&multiplayer_small==18);
     CHECK(social_seen==social_names&&social_entries==10);
     std::printf("PASS multiplayer HD UI: %u full previews at 1024x1024, %u small variants at 128x128, %u online icons at 128x128\n",

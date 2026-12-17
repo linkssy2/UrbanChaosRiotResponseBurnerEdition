@@ -180,6 +180,7 @@ void x86_icall(X86Context& c,uint8_t* b,uint32_t fn){
 }
 namespace {
 uint8_t* B(){return kernel::memory.data();}
+uint32_t creation_weapon=0;
 unsigned creates=0,loads=0,events=0,weapons=0,begins=0,ends=0;
 unsigned retires=0;
 std::vector<uint32_t> retired_ids;
@@ -305,7 +306,7 @@ uint32_t CallGuest(X86Context& c,uint32_t fn,const uint32_t* a,size_t n){
     if(fn==0x159c0){assert(n==2);++begins;return c.ecx;}
     if(fn==0x1f8ba0){assert(!n);++ends;return 0;}
     if(fn==0x1f8e30){assert(n==1&&a[0]==1);Put(b,c.ecx+0x2a4,a[0]);return 0;}
-    if(fn==0x1f8de0){assert(n==3&&a[0]==1);return 0;}
+    if(fn==0x1f8de0){assert(n==3&&a[0]==1);if(a[1]==0x45bce8)creation_weapon=Word(b,a[2]);return 0;}
     if(fn==0x422c0){assert(!n);return c.ecx==owners[0]+0x498?0x660000:0x660010;}
     if(fn==0x41f50){assert(!n);X86Context temp=c;Invoke(temp,b,__imp__sub_00041F50,nullptr,0);return temp.eax;}
     if(fn==0x442d0){assert(n==1);return 0x670000+a[0]*0x100;}
@@ -321,6 +322,9 @@ uint32_t CallGuest(X86Context& c,uint32_t fn,const uint32_t* a,size_t n){
     if(fn==0x1f8fc0){assert(n==1);return Lookup(a[0]);}
     if(fn==0xe6110){
         assert(n==2&&!a[1]);const unsigned i=c.ecx==objects[0]||c.ecx==0x750000?0:1;++loads;skin[i]=Word(b,a[0]);
+        const unsigned choice=unsigned(trial_coop::Selected(i));
+        if(trial_coop::Requested()&&choice>=trial_coop::FirstSkin)
+            assert(!std::strcmp(reinterpret_cast<const char*>(b+skin[i]),trial_coop::Skins[choice-trial_coop::FirstSkin].model));
         Put(b,c.ecx+0x158,1);Put(b,c.ecx+0x154,0x670000+(3+i)*0x100);
         AttachRender(c.ecx,i*5,2); // Preserve actual byte, not a normalized bool.
         const uint32_t offsets[]={0x1ac,0x1b0,0x22c,0x230};
@@ -493,7 +497,7 @@ void CheckBodyWeaponSelection(){
     // than reproducing their decisions in mocks. E55F0's resource/model swap is
     // the recorded boundary; live animation/attachment acceptance stays separate.
     unsigned shield_witnesses=0;
-    for(unsigned choice=0;choice<5;++choice){
+    for(unsigned choice=0;choice<trial_coop::CharacterCount;++choice){
         Setup();trial_coop::Request(static_cast<trial_coop::Character>(choice),trial_coop::Character::TZero);
         trial_coop::SetActive(true);trial_coop::ResourcesReady(true);
         X86Context c{};c.esp=0x7f0000;TrialCoopBodiesEnsure(c,B());
@@ -519,6 +523,13 @@ void CheckBodyWeaponSelection(){
             assert(Word(B(),objects[1-slot]+0x154)==peer&&!std::memcmp(&c,&before,sizeof c)&&_mm_getcsr()==csr);
             const unsigned transitions=weapons;TrialCoopBodyWeapon(c,B());assert(weapons==transitions);
         }
+        c={};c.esp=0x7f0000;c.esi=owners[0];B()[owners[0]+0x2ac]=0;
+        B()[owners[0]+0x58c]=0;Put(B(),owners[0]+0x4fc,3);
+        Put(B(),0x660004,3);TrialCoopBodyWeapon(c,B());
+        assert(Word(B(),objects[0]+0x154)==0x670300);
+        Put(B(),0x660004,24);TrialCoopBodyWeapon(c,B());
+        assert(!Word(B(),objects[0]+0x154)&&Word(B(),0x660004)==24);
+        B()[owners[0]+0x58c]=1;
         // The unsupported mounted gun remains guarded even if shield flags
         // linger through a mount; selecting a normal weapon resumes the bridge.
         c={};c.esp=0x7f0000;c.esi=owners[0];Put(B(),0x660004,25);
@@ -746,8 +757,12 @@ void CheckLegFixture(const char* path){
     // the unrelated low address so the former direct-read implementation fails.
     std::memset(B()+physical_skin,0xff,skin_bytes);std::memset(original.data()+physical_skin,0xff,skin_bytes);
     X86Context c{};c.esp=0x7f0000;
+    // The 204-medal loadout must not pass MobileChainGun to E6937.
+    Put(B(),0x660004,24);creation_weapon=0;
     // Single-player gets the original T-Zero body without enabling co-op.
     trial_coop::ResourcesReady(true);TrialFirstPersonBodyStarted(c,B(),owners[0]);
+    assert(creation_weapon==0xffffffffu&&Word(B(),0x660004)==24);
+    Put(B(),0x660004,3);
     assert(creates==1&&skin[0]==0x45bcf8&&!trial_coop::Active()&&!trial_coop::Requested());
     TrialFirstPersonBodyStarted(c,B(),owners[0]);assert(creates==1);
     c.esi=owners[0];c.eax=0;TrialCoopBodyResolve(c,B());assert(c.eax==objects[0]);
@@ -848,7 +863,19 @@ int main(int argc,char** argv){
     CheckBodyActions();
     CheckRenderLayouts();
     CheckAuthoredBodyVisibility();
-    for(unsigned choice=0;choice<5;++choice){
+    for(unsigned i=trial_coop::FirstSkin;i<trial_coop::CharacterCount;++i){
+        Setup();X86Context c{};c.esp=0x7f0000;
+        assert(trial_coop::Request(trial_coop::Character(i-1),trial_coop::Character(i)));
+        trial_coop::SetActive(true);trial_coop::ResourcesReady(true);
+        TrialCoopBodiesEnsure(c,B());assert(loads==2);
+    }
+    {
+        Setup();X86Context c{};c.esp=0x7f0000;
+        Put(B(),0x660004,24);creation_weapon=0;
+        trial_coop::ResourcesReady(true);TrialFirstPersonBodyStarted(c,B(),owners[0]);
+        assert(creates==1&&creation_weapon==0xffffffffu&&Word(B(),0x660004)==24);
+    }
+    for(unsigned choice=0;choice<trial_coop::CharacterCount;++choice){
         Setup();X86Context c{};c.esp=0x7f0000;c.esi=owners[0];c.edi=owners[0];c.eax=1234;
         const auto saved=c;
         TrialCoopBodiesEnsure(c,B());assert(!creates);
@@ -857,7 +884,9 @@ int main(int argc,char** argv){
         trial_coop::ResourcesReady(true);TrialCoopBodiesEnsure(c,B());
         assert(creates==2&&loads==2&&events==2&&begins==2&&ends==2);
         assert(!std::memcmp(&c,&saved,sizeof c));assert(Word(B(),0x51c3e0)==123&&Word(B(),0x626044)==456&&Word(B(),0x626048)==789&&Word(B(),0x62604c)==987);
-        const uint32_t skins[]={0x45bcf8,0x45be70,0x45be10,0x45bdb0,0x45bd50};assert(skin[0]==skins[choice]&&skin[1]==skins[0]);
+        const uint32_t skins[]={0x45bcf8,0x45be70,0x45be10,0x45bdb0,0x45bd50};assert(skin[1]==skins[0]);
+        if(choice<trial_coop::FirstSkin)assert(skin[0]==skins[choice]);
+        else assert(!std::strcmp(reinterpret_cast<const char*>(B()+skin[0]),trial_coop::Skins[choice-trial_coop::FirstSkin].model));
         assert(Word(B(),objects[0]+0x60)==2&&B()[objects[0]+0x234]==1);
         TrialCoopBodiesEnsure(c,B());assert(creates==2);
         for(unsigned i=0;i<2;++i){

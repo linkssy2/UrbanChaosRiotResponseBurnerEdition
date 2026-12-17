@@ -43,6 +43,9 @@ struct ShrinkOptions {
 struct Target {
     ComPtr<ID3D12Resource> res, resolved;
     uint32_t w=0,h=0,gw=0,gh=0,samples=1;
+    uint32_t data=1;
+    bool drawn=true;
+    std::vector<uint8_t> read;
     DXGI_FORMAT fmt=kBgra;
     D3D12_RESOURCE_STATES state=D3D12_RESOURCE_STATE_RENDER_TARGET;
     D3D12_RESOURCE_STATES resolved_state=D3D12_RESOURCE_STATE_RESOLVE_DEST;
@@ -225,8 +228,26 @@ struct D3D12Backend:Base {
     uint32_t sync_down_w_=0,sync_down_h_=0;
     CopySource PrepareCopySource(Target&,const ShrinkOptions&,bool=false);
     CopySource Copy(Target& t) { return PrepareCopySource(t,{},true); }
+    static constexpr int kFrames=3;
+    /* FRONT_FIELDS */
+    void ResetLate(Late&,const Target&);
+    ID3D12Resource* PrepareLateSource(Target&,Late&);
+    void RecordLateCopy(Late&,uint32_t,ID3D12Resource*);
+    struct MsaaRead { bool dirty=false; };
+    std::unordered_map<ID3D12Resource*,MsaaRead> msaa_reads_;
+    void InvalidateMsaa(Target&);
+    uint64_t presents_=0,epoch_=1;
+    uint64_t DirtyEpoch(uint32_t) const { return epoch_; }
+    bool ext_=false,cap_=false;
+    std::vector<unsigned> reports_;
+    void MaybeSplitDrawBatch(bool) {} // command scheduling is outside this pixel test
+    void SyncRead(Target& t);
 };
 /* AFTER */
+/* FRONT_METHODS */
+void D3D12Backend::SyncRead(Target& t) {
+    /* SYNC_READ */
+}
 }
 struct Result {std::vector<uint8_t> pixels;unsigned allocations=0;uint64_t flushes=0;};
 template<class Backend> Result Steady(Backend& backend,unsigned iterations) {
@@ -286,6 +307,55 @@ template<class Backend> Result Boundaries(Backend& backend) {
     } else std::puts("MSAA 4x BGRA source: unsupported, skipped");
     result.flushes=backend.fence_value_;backend.CheckMessages();return result;
 }
+static void FrontCopies(after::D3D12Backend& b,unsigned samples) {
+    auto t=b.MakeTarget(381,213,127,71,kBgra,samples);
+    auto other=b.MakeTarget(381,213,127,71,kBgra,samples);
+    other.data=2;
+    b.CopyFront(&t); // no demand yet
+    CHECK(!b.front_source_&&!b.ReadFront(t));
+    auto verify=[&](Target& image,bool hit) {
+        auto fence=b.fence_value_;
+        b.SyncRead(image);
+        CHECK(b.fence_value_==fence+(hit?0:1));
+        auto src=b.Copy(image);std::vector<uint8_t> reference;
+        CHECK(src.res&&b.ReadBack(src.res,image.gw,image.gh,reference));
+        CHECK(reference==image.read&&reference.size()==size_t(image.gw)*image.gh*4);
+        CHECK(reference[0]==191&&reference[1]==64);
+    };
+    // Record before submission. Even a correctly keyed copy cannot be mapped
+    // until the GPU has completed the exact fence for this image.
+    b.Paint(t,11);b.CopyFront(&t);++b.presents_;
+    CHECK(b.front_source_&&b.front_copy_.row_pitch>t.gw*4);
+    t.read={42};
+    auto miss=[&] { CHECK(!b.ReadFront(t)&&t.read.size()==1&&t.read[0]==42); };
+    miss();b.Flush();
+    ++t.data;miss();--t.data;
+    std::swap(t.res,other.res);miss();std::swap(t.res,other.res);
+    ++t.gh;miss();--t.gh;
+    ++b.presents_;miss();--b.presents_;
+    ++b.epoch_;miss();--b.epoch_;
+    b.ext_=true;miss();b.ext_=false;
+    b.cap_=true;miss();b.cap_=false;
+    b.reports_.push_back(1);miss();b.reports_.clear();
+    b.InvalidateMsaa(other);
+    verify(t,true);
+    CHECK(!b.ReadFront(t)); // a successful read consumes the snapshot
+    b.Paint(other,22);b.CopyFront(&other);++b.presents_;b.Flush();
+    verify(other,true);CHECK(t.read!=other.read);
+    // A write after presentation must force the ordinary read of the new pixels.
+    b.Paint(t,11);b.CopyFront(&t);++b.presents_;b.Flush();
+    CHECK(b.front_source_);
+    b.Paint(t,22);b.InvalidateMsaa(t);
+    verify(t,false);CHECK(t.read==other.read);
+    // Failed speculative Shrink cannot reuse an earlier completed slot.
+    b.Paint(t,13);b.free_rtv_.clear();b.CopyFront(&t);++b.presents_;b.free_rtv_.push_back(1);
+    verify(t,false);CHECK(t.read!=other.read);
+    auto direct=b.MakeTarget(21,19,21,19,kBgra);
+    b.Paint(direct,31);b.CopyFront(&direct);++b.presents_;b.Flush();
+    verify(direct,true);
+    b.CopyFront(nullptr);b.CheckMessages();
+    std::printf("front copy %ux: full BGRA equality, padded rows, alternating surfaces, exact fence, stale and failed copy fallback\n",samples);
+}
 int main(int argc,char** argv) {
     try {
         bool warp=argc<2||std::strcmp(argv[1],"hardware");
@@ -302,6 +372,8 @@ int main(int argc,char** argv) {
         CHECK(next.ReadBack(late.res,t.gw,t.gh,pixels));
         next.Paint(t,82);auto late2=next.PrepareCopySource(t,{.into=late.down.Get()});CHECK(late2.down.Get()==late.down.Get());
         CHECK(next.ReadBack(late2.res,t.gw,t.gh,pixels));next.CheckMessages();
+        FrontCopies(next,1);
+        if(next.Supports4x(kBgra))FrontCopies(next,4);
         std::printf("PASS %llu checks: production copy/filter/readback equality, alpha, format/identity/scale changes, row padding, exact-size replacement, failed-admission retry, in-flight retirement, MSAA and independent late scratch\n",static_cast<unsigned long long>(checks));
         return 0;
     } catch(const std::exception& error) {std::fprintf(stderr,"FAIL: %s\n",error.what());return 1;}

@@ -56,6 +56,7 @@ static std::string Table() {
         "\ngameplay_blur="+std::to_string(TrialGameplayBlur)+
         "\nframe_ghosting="+std::to_string(TrialFrameGhosting)+
         "\nfirst_person_body="+std::to_string(TrialFirstPersonBody)+
+        "\niron_sights="+std::to_string(TrialIronSights)+
         "\nhd_ui="+std::to_string(TrialHdUi)+"\nreticle_scale="+std::to_string(TrialReticleScale)+
         "\nweapon_fov_scale="+std::to_string(TrialWeaponFovScale)+"\nfmv_scale="+std::to_string(TrialFmvScale)+
         "\nplayer2_field_of_view="+std::to_string(TrialPlayer2FieldOfView)+
@@ -170,6 +171,7 @@ int main() {
     CheckFrameGhostingMigration();
     assert(!TrialWorldTextures&&!trial_graphics::WorldTextures());
     assert(!TrialHdUi&&!trial_graphics::HdUi()&&!trial_graphics::Snapshot().hd_ui);
+    assert(!TrialIronSights&&!trial_graphics::IronSights()&&!trial_graphics::Snapshot().iron_sights);
     assert(TrialReticleScale==100&&trial_graphics::ReticleScale()==100);
     assert(TrialWeaponFovScale==100&&trial_graphics::WeaponFovScale()==100);
     assert(TrialFmvScale==0&&trial_graphics::FmvScale()==0&&trial_graphics::Snapshot().fmv_scale==0);
@@ -196,6 +198,7 @@ int main() {
     draft.gameplay_blur=false;assert(trial_graphics::GameplayBlur());
     draft.frame_ghosting=false;assert(trial_graphics::FrameGhosting());
     assert(trial_graphics::FirstPersonBody()&&draft.first_person_body);draft.first_person_body=false;
+    draft.iron_sights=true;assert(!TrialIronSights&&!trial_graphics::IronSights());
     assert(trial_graphics::Apply(draft,message));
     assert(app::display_posts==1&&app::settings.render_percent==150&&app::settings.aniso==16);
     assert(app::settings.fps_cap==120&&!app::settings.vsync&&app::settings.join_ip=="retained");
@@ -214,10 +217,12 @@ int main() {
     assert(saved.find("gameplay_blur=0")!=std::string::npos&&!trial_graphics::GameplayBlur());
     assert(saved.find("frame_ghosting=0")!=std::string::npos&&!trial_graphics::FrameGhosting());
     assert(saved.find("first_person_body=0")!=std::string::npos&&!trial_graphics::FirstPersonBody());
+    assert(saved.find("iron_sights=1")!=std::string::npos&&trial_graphics::IronSights());
     trial_graphics::Initialize();assert(!trial_graphics::Snapshot().death_convulsions&&!trial_graphics::DeathConvulsions());
     assert(!trial_graphics::Snapshot().gameplay_blur&&!trial_graphics::GameplayBlur());
     assert(!trial_graphics::Snapshot().frame_ghosting&&!trial_graphics::FrameGhosting());
     assert(!trial_graphics::Snapshot().first_person_body&&!trial_graphics::FirstPersonBody());
+    assert(trial_graphics::Snapshot(1).iron_sights&&trial_graphics::IronSights());
     assert(saved.find("msaa_samples=4")!=std::string::npos&&trial_graphics::MsaaSamples()==4);
     assert(saved.find("ragdoll_amount=2")!=std::string::npos&&!trial_graphics::SceneryLighting()&&!trial_graphics::CharacterLighting());
     assert(trial_graphics::CharacterQuality()==1&&trial_graphics::RagdollMode()==2);
@@ -238,8 +243,9 @@ int main() {
     draft.fmv_scale=0;
     draft.death_convulsions=true;
     draft.gameplay_blur=true;
-    draft.frame_ghosting=true;
+    draft.frame_ghosting=true;draft.iron_sights=false;
     assert(!trial_graphics::Apply(draft,message));app::fail_save=false;
+    assert(TrialIronSights&&trial_graphics::IronSights()&&trial_graphics::Snapshot().iron_sights);
     assert(Read()==saved&&app::settings.width==before.settings.width&&TrialAspectRatio==before.aspect);
     assert(!TrialDeathConvulsions&&!trial_graphics::DeathConvulsions()&&!trial_graphics::Snapshot().death_convulsions);
     assert(!TrialGameplayBlur&&!trial_graphics::GameplayBlur()&&!trial_graphics::Snapshot().gameplay_blur);
@@ -311,6 +317,14 @@ int main() {
         const unsigned posts=app::display_posts;
         assert(trial_graphics::Apply(draft,message));
         assert(TrialHdUi==enabled&&trial_graphics::HdUi()==enabled&&app::display_posts==posts);
+    }
+    for(bool enabled:{false,true,false}){
+        draft=trial_graphics::Snapshot(1);draft.iron_sights=enabled;
+        const unsigned posts=app::display_posts;
+        assert(trial_graphics::Apply(draft,message,1)&&app::display_posts==posts);
+        assert(TrialIronSights==enabled&&trial_graphics::IronSights()==enabled);
+        assert(trial_graphics::Snapshot(0).iron_sights==enabled);
+        assert(Read().find(enabled?"iron_sights=1":"iron_sights=0")!=std::string::npos);
     }
     for(unsigned size:{50u,100u,200u}){
         draft=trial_graphics::Snapshot();draft.reticle_scale=size;

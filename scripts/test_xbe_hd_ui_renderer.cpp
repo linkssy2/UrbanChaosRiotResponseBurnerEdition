@@ -100,6 +100,9 @@ static void FillTextureView(const Tex& tx,const TextureDesc&,D3D12_SHADER_RESOUR
 namespace uc_hd_ui {
 static Image first{128,4096,std::vector<uint8_t>(size_t(128)*4096*4,0x6e)};
 static Image second{64,2048,std::vector<uint8_t>(size_t(64)*2048*4,0x97)};
+static std::vector<Image> icons;
+Statistics Stats(){return {2+icons.size()};}
+const Image* Hud(size_t i){return i==0?nullptr:i==1?&first:&icons.at(i-2);}
 static const Image* selected=&first;
 static unsigned matches=0;static size_t matched_bytes=0;
 const Image* Match(uint32_t w,uint32_t h,uint32_t f,const uint8_t* p,size_t n){
@@ -134,6 +137,7 @@ public:
     void RetireHdUi(Tex&);
     void MatchHdUi(Tex&,const TextureDesc&,const FormatInfo&,const uint8_t*,uint32_t);
     ID3D12Resource* BindHdUi(Tex&,DrawTextures&,int);
+/* PRODUCTION_HUD_FIELDS */
     void MatchWorld(Tex&,const TextureDesc&,const FormatInfo&,const uint8_t*,uint32_t){CHECK(!world_textures_available);}
     ID3D12Resource* BindWorld(Tex&,DrawTextures&,int){CHECK(!world_textures_available);return nullptr;}
     ID3D12Resource* BindGuestTexture(const State&,int,const TextureDesc&,const FormatInfo&,DrawTextures&);
@@ -147,7 +151,36 @@ public:
 };
 /* PRODUCTION_METHODS */
 
+static void Warmup(){
+    // A non-HUD item and a large atlas precede the eligible icons.
+    uc_hd_ui::icons.assign(100,uc_hd_ui::Image{1,1,{1,2,3,4}});
+    {
+        D3D12Backend b;Extension ext;
+        b.WarmHud();CHECK(!b.uploads);
+        trial_graphics::enabled=true;b.ext_=&ext;b.WarmHud();CHECK(!b.uploads);
+        b.ext_=nullptr;b.WarmHud();CHECK(b.uploads==96&&b.hud_count_==96);
+        DrawTextures stages;Tex tx;tx.hd_ui_image=&uc_hd_ui::icons[95];
+        trial_graphics::enabled=false;CHECK(!b.BindHdUi(tx,stages,0)&&!tx.hd_ui_res);
+        trial_graphics::enabled=true;auto* icon=b.BindHdUi(tx,stages,0);
+        CHECK(icon&&icon==b.hud_[95].resource.Get()&&b.uploads==96);
+        b.RetireHdUi(tx);b.frame.garbage.clear();tx.hd_ui_image=&uc_hd_ui::icons[95];
+        CHECK(b.BindHdUi(tx,stages,0)==icon&&b.uploads==96);
+        b.RetireHdUi(tx);tx.hd_ui_image=&uc_hd_ui::icons[96];
+        CHECK(b.BindHdUi(tx,stages,0)!=icon&&tx.hd_ui_res&&b.uploads==97);
+    }
+    uc_hd_ui::icons.assign(33,uc_hd_ui::second); // 512 KiB each
+    {
+        D3D12Backend b;b.WarmHud();CHECK(b.uploads==32&&b.hud_count_==32);
+        D3D12Backend retry;failed_creations=1;retry.WarmHud();
+        CHECK(!retry.hud_count_&&!retry.uploads);
+        DrawTextures stages;Tex tx;tx.hd_ui_image=&uc_hd_ui::icons.front();
+        CHECK(retry.BindHdUi(tx,stages,0)&&retry.uploads==1);
+    }
+    uc_hd_ui::icons.clear();trial_graphics::enabled=false;
+}
+
 int main(){
+    Warmup();
     D3D12Backend b;State state;TextureDesc d;FormatInfo fi;DrawTextures stages;
     auto bind=[&]{return b.BindGuestTexture(state,0,d,fi,stages);};
     auto* original=bind();CHECK(original&&uc_hd_ui::matches==1&&b.original_uploads==1&&b.uploads==0);

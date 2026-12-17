@@ -71,9 +71,9 @@ void Seed(uint32_t enabled=0,uint32_t known=0,bool restricted=false){
     }
     for(unsigned i=0;i<1024;++i)Data()[S-1024+i]=uint8_t(i*17+3);
 }
-void Step(uint64_t epoch=71){
+void Step(uint64_t epoch=71,bool verified_main=false){
     auto c=Context();const auto before=c;_mm_setcsr(0x5f80);
-    TrialCheatsUpdate(c,Data(),epoch);
+    TrialCheatsUpdate(c,Data(),epoch,verified_main);
     assert(!std::memcmp(&c,&before,sizeof c)&&_mm_getcsr()==0x5f80);
 }
 void Parity(){
@@ -132,8 +132,79 @@ void StaleRequests(){
     assert(trial_cheats::Snapshot().identity!=first.identity);
     // Invalid stack does not dispatch any native action or touch state.
     auto current=trial_cheats::Snapshot();assert(trial_cheats::Toggle(0,current));
-    auto c=Context();c.esp=0x10000;TrialCheatsUpdate(c,Data(),71);
+    auto c=Context();c.esp=0x10000;TrialCheatsUpdate(c,Data(),71,false);
     assert(events.empty()&&!trial_cheats::Snapshot().pending&&!(trial_cheats::Snapshot().enabled&1));
+}
+// CAMPAIGN_LIST
+void CampaignUnlocks(){
+    Seed();Put(0x509a60,0);Step(71,true);
+    // New profile with no completion history, using the retail emergency schedule.
+    constexpr unsigned schedule[]={1,2,4,6,8,10};
+    std::memcpy(Data()+0x4e75c0,schedule,sizeof schedule);
+    Put(P+0x14,0);Put(P+0x18,0);
+    for(unsigned i=0;i<17;++i)Put(P+0x88+8*i,0xffffffffu);
+    auto check=[](bool levels,bool terror){
+        auto ctx=Context();auto* base=Data();ctx.eax=P;
+        constexpr unsigned rows=0x620000;
+        Put(ctx.esp+4,rows);
+        sub_0026EF70(ctx,base);
+        assert(ctx.eax==(levels?17u:1u));
+        unsigned missions=0,emergencies=0;
+        for(unsigned i=0;i<ctx.eax;++i){
+            const auto a=Word(rows+i*12),b=Word(rows+i*12+4);
+            assert(base[rows+i*12+8]==1);
+            if(a==0xffffffffu){assert(b==emergencies);++emergencies;}
+            else{assert(a==missions&&b==0xffffffffu);++missions;}
+        }
+        assert(missions==(levels?11u:1u)&&emergencies==(levels?6u:0u));
+        ctx.eax=P;
+        // CAMPAIGN_READ_0026EF9E
+        assert(bool(ctx.ecx&255)==levels);
+        // CAMPAIGN_READ_0026F05B
+        assert(bool(ctx.ecx&255)==levels);
+        // CAMPAIGN_READ_00271615
+        assert(bool(ctx.ecx&255)==terror);
+        // CAMPAIGN_READ_00271628
+        assert(bool(ctx.ecx&255)==levels);
+    };
+    check(false,false);
+    for(unsigned i:{1u,3u}){
+        assert(trial_cheats::Toggle(i,trial_cheats::Snapshot()));Step(71,true);
+        check(true,i==3);
+    }
+    TrialCheatsInvalidate();check(true,true); // Navigate away from the editor.
+    assert(trial_coop::Request());check(false,false);
+    trial_coop::Reset();trial_coop::SetActive(true);check(false,false);
+    trial_coop::Reset();Put(0x509a60,0x605000);Put(0x606020,0x276f0);check(false,false);
+    Put(0x606020,0x276e0);check(true,true);
+    Put(0x509a60,0);Step(71,true);
+    assert(trial_cheats::Toggle(1,trial_cheats::Snapshot()));Step(71,true);check(false,true);
+    assert(trial_cheats::Toggle(3,trial_cheats::Snapshot()));Step(71,true);check(false,false);
+    std::puts("PASS campaign and difficulty reads after leaving Cheats, including multiplayer isolation");
+}
+void MainMenuWithoutMission(){
+    // The settled main menu can precede creation of a mission controller.
+    for(unsigned scene:{0u,1u,2u}){
+        Seed();Put(0x509a60,0);
+        if(scene==0)Put(0x51c4dc,0);
+        if(scene==1)Put(W+4,0);
+        // Scene 2 matches the live frontend with a loaded backdrop and no controller.
+        Step();assert(!trial_cheats::Snapshot().valid);
+        Step(71,true);assert(trial_cheats::Snapshot().valid);
+        for(unsigned i=0;i<trial_cheats::Count;++i){
+            for(unsigned pass=0;pass<2;++pass){
+                assert(trial_cheats::Toggle(i,trial_cheats::Snapshot()));Step(71,true);
+                const auto state=trial_cheats::Snapshot();
+                assert(state.valid&&!state.pending&&state.enabled==(pass?0u:1u<<i));
+                assert(!trial_cheats::CorpseShieldEnabled(Data()));
+            }
+        }
+        assert(trial_cheats::Toggle(0,trial_cheats::Snapshot()));
+        Put(0x509a60,0x605000);Step(71,true);assert(!trial_cheats::Snapshot().enabled);
+        Put(0x606020,0x276f0);Step(71,true);assert(!trial_cheats::Snapshot().valid);
+        Put(0x509a60,0);trial_coop::SetActive(true);Step(71,true);assert(!trial_cheats::Snapshot().valid);
+    }
+    std::puts("PASS main menu toggles before mission creation and stale controller rejection");
 }
 void PermissionAndReset(){
     // Main Menu can toggle native profile flags without a loaded campaign.
@@ -258,6 +329,6 @@ void CheckMultiplayerPolicy(){
 int main(){
     CheckMultiplayerPolicy();
     CheckUnlimitedAmmo();
-    cheat_test::Parity();cheat_test::StaleRequests();cheat_test::PermissionAndReset();cheat_test::CustomOption();
+    cheat_test::CampaignUnlocks();cheat_test::MainMenuWithoutMission();cheat_test::Parity();cheat_test::StaleRequests();cheat_test::PermissionAndReset();cheat_test::CustomOption();
     std::puts("Cheats: profile-shared native toggles, discovery, sound refresh, stale contexts, permissions and reset policy passed");
 }

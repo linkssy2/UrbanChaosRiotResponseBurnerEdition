@@ -47,7 +47,21 @@ static blood_clip::Polygon original_intersect(blood_clip::Polygon a,const blood_
 }
 int main(){
     using namespace blood_clip;
-    auto flat=support([](Point){return true;});assert(flat.size()==1);
+    unsigned flat_probes=0;
+    clip_allocations=0;count_clip_allocations=true;
+    auto flat=support([&](Point){++flat_probes;return true;});
+    count_clip_allocations=false;
+    std::printf("flat floor: %zu allocations, %u probes\n",clip_allocations,flat_probes);
+    assert(flat.size()==1&&flat_probes==145&&clip_allocations<=2);
+    for(unsigned gap=0;gap<64;++gap){
+        const float u=(gap%8+.5f)/8,v=(gap/8+.5f)/8;
+        auto mesh=support([=](Point p){return p.u!=u||p.v!=v;});
+        assert(mesh.size()==65);
+        for(unsigned i=0;i<64;++i)if(i!=gap){
+            auto& cell=mesh[i+(i>gap)];
+            assert(cell.size()==4&&cell[0].u==float(i%8)/8&&cell[0].v==float(i/8)/8);
+        }
+    }
     auto empty=support([](Point){return false;});assert(empty.empty());
     for(float edge:{.1f,.5f,.93f}){
         auto mesh=support([&](Point p){return p.u<=edge;});double area=0;

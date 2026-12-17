@@ -26,7 +26,7 @@ static void GraphicsMenuPublish(TrialMenuContext context={}){
     if(context.kind==1&&regs&&hf_view.epoch&&hf_view.kind==UC_HF_LIST&&
        hf_view.screen==context.screen&&hf_view.owner==context.owner&&
        !(hf_view.source_kind&UC_HF_TRANSITION))
-        TrialCheatsUpdate(*regs,ram,hf_view.epoch);
+        TrialCheatsUpdate(*regs,ram,hf_view.epoch,true);
     else TrialCheatsInvalidate();
     // Same profile storage and widths as original Controller Options factory 276810.
     constexpr uint32_t profile=0x5152d4;

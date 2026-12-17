@@ -53,7 +53,7 @@ bool TrialFrontendTakeContinue(UcHybridFrontendAction& a){
 }
 bool TrialFrontendOwns(uint32_t p,uint32_t k){return (((published.source.kind==TRIAL_HF_CONTROLLER?controller_info_presentation:published.delete_dialog||name_keyboard_mode||(trial_coop::PauseOwner()>=0&&(published.source.source_kind&0x80000000u)))&&TrialFrontendSupported(published))||(queued.kind&&TrialOnlineMenu(published.source)))&&published.source.owner==p&&published.source.kind==k;}
 void TrialGraphicsMenuContext(uint32_t,uint32_t,uint32_t,uint32_t){}
-void TrialCheatsUpdate(X86Context&,uint8_t*,uint64_t){}
+void TrialCheatsUpdate(X86Context&,uint8_t*,uint64_t,bool){}
 void TrialCheatsInvalidate(){}
 struct Draw {uint32_t function,texture,color;float x,y,right,bottom;};
 static std::vector<Draw> draws;

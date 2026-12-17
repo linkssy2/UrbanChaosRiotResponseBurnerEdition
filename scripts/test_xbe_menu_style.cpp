@@ -374,7 +374,7 @@ static const HitRecord* FindGraphicsHit(unsigned index){
     return nullptr;
 }
 static HitRecord GraphicsHit(unsigned index){
-    CHECK(index<23&&index!=12);
+    CHECK(index<23);
     for(unsigned attempt=0;attempt<8;++attempt){
         if(const auto* hit=FindGraphicsHit(index))return *hit;
         GraphicsWheel(attempt==0?100.f:-1.f);
@@ -383,7 +383,6 @@ static HitRecord GraphicsHit(unsigned index){
 }
 static void CheckGraphicsHits(){
     CHECK(hits.size()>5&&hits.size()<26);
-    CHECK(!FindGraphicsHit(12));
     CHECK(std::find(menu_text.begin(),menu_text.end(),trial_language::Ui("Lighting resolution"))==menu_text.end());
     CHECK(std::find(menu_text.begin(),menu_text.end(),trial_language::Ui("Half light shading where supported; depth stays full resolution."))==menu_text.end());
     for(size_t i=hits.size()-3;i<hits.size();++i)CHECK(hits[i].name=="row");
@@ -405,18 +404,17 @@ static void CheckGraphicsScrolling(){
         CHECK(found!=hits.end());const auto hit=*found;
         ClickPoint((hit.a.x+hit.b.x)*.5f,(hit.a.y+hit.b.y)*.5f);
     }
-    CheckGraphicsHits();CHECK(!FindGraphicsHit(0)&&FindGraphicsHit(15)&&FindGraphicsHit(17));
+    CheckGraphicsHits();CHECK(!FindGraphicsHit(0)&&FindGraphicsHit(15)&&FindGraphicsHit(12)&&FindGraphicsHit(17));
     const auto& after=hits[hits.size()-3];
     CHECK(apply.id==after.id&&apply.a.x==after.a.x&&apply.a.y==after.a.y&&apply.b.x==after.b.x&&apply.b.y==after.b.y);
-    for(unsigned row=0;row<23;++row){if(row==12)continue;GraphicsHit(row);CheckGraphicsHits();}
+    for(unsigned row=0;row<23;++row){GraphicsHit(row);CheckGraphicsHits();}
     GraphicsWheel(100);CHECK(FindGraphicsHit(0)&&!FindGraphicsHit(17));
     // Keyboard focus reveals later groups; returning from the footer wraps to Display.
     const auto first=GraphicsHit(0);ClickPoint(first.a.x+2,first.a.y+2);Move(0,0);
-    const unsigned order[]={0,1,2,5,6,7,20,3,4,9,8,21,22,10,19,13,14,15,18,16,17,11};
+    const unsigned order[]={0,1,2,5,6,7,20,3,4,9,8,21,22,10,19,13,14,15,18,12,16,17,11};
     for(unsigned i=1;i<std::size(order);++i){
         Key(ImGuiKey_DownArrow);const auto* hit=FindGraphicsHit(order[i]);
         CHECK(hit&&selections.size()==1&&std::abs(selections[0].y-hit->a.y)<.01f);
-        CHECK(!FindGraphicsHit(12));
     }
     for(unsigned i=0;i<4;++i)Key(ImGuiKey_DownArrow);
     CHECK(FindGraphicsHit(0)&&!FindGraphicsHit(17));
@@ -1058,6 +1056,11 @@ static void CheckCoopSelector(){
             CHECK(r.maximum.y<340*size.height/480.f);
         }
         // Mouse can choose either preview; keyboard and controller retain their own player.
+        Move((hits[0].a.x+hits[1].b.x)*.5f,(hits[0].a.y+hits[0].b.y)*.5f);
+        ImGui::GetIO().AddMouseWheelEvent(0,1);DrawFrame();Settle();
+        CHECK(coop_menu.choice[0]==trial_coop::CharacterCount-1&&coop_menu.choice[1]==0);
+        ImGui::GetIO().AddMouseWheelEvent(0,-1);DrawFrame();Settle();
+        CHECK(coop_menu.choice[0]==0);
         Click(1);CHECK(coop_menu.choice[0]==1&&coop_menu.choice[1]==0);
         const auto second_clock=coop_preview_started[1];
         Key(ImGuiKey_LeftArrow);CHECK(coop_menu.choice[0]==0&&coop_preview_started[1]==second_clock);
@@ -1932,6 +1935,12 @@ static void CheckCheats(){
                 CHECK(PanelOpen()&&settings_page==3&&settings_pause_player==-1);
             };
             open();CHECK(hits.size()==trial_cheats::Count+1);EmptyAction();
+            if(device){
+                Click(0);CHECK(trial_cheats::state.enabled==1);
+                Key(ImGuiKey_Enter);CHECK(!trial_cheats::state.enabled);
+                Key(ImGuiKey_DownArrow);Key(ImGuiKey_Space);CHECK(trial_cheats::state.enabled==2);
+                Key(ImGuiKey_RightArrow);CHECK(!trial_cheats::state.enabled);
+            }
             const auto before=trial_cheats::requests;
             for(unsigned i=0;i<trial_cheats::Count;++i){
                 if(device){const auto r=hits[i];ClickPoint(r.a.x+390*size.width/640.f,(r.a.y+r.b.y)/2);}
@@ -2057,6 +2066,13 @@ static void CheckSize(unsigned width,unsigned height){
     Click(24);CHECK(draft.first_person_body&&!Dirty());
     ChangeSetting(11);Click(23);CHECK(!live.first_person_body&&!Dirty());
     ChangeSetting(11);Click(23);CHECK(live.first_person_body&&!Dirty());
+    CHECK(!draft.iron_sights&&!live.iron_sights);
+    ChangeSetting(12);CHECK(draft.iron_sights&&!live.iron_sights&&Dirty());
+    fail_apply=true;Click(23);fail_apply=false;CHECK(Dirty()&&!live.iron_sights);
+    Click(24);CHECK(!draft.iron_sights&&!Dirty());
+    ChangeSetting(12);Click(23);CHECK(live.iron_sights&&!Dirty());
+    CHECK(trial_graphics::Snapshot(1-settings_player).iron_sights);
+    ChangeSetting(12);Click(23);CHECK(!live.iron_sights&&!Dirty());
     CHECK(draft.frame_ghosting&&live.frame_ghosting);
     ChangeSetting(22);CHECK(!draft.frame_ghosting&&live.frame_ghosting&&Dirty());
     fail_apply=true;Click(23);fail_apply=false;CHECK(Dirty()&&live.frame_ghosting&&live.gameplay_blur);
@@ -2233,7 +2249,9 @@ static void CheckSize(unsigned width,unsigned height){
     pad(8);CHECK(draft_fps!=old_fps);pad(4);CHECK(draft_fps==old_fps);
     for(unsigned i=0;i<11;++i)pad(2); // Display FPS -> Rendering quality's final row.
     pad(8);CHECK(!draft.death_convulsions&&live.death_convulsions&&Dirty());
-    pad(4);CHECK(draft.death_convulsions);pad(2);pad(2);pad(2); // Camera: world FOV -> weapon FOV -> HD UI.
+    pad(4);CHECK(draft.death_convulsions);pad(2);pad(2);pad(2); // World FOV -> weapon FOV -> iron sights.
+    pad(8);CHECK(draft.iron_sights&&!live.iron_sights&&Dirty());
+    pad(4);CHECK(!draft.iron_sights);pad(2); // HD UI.
     const bool old_hd=live.hd_ui;pad(8);CHECK(draft.hd_ui!=old_hd&&live.hd_ui==old_hd&&Dirty());
     pad(2); // Reticle follows HD UI.
     const auto old_reticle=live.reticle_scale;pad(8);
@@ -2241,13 +2259,13 @@ static void CheckSize(unsigned width,unsigned height){
     CHECK(draft.reticle_scale==old_reticle+5&&live.reticle_scale==old_reticle&&Dirty());
     pad(4);CHECK(draft.reticle_scale==old_reticle);
     pad(0,0,255);CHECK(!reticle_page&&PanelOpen());
-    pad(1);pad(1); // Return through HD UI to Weapon FOV.
+    pad(1);pad(1);pad(1); // Return through HD UI and iron sights to Weapon FOV.
     const auto old_weapon=live.weapon_fov;pad(8);
     CHECK(draft.weapon_fov==old_weapon+5&&live.weapon_fov==old_weapon&&Dirty());
     for(unsigned i=0;i<4;++i)pad(1);pad(8);CHECK(draft.world_textures!=live.world_textures);
     for(unsigned i=0;i<8;++i)pad(1);const auto old_fmv=live.fmv_scale;pad(8);
     CHECK(draft.fmv_scale!=old_fmv&&live.fmv_scale==old_fmv&&Dirty());
-    for(unsigned i=0;i<16;++i)pad(2); // All groups, including first-person body -> pinned Apply.
+    for(unsigned i=0;i<17;++i)pad(2); // All groups, including first-person body -> pinned Apply.
     const auto saved=applied;pad(0,255);CHECK(applied==saved+1&&live.hd_ui!=old_hd&&!Dirty());
     pad(0,0,255);CHECK(!PanelOpen());EmptyAction();keyboard_mode=1;
     Publish(levels);pad(0x200);action=Take();CHECK(action.kind==UC_HF_DIFFICULTY);
@@ -2280,7 +2298,7 @@ static void CheckSize(unsigned width,unsigned height){
     TrialFrontendPublish(moving_options);DrawFrame();CHECK(!PanelOpen()&&hits.size()==options.source.count+3);
     TrialFrontendPublish({});DrawFrame();CHECK(hits.empty()&&!TrialGraphicsOpen());
     // Render, effects, world/weapon FOV, FMV scaling, HD, four fog modes, RMB flow, controller Apply.
-    CHECK(applied==before+24);
+    CHECK(applied==before+26);
     std::printf("PASS %ux%u: menu strips, profile targets, typed names, 17 level hits, draft/apply/discard, release gates and stale screen revocation\n",width,height);
 }
 static void CheckHealthOptions(){
@@ -2601,7 +2619,6 @@ static void CheckSettingsHelpLayout(){
                 draft.fmv_scale=variant%3;draft.ragdolls=variant%3;draft_fog_mode=variant;
                 trial_graphics::textures_available=variant!=3;
                 for(unsigned row=0;row<23;++row){
-                    if(row==12)continue;
                     Move(0,0);const auto hit=GraphicsHit(row);
                     Move(hit.a.x+3*sx,hit.a.y+3*sy);CheckSettingsHelpBounds("Burner graphics");
                 }
@@ -2726,7 +2743,7 @@ int main(){
         keyboard_mode=1;
     }
     std::printf("UI totals: input changes=%u, applies=%u, frames=%u\n",input_changes,applied-before_ui,frames);
-    CHECK(input_changes>10&&applied==before_ui+120&&frames>100);
+    CHECK(input_changes>10&&applied==before_ui+5*26&&frames>100);
     CheckHealthOptions();
     CheckPerPlayerSettings();
     CheckOwnedPauseNavigation();
@@ -2770,6 +2787,7 @@ int main(){
     CHECK(std::strcmp(trial_language::Ui("Scene softening when aiming or downed. Shared by both co-op views."),
         "Suaviza la escena al apuntar o quedar abatido. Afecta a ambas vistas cooperativas.")==0);
     CHECK(std::strcmp(trial_language::Ui("Frame ghosting"),"Estelas de imagen")==0);
+    CHECK(std::strcmp(trial_language::Ui("Iron sights"),"Miras de hierro")==0);
     CHECK(std::strcmp(trial_language::Ui("Previous-frame trails in gameplay and cutscenes. Shared by both co-op views."),
         "Estelas del fotograma anterior en partidas y cinem\xc3\xa1ticas. Afecta a ambas vistas cooperativas.")==0);
     CHECK(std::strcmp(trial_language::Ui("Original aspect ratio"),"Proporciones originales")==0);

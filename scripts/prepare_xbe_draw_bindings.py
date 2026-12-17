@@ -10,6 +10,14 @@ from prepare_xbe_perf import once, function
 from prepare_xbe_prompt_handoff import between
 
 MARKER = 'UC_EXACT_DRAW_BINDINGS'
+# The Guide picture preparer adds a forward declaration before the backend class.
+# Anchor on the preceding type so finalize() can still reverse the exact insertion.
+GUEST_EXTENT = '''struct GuestExtent {
+    uint32_t w;
+    uint32_t h;
+};
+
+'''
 STRUCT = '''// UC_EXACT_DRAW_BINDINGS: actual state of this command list, never guest-state hashes.
 struct DrawBinds {
     ID3D12PipelineState* pso = nullptr;
@@ -80,9 +88,9 @@ REPLACEMENTS = [
         ('DrawConstants& c, bool analytic_fog) {', 'DrawConstants& c, bool analytic_fog, uint64_t vsc_revision) {'),
         ('    UploadConstants(s, sh, k, stages, size, c, analytic_fog);',
          '    UploadConstants(s, sh, k, stages, size, c, analytic_fog, vsc_revision);'),
-        ('class D3D12Backend final : public Backend, public Context {',
-         STRUCT + 'class D3D12Backend final : public Backend, public Context {'),
-        ('    uint32_t last_texture_slot_=0;', '    uint32_t last_texture_slot_=0;\n' + FIELDS.rstrip()),
+        (GUEST_EXTENT, GUEST_EXTENT + STRUCT),
+        ('    uint32_t TextureViewSlots(const DrawTextures& stages);',
+         '    uint32_t TextureViewSlots(const DrawTextures& stages);\n' + FIELDS.rstrip()),
         ('    ID3D12GraphicsCommandList* List() override { return cl_.Get(); }',
          '    ID3D12GraphicsCommandList* List() override { InvalidateDrawState(); return cl_.Get(); }'),
         ('    void Unbind() override { bound_rt_ = bound_ds_ = nullptr; }',
@@ -285,12 +293,25 @@ REPLAY_ADVANCE = '''                // Zero disables the shortcut after overflow
                 if (vsc_changed && vsc_revision_) ++vsc_revision_;
 '''
 THREAD_REPLACEMENTS = [
+    # Keep constant-size comparisons at the caller. Only a changed block
+    # pays for growing and populating the command stream.
+    ('    void Delta(const void* field, const void* value, size_t n) {',
+     '    __forceinline void Delta(const void* field, const void* value, size_t n) {'),
+    ('''        std::memcpy(sent, value, n);
+        uint32_t head[2] = {uint32_t(At(sent_, field)), uint32_t(n)};''',
+     '''        SendDelta(sent, value, n);
+    }
+
+    void SendDelta(uint8_t* sent, const void* value, size_t n) {
+        std::memcpy(sent, value, n);
+        uint32_t head[2] = {uint32_t(At(sent_, sent)), uint32_t(n)};'''),
     ('    void Draw(' + DRAW_ARGUMENTS + ') override {',
      '    void Draw(' + DRAW_ARGUMENTS + ', uint64_t = 0) override {'),
     ('                uint8_t* s = reinterpret_cast<uint8_t*>(&state_);',
      '                uint8_t* s = reinterpret_cast<uint8_t*>(&state_);\n' + REPLAY_REVISION.rstrip()),
     ('                    std::memcpy(s + head[0], p + 8, head[1]);',
-     '                    std::memcpy(s + head[0], p + 8, head[1]);\n' + REPLAY_OVERLAP.rstrip()),
+     '                    if (head[1] == 64) std::memcpy(s + head[0], p + 8, 64);\n'
+     '                    else std::memcpy(s + head[0], p + 8, head[1]);\n' + REPLAY_OVERLAP.rstrip()),
     ('                if (c.vs >= 0) state_.vs = b.vs[size_t(c.vs)];',
      REPLAY_ADVANCE + '                if (c.vs >= 0) state_.vs = b.vs[size_t(c.vs)];'),
     ('case Op::Draw: inner_->Draw(state_, c.a, c.b, c.c, c.d ? data : nullptr); break;',

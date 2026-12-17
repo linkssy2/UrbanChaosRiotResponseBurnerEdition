@@ -1,11 +1,13 @@
 // Offline pixels from production ImGui triangles and the user's original models.
 #include "xbe_coop_preview.h"
+#include "xbe_coop.h"
 #include "xbe_frontend_fonts.h"
 #include "xbe_hd_ui.h"
 #include "kernel/disc.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <chrono>
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
@@ -21,7 +23,7 @@ const Disc::Entry* Disc::Find(std::string_view)const{return nullptr;}
 bool Disc::Load(std::string_view,std::vector<uint8_t>&)const{return false;}
 }
 namespace {
-constexpr unsigned width=1600,height=900;
+constexpr unsigned width=7*320,height=12*450;
 using Pixel=std::array<float,4>;
 float Edge(ImVec2 a,ImVec2 b,ImVec2 p){return (p.x-a.x)*(b.y-a.y)-(p.y-a.y)*(b.x-a.x);}
 Pixel Sample(const unsigned char* atlas,int w,int h,ImVec2 uv){
@@ -72,7 +74,11 @@ bool Write(const std::filesystem::path& path,const std::vector<Pixel>& pixels){
 int main(int argc,char** argv){
     CHECK(argc==3);ImGui::CreateContext();auto& io=ImGui::GetIO();io.IniFilename=nullptr;
     io.DisplaySize={float(width),float(height)};io.DeltaTime=1.f/60;io.BackendFlags|=ImGuiBackendFlags_RendererHasVtxOffset;
+    using Clock=std::chrono::steady_clock;
+    auto started=Clock::now();
     CHECK(trial_coop_preview::Initialize(io.Fonts,std::filesystem::path(argv[1])));
+    const auto initialized=Clock::now();
+    std::printf("initialize_us=%lld\n",static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(initialized-started).count()));
     const int preview_rects=io.Fonts->CustomRects.Size;ImFont *body=nullptr,*title=nullptr;
     CHECK(TrialLoadFrontendFonts(io.Fonts,std::filesystem::path(argv[1]),body,title));
     CHECK(uc_hd_ui::Ready()&&uc_hd_ui::Font("medium")&&uc_hd_ui::Font("large")&&uc_hd_ui::Buttons());
@@ -110,21 +116,22 @@ int main(int argc,char** argv){
     }
     std::printf("production original/HD font coexistence: %zu font/icon rectangles, %zu pixels bytes preserved\n",saved.size(),saved_bytes);
     io.Fonts->SetTexID((ImTextureID)(intptr_t)1);
+    started=Clock::now();
     ImGui::NewFrame();ImGui::SetNextWindowPos({0,0});ImGui::SetNextWindowSize(io.DisplaySize);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});
     ImGui::Begin("original co-op meshes",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoBackground|ImGuiWindowFlags_NoSavedSettings);
-    const char* names[]={"T-Zero","Avenger","Banger","Magnum","Prophet"};
-    for(unsigned row=0;row<2;++row)for(unsigned character=0;character<5;++character){
-        const ImVec2 minimum{10.f+character*320,36.f+row*450},maximum{310.f+character*320,440.f+row*450};
+    for(unsigned row=0;row<2;++row)for(unsigned character=0;character<42;++character){
+        const ImVec2 minimum{10.f+(character%7)*320,36.f+(row*6+character/7)*450},maximum{310.f+(character%7)*320,440.f+(row*6+character/7)*450};
         auto* draw=ImGui::GetWindowDrawList();
         draw->AddRectFilled({minimum.x,minimum.y-26},maximum,IM_COL32(25,31,31,255));
         hd_selected=row!=0;
-        char label[80];std::snprintf(label,sizeof(label),"%s / %s",names[character],row?"45 DEG / HD":"FRONT / ORIGINAL");
+        char label[80];std::snprintf(label,sizeof(label),"%s / %s",trial_coop::CharacterName(character),row?"45 DEG / HD":"FRONT / ORIGINAL");
         draw->AddText(TrialFrontendFontForUi(body),14.f,{minimum.x+8,minimum.y-20},IM_COL32(235,238,232,255),label);
         const auto& uv=confirm_uv[row];draw->AddImage(io.Fonts->TexID,{maximum.x-23,minimum.y-23},{maximum.x-3,minimum.y-3},{uv[0],uv[1]},{uv[2],uv[3]});
         CHECK(trial_coop_preview::Draw(character,minimum,maximum,row?2.5:0));
     }
     ImGui::End();ImGui::PopStyleVar();ImGui::Render();
+    std::printf("submit_us=%lld\n",static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-started).count()));
     std::vector<Pixel> pixels(size_t(width)*height,Pixel{.035f,.045f,.045f,1});
     unsigned triangles=0;
     for(const auto* list:ImGui::GetDrawData()->CmdLists)for(const auto& command:list->CmdBuffer){
@@ -136,15 +143,15 @@ int main(int argc,char** argv){
         }
     }
     CHECK(triangles>1000);
-    for(unsigned row=0;row<2;++row)for(unsigned character=0;character<5;++character){
+    for(unsigned row=0;row<2;++row)for(unsigned character=0;character<42;++character){
         unsigned covered=0;
-        for(unsigned y=36+row*450;y<440+row*450;++y)for(unsigned x=10+character*320;x<310+character*320;++x){
+        for(unsigned y=36+(row*6+character/7)*450;y<440+(row*6+character/7)*450;++y)for(unsigned x=10+(character%7)*320;x<310+(character%7)*320;++x){
             const auto& p=pixels[size_t(y)*width+x];
             covered+=std::abs(p[0]-25.f/255)+std::abs(p[1]-31.f/255)+std::abs(p[2]-31.f/255)>.02f;
         }
-        CHECK(covered>1000);std::printf("%s %s: %u model pixels\n",names[character],row?"quarter":"front",covered);
+        CHECK(covered>1000);std::printf("%s %s: %u model pixels\n",trial_coop::CharacterName(character),row?"quarter":"front",covered);
     }
     CHECK(Write(std::filesystem::path(argv[2]),pixels));
-    std::printf("original co-op models: %u ImGui triangles, %dx%d atlas, all five front/quarter views -> %s\n",triangles,aw,ah,argv[2]);
+    std::printf("original co-op models: %u ImGui triangles, %dx%d atlas, all 42 front/quarter views -> %s\n",triangles,aw,ah,argv[2]);
     trial_coop_preview::Reset();ImGui::DestroyContext();
 }

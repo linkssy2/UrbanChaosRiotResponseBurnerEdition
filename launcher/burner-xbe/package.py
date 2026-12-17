@@ -11,7 +11,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-VERSION = '0.4.1'
+VERSION = '0.4.2'
 SDK = REPO / 'build/upstream-review-xboxxbe-20261014'
 RUNTIME_NAME = 'UrbanChaosXbeTrial.exe'
 RUNTIME_FILES = (RUNTIME_NAME, 'zlib1.dll', 'libusb-1.0.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
@@ -33,6 +33,46 @@ FFMPEG = REPO / '.tools/ffmpeg-8.1.2'
 # generated locally from the user's disc and is never included in a download.
 COOP_ASSETS = {'version': 1, 'size': 1606745,
                'sha256': '7df81831efc154165a1c6a05d340f24978216e3e6ba12b408bee2215b174781f'}
+# Ordered like coop_assets.SKINS. Only source names, sizes and digests ship.
+COOP_SKINS = [
+    ['1-01.ent', 212438, 'fa9662997127d0a779109ef33b757c29251ad227e8b2e3298abde0f02d1efd58'],
+    ['11-01.ent', 261619, 'b72b8fa093e19ed9428a536a78167961168e2843300d6fbe8909400b7f0ad2e9'],
+    ['11-01.ent', 257353, 'c582b307839dd9902349fea86c2d889e3cb255f22f4702cc808b5e0d17912bd7'],
+    ['1-01.ent', 231653, '11487f35838196b5314da88e889581da725cabfa35c99161dce2825a2eb4e2bd'],
+    ['12-01.ent', 231613, '93f1fd664e95dfeced175d8afabfaf2ca997f0405a1049431d7600f97c8c1376'],
+    ['21-01.ent', 259668, '0ae9b8533e314653844f51ba3ecd39cba1f14e90c821168881866b0a09799f01'],
+    ['6-01.ent', 239572, 'df4e8fe8cc790ceb1a376bbd96ed4e16ff9a83583373f315420809347aaefd0d'],
+    ['6-01.ent', 204013, '5c36eac00a91e475977778b3b412dfdd81700a908f8d658d40f7736ced13cb0f'],
+    ['1-01.ent', 198656, '815ff10303638acb3a52539687e0f0418e801b37564560d0dc21ac665c07df82'],
+    ['4-01.ent', 215375, '1df8d1576bc3f78beef5f15d781659cfc27b7e2c673392c754aae3a21907d99e'],
+    ['5-01.ent', 233957, '675204e2c7ce4cb10a4af21da13e2a3fdce758f3623aca45b6a725b0b5ecbca9'],
+    ['8-01.ent', 255112, '2b79dc3076395da9e839c59857959033e09ecd9648466eb1571b44ed90180c3d'],
+    ['2-01.ent', 210780, '716982480bc781004721681801625abcdbf2e841b1ea67ef8961afe9ca3cea25'],
+    ['9-01.ent', 168302, '753212256efef6f983a3bc0fbb944a0349554136ee59ace021ac635ba24cdbf0'],
+    ['46-01.ent', 207035, '954d3ad1479db458197aa4f792333324f4665edad7d67668ac3cd45ff3a6c55f'],
+    ['21-01.ent', 213116, 'cce5b826098b28f11a27db79e143cf6654f8c052ec7d74c388c55f3e827f7f8b'],
+    ['11-01.ent', 217537, 'b5f3f9ac5c1259d2a6fbb25d71fb2d64f515a32daf17c218a4b0731ee62c5b99'],
+    ['8-01.ent', 196983, 'd74a210e0c09379fdb83ee96f1d7a578d304a15b1bf421f6838405860af9a53d'],
+    ['13-01.ent', 235809, '226c514a4b698ce32947b3898271a45cdcafeca1b3e3e63eed23911e17138fa9'],
+    ['2-01.ent', 234287, 'bf4893a07af311d08d996d0aa5ec99b9bf698145aa98a71c200c3bf3ce8c1d6b'],
+    ['11-01.ent', 220466, 'cdc2c81ca44bca83cb39a89360adfe8866a2467e6ef4f8dfeca0f0a8bcda48ab'],
+    ['21-01.ent', 254116, '236aabce4d14c9b1c969f1a2ef49f9f27cc7b8560f6bf22f4f6a677d4caa2ade'],
+    ['11-01.ent', 283244, '0ab12cd359a57571a838a77ad204cfa57533a2f0bbcc3b23786f8cbb3550eb55'],
+    ['11-01.ent', 252136, '5d6ec8d813338fbde9dd657af3c145b50ce127fb7fb3dc62586b963b816751bc'],
+    ['11-01.ent', 252679, 'c25f55e0e696e6c66dcdb42b851ff9198d64b8be5f4bfc3e259bd03c2d334629'],
+    ['12-01.ent', 213018, '672c3c8b1682c9f42bcd7fd53662a673def0aaad2fc9a3faffc0b11820baf85c'],
+    ['24-01.ent', 289095, '0e24fc8e1c2f784880306350990a77ddb53a34978a38d8af52989a54565ec50d'],
+    ['24-01.ent', 237114, 'b0f0e01cb0ad677f2815f3cc620564a3ab9d0881212c7258ddeab06f0f1aab4d'],
+    ['13-01.ent', 268145, 'ca82574e9a78abea8606f2513954a73ad53f94c13590e9626ed0ba3d8f678bc2'],
+    ['1-01.ent', 221570, '6dcc5dd7ab0249221e8133f5fa1686a7458a423a390100415e8551aaf8b9ad6a'],
+    ['3-01.ent', 222996, '80048503d48e0e7e52894b7a84c6b375a387d086064f3343dc4e6e1c60e50e14'],
+    ['11-01.ent', 221797, 'db6e2893f3560b0ec9159429050ced30cac59af1446458f2eb4e5a814f1ac5de'],
+    ['13-01.ent', 228563, '1abc7fcc29b3439627807d658327307ee3902ea1ce858786a82f6678eeae7c2d'],
+    ['4-01.ent', 224461, '19039e355331e54d67b8f6cc2ae9c493dc7c6388e8e6873ae629cedb23fe2690'],
+    ['1-01.ent', 251295, '946cd20a47eef3dcf4b6e596ee2c4be6143b5e1c9c48f094f982ed325c82765f'],
+    ['1-01.ent', 213110, '58993447c49790947350038ff76d235bc2e44c3313fca3d91cacde5400e82a59'],
+    ['1-01.ent', 264582, 'b6665c0de350ec104b67ed0da21b29581583a875f133f841f4a5a3fd13e6564a'],
+]
 COOP_TURRETS = {
     'coop_turrets03': {'version': 1, 'size': 69886,
                        'sha256': '6e7205c9422dbab63ee8b5b943f81123edbe958b62f4ef228f996942f7601e4c'},
@@ -324,6 +364,8 @@ def audit(package, allowlist, require_launchers=True):
         if (any(not valid_hash(value) for value in spanish.values()) or
                 spanish != expected_spanish):
             raise ValueError('Bundled Spanish identity changed')
+    if 'coop_skins' in info and ('coop_assets' not in info or info['coop_skins'] != COOP_SKINS):
+        raise ValueError('Co-op skin recipe identity changed')
     if 'coop_assets' in info and (not isinstance(info['coop_assets'], dict) or
             type(info['coop_assets'].get('version')) is not int or
             type(info['coop_assets'].get('size')) is not int or info['coop_assets'] != COOP_ASSETS):
@@ -396,7 +438,7 @@ def assemble(runtime, expected_sha256, output, shader_seed=None):
     (output / 'tools/python/python312._pth').write_text('python312.zip\n.\n..\n')
     info = {'version': VERSION, 'files': {
         name: sha(plan['runtime/' + name]) for name in RUNTIME_FILES}, 'artwork': artwork,
-        'shader_seed': seed, 'spanish': spanish, 'coop_assets': COOP_ASSETS, **COOP_TURRETS,
+        'shader_seed': seed, 'spanish': spanish, 'coop_assets': COOP_ASSETS, 'coop_skins': COOP_SKINS, **COOP_TURRETS,
         'coop_injection': COOP_INJECTION, 'corpse_shield': CORPSE_SHIELD}
     (output / 'tools/runtime-manifest.json').write_text(json.dumps(info, indent=2) + '\n')
     (output / 'licenses/DEPENDENCIES.txt').write_text(

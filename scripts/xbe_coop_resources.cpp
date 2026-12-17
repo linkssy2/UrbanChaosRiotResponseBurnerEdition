@@ -16,6 +16,7 @@
 namespace {
 thread_local bool loading=false;
 thread_local unsigned loaded=0;
+thread_local const char* pending_skin=nullptr;
 thread_local unsigned effects_seen=0;
 constexpr const char* roots[]={
     "assets_characters\\cha_multiplayer\\cha_multiplayer_tzero\\cha_multiplayer_tzero_skin.amf",
@@ -97,7 +98,7 @@ void TrialCoopPreload(X86Context& c,uint8_t* b){
     if(!TrialGuestReadable(scratch-0x6000,0x6040))return;
     struct Restore {
         X86Context& ctx;X86Context original;unsigned csr;
-        ~Restore(){ctx=original;_mm_setcsr(csr);loading=false;}
+        ~Restore(){pending_skin=nullptr;ctx=original;_mm_setcsr(csr);loading=false;}
     } restore{c,c,_mm_getcsr()};
     loading=true;_mm_setcsr(0x1f80);
     // The ordinary LST loader resolves resources and closes its archive before
@@ -107,6 +108,21 @@ void TrialCoopPreload(X86Context& c,uint8_t* b){
         kernel::CallGuest(c,0x54b70,{scratch});
     }
     if(loaded!=all_roots||effects_seen!=all_effects)return;
+    // Only the selected campaign bodies enter the guest resource registry.
+    if(trial_coop::Requested())for(unsigned slot=0;slot<2;++slot){
+        const unsigned choice=unsigned(trial_coop::Selected(slot));
+        if(choice<trial_coop::FirstSkin||(slot&&choice==unsigned(trial_coop::Selected(0))))continue;
+        if(choice>=trial_coop::CharacterCount)return;
+        const auto& skin=trial_coop::Skins[choice-trial_coop::FirstSkin];
+        std::error_code error;
+        const auto path=kernel::ResolvePath(std::string("D:\\")+skin.archive+".lst",0);
+        const auto size=std::filesystem::file_size(path,error);
+        if(error||size<0xc8||size>16*1024*1024)return;
+        pending_skin=skin.model;
+        std::memcpy(b+scratch,skin.archive,std::strlen(skin.archive)+1);c.esp=scratch;
+        kernel::CallGuest(c,0x54b70,{scratch});
+        if(pending_skin)return;
+    }
     // Particle files use the original extension callback, whose AL=1 only says
     // it recognized the extension. Require actual parsed entries after the LST
     // closes, using the same registry lookup as 23DF30 before its dereference.
@@ -125,6 +141,7 @@ void TrialCoopResourceLoaded(const X86Context& c,const uint8_t* b){
     if(!loading||!b||!TrialGuestReadable(c.esp,0x18))return;
     // 8DB16 follows platform GetResource; 2A7B50's name/flags record is at +0x10.
     const uint32_t name=Read(b,c.esp+0x10);
+    if(pending_skin&&TrialGuestReadable(c.eax,4)&&SameName(b,name,pending_skin))pending_skin=nullptr;
     if(TrialGuestReadable(c.eax,4))
         for(unsigned i=0;i<std::size(roots);++i)
             if(SameName(b,name,roots[i]))loaded|=1u<<i;
@@ -135,7 +152,10 @@ TrialCoopArmsScope::TrialCoopArmsScope(const X86Context& c,uint8_t* b){
     if(!trial_coop::Requested()||!trial_coop::ResourcesReady()||!b||
        !TrialGuestReadable(c.ecx,0x36c)||Read(b,c.ecx)!=0x46fbe8u)return;
     const uint32_t slot=Read(b,c.ecx+0x368);
-    if(slot>=2||trial_coop::Selected(slot)==trial_coop::Character::TZero)return;
+    if(slot>=2)return;
+    const unsigned choice=unsigned(trial_coop::Selected(slot));
+    if(!choice||choice>=trial_coop::CharacterCount)return;
+    if(choice>=trial_coop::FirstSkin&&!trial_coop::Skins[choice-trial_coop::FirstSkin].burner_arms)return;
     // C87B0 consumes this name synchronously only when creating the arms.
     base_=b;original_=Read(b,0x51be00);Write(b,0x51be00,0x45bf50);
 }

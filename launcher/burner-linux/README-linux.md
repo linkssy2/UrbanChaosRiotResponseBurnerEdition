@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.4.1
+# Urban Chaos: Riot Response - Burner Edition 0.4.2
 ## Experimental Linux / Proton Package
 
 RecompLauncher can run the bundled Windows setup/play entry point through its
@@ -12,12 +12,17 @@ Windows and Linux/Proton use the same runtime, installation recipes and optional
 HD texture pack. These setup changes have automated checks; live Linux testing
 of this build remains pending.
 
-## Updating from v0.3
+## What's new in 0.4.2
 
-Install the offered 0.3.1 compatibility update first, reopen the launcher, then
-check for updates again to install 0.4. This fixes the old launcher version
-comparison; both steps preserve your saves, settings and installed game files.
-New installations can download 0.4 directly.
+Both packages include the same Westside Canals performance changes, 42 local
+co-op character choices, Cheats fixes and optional Iron sights setting.
+See the [shared release guide](README.md#this-update) for details.
+
+## Updating
+
+From 0.4 or 0.4.1, update directly to 0.4.2. From 0.3, install the offered
+0.3.1 compatibility update first, reopen the launcher and check again.
+For a new installation, download the current package directly.
 
 Use the standalone launcher's update action or `./burner.sh update`.
 RecompLauncher-managed installations use RecompLauncher's updater.
@@ -37,19 +42,21 @@ Steam shortcut/Proton prefix. No separate RecompLauncher archive is required.
 
 QUICK START THROUGH STEAM (RECOMMENDED)
 You need Linux x86-64, Steam, an installed Proton version, working Vulkan drivers
-and your supported original Xbox disc image. On Steam Deck, use Desktop Mode.
+and a supported original Xbox disc image or extracted game folder. On Steam
+Deck, use Desktop Mode.
 
 1. Extract the complete Linux package into a writable folder. Keep tools,
    runtime, assets and licenses together. Do not run from inside the archive.
-2. For automatic first-time setup, put ONE supported Xbox ISO/XISO in assets/.
-   Keep the ISO in that location: this mode reads original files from the disc
-   image during play. Setup still verifies it and prepares the required files.
+2. For direct ISO mode, put ONE supported Xbox ISO/XISO in assets/ and keep
+   it there for play. For an extracted game folder, leave assets/ empty.
 3. Add tools/python/python.exe as a Non-Steam Game. Show all files if necessary.
    Name the shortcut Urban Chaos - Burner Edition. Set its Start In field to
    the extracted package folder, enclosed in double quotes.
 4. In Properties > Compatibility, enable the compatibility-tool override and
    choose your installed Proton version. Experimental is optional, not required.
-5. Set Launch Options to:
+5. If you have an extracted game folder, run **Import an extracted game folder**
+   under **Select Game** below once. The import finishes and exits. Then, for
+   both installation types, set the normal Launch Options to:
 
    -B "tools/import_game.py" launch --interactive
 
@@ -63,9 +70,9 @@ not replace it. If there is more than one image in assets/, choose explicitly
 using the commands below. Both supported whole-disc and XISO layouts work;
 renaming an unsupported image does not make it compatible.
 
-## Select Game: Three Setup Choices
+## Select Game: Four Setup Choices
 Temporarily replace Launch Options with ONE command below, press Play and wait
-for completion. Then restore the normal launch command from step 5.
+for completion. Restore the normal launch command from step 5 and press Play again.
 Paths are relative to the package folder unless an absolute path is supplied.
 Always put paths containing spaces in double quotes.
 
@@ -80,6 +87,12 @@ Import once:
 
 Copies the original game files into the installation. You may remove the ISO
 after successful setup. Existing saves, settings and compatible add-ons remain.
+
+Import an extracted game folder:
+  -B "tools/import_game.py" import-folder --folder "path/to/extracted game" --cancel ".cancel-import-folder" --interactive
+
+Replace the example path with the folder containing Default.xbe. You can
+play and update without the source folder or ISO after a successful import.
 
 Use Existing Install:
   -B "tools/import_game.py" use-installation --installation "../Previous Burner Edition" --interactive

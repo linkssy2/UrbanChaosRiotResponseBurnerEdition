@@ -122,9 +122,12 @@ void Check(uint32_t topology, uint32_t count) {
         Rejected(bad, bytes, 65536, count);
     }
     if (count < 316) {
-        auto bad = packet;
-        bad[bytes - 8] = 1; // NOP padding must remain zero; only the last dword is mutable.
-        Rejected(bad, bytes, 65536, count);
+        const auto padding = 4u * (158u - (count + 1u) / 2u);
+        for (unsigned i = 0; i < padding; ++i) {
+            auto bad = packet;
+            bad[bytes - 4 - padding + i] = 1;
+            Rejected(bad, bytes, 65536, count);
+        }
     }
     if (count & 1) {
         auto bad = packet;

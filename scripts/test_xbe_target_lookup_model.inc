@@ -56,6 +56,7 @@ struct TrackedTargets:std::unordered_map<uint64_t,Target> {
     iterator find(uint64_t k){++finds;return std::unordered_map<uint64_t,Target>::find(k);}
 };
 struct D3D12Backend {
+    /* TARGET_STAMP */
     struct TargetSlot { unsigned data;uint64_t key;unsigned gw,gh;std::unordered_map<uint64_t,Target>::iterator it;bool sized; };
     struct Read { ID3D12Resource* res;unsigned* state;unsigned format; };
     Extension* ext_=nullptr;TrackedTargets targets_;std::unordered_map<unsigned,uint64_t> target_used_;

@@ -73,6 +73,9 @@ uint32_t RenderVisibility(const uint8_t* b,uint32_t object){
 uint32_t Call(X86Context& c,uint32_t sp,uint32_t self,uint32_t fn,std::initializer_list<uint32_t> args){
     c.esp=sp;c.ecx=self;return kernel::CallGuest(c,fn,args);
 }
+// MobileChainGun (24) and the mounted turret (25) have no third-person
+// animation definition at +C0. E6937 assumes it exists for every non-null item.
+constexpr bool BodyHasNoAnimation(uint32_t id){return id==24||id==25;}
 void Create(X86Context& c,uint8_t* b,Body& p,unsigned slot){
     if(c.esp<0x18000)return;
     const uint32_t state=Word(b,p.world+4),services=Word(b,0x51c398);
@@ -97,9 +100,9 @@ void Create(X86Context& c,uint8_t* b,Body& p,unsigned slot){
     const uint32_t item=Call(c,scratch,p.owner+0x498,0x422c0,{});
     if(TrialGuestReadable(item,8)){
         const uint32_t weapon=Word(b,item+4);
-        // Retail ID25 has no third-person metadata. Its real animated gun is
+        // The original first-person model stays in the inventory. The turret is
         // shared between views; the body constructor explicitly supports -1.
-        prop(0x45bce8,weapon==25?0xffffffffu:weapon);
+        prop(0x45bce8,BodyHasNoAnimation(weapon)?0xffffffffu:weapon);
     }
     // 20A260 delegates to this original child factory with the parent's entity ID.
     Call(c,scratch,scratch,0x1f8e30,{1});
@@ -110,7 +113,14 @@ void Create(X86Context& c,uint8_t* b,Body& p,unsigned slot){
     if(!Live(b,p)){p.object=0;return;}
     // Retail body creation uses its own animation-derived world matrix.
     Put(b,p.object+0x60,(Word(b,p.object+0x60)&~0x10u)|2u);
-    Put(b,value,skins[character]);
+    static_assert(std::size(skins)==trial_coop::FirstSkin);
+    if(character<trial_coop::FirstSkin)Put(b,value,skins[character]);
+    else {
+        // E6110 resolves the model synchronously. Keep its guest string outside the property block.
+        const char* name=trial_coop::Skins[character-trial_coop::FirstSkin].model;
+        std::memcpy(b+scratch+0x340,name,std::strlen(name)+1);
+        Put(b,value,scratch+0x340);
+    }
     Call(c,scratch,p.object,0xe6110,{value,0});
     if(!Live(b,p))return;
     // The original visibility event also controls the attached weapon children.
@@ -236,7 +246,7 @@ void TrialCoopBodyWeapon(X86Context& c,uint8_t* b){
         float position;std::memcpy(&position,b+p->owner+0x24c,4);
         if(position<100.f)id=0;
     }
-    const uint32_t weapon=b[p->owner+0x2ac]?0:Call(temp,sp,0,0x442d0,{id});
+    const uint32_t weapon=(b[p->owner+0x2ac]||BodyHasNoAnimation(id))?0:Call(temp,sp,0,0x442d0,{id});
     if(weapon!=Word(b,p->object+0x154))Call(temp,sp,p->object,0xe55f0,{weapon});
 }
 void TrialCoopBodyAction(X86Context& c,uint8_t* b){

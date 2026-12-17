@@ -27,8 +27,8 @@ bool CorpseShieldEnabled(const uint8_t* base);
 bool Toggle(unsigned index,const State& expected);
 }
 
-// Called only from the validated native pause-menu publication. Zero identity
+// Called from the validated native main-menu publication. Zero identity
 // revokes availability. Retail cheats use original profile flags and sound
 // actions; the PC-only option never grants inventory or alters those flags.
-void TrialCheatsUpdate(X86Context&,uint8_t* base,uint64_t pause_identity);
+void TrialCheatsUpdate(X86Context&,uint8_t* base,uint64_t pause_identity,bool verified_main);
 void TrialCheatsInvalidate();

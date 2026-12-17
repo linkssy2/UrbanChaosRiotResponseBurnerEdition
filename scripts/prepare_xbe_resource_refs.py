@@ -25,6 +25,25 @@ def once(text, old, new):
     return text.replace(old, new, 1)
 
 
+def rebind(d3d):
+    """XboxXBERecomp 16bf1cd, restricted to the two mapped title setters."""
+    pairs = []
+    for name, count, resource in [('SetTexture', 2, 'tex'), ('SetStreamSource', 3, 'vb')]:
+        signature = f'HLE_STDCALL(D3DDevice_{name}, {count})'
+        old = between(d3d, signature + ' {', '\n}') + '\n}'
+        # A live device hold means neither first-retain nor last-release can
+        # fire. Keep original calls for unheld records and parent transitions.
+        new = once(old, f'    AddRef(ctx, {resource});',
+                   f'    const bool held = {resource} == old && old && (R32(old) & 0x780000u);\n'
+                   f'    if (!held) AddRef(ctx, {resource});')
+        new = once(new, '    Release(ctx, old);', '    if (!held) Release(ctx, old);')
+        d3d = once(d3d, old, new)
+        for label, body in [('Before', old), ('After', new)]:
+            pairs.append(once(body, signature, f'static uint32_t {label}{name}(X86Context& ctx, const uint32_t* a)'))
+    refs = between(d3d, 'void AddRef(X86Context& ctx, uint32_t res)', '\nvoid Walk(uint32_t end);')
+    return d3d, refs + '\n'.join(pairs)
+
+
 def prepare(sdk, area):
     """Change only generated private outputs; keep original ownership code intact."""
     sdk, area = Path(sdk), Path(area)
@@ -49,6 +68,7 @@ def prepare(sdk, area):
     for name, argc in [('GetBackBuffer2', 1), ('GetRenderTarget2', 0), ('GetDepthStencilSurface2', 0)]:
         marker = f'HLE_STDCALL(D3DDevice_{name}, {argc}) {{\n'
         fixed = once(fixed, marker, marker + '    std::lock_guard<std::recursive_mutex> lock(g_lock);\n')
+    d3d, setters = rebind(d3d)
     path.write_text(once(d3d, getters, PUBLIC_REF + fixed))
 
     # The original-code oracle stays in the private build directory, never in
@@ -63,7 +83,7 @@ def prepare(sdk, area):
     dispatch = (sdk / 'runtime/cpu/dispatch.cpp').read_text()
     call = between(dispatch, 'uint32_t CallGuest(X86Context& ctx, uint32_t fn, const uint32_t* args, size_t count) {', '\n}  // namespace kernel')
     test = Path(__file__).with_name('test_xbe_resource_refs.cpp').read_text()
-    for marker, body in [('// GENERATED_GETTERS', PUBLIC_REF + fixed), ('// GENERATED_ORIGINAL', oracle),
+    for marker, body in [('// GENERATED_SETTERS', setters), ('// GENERATED_GETTERS', PUBLIC_REF + fixed), ('// GENERATED_ORIGINAL', oracle),
                          ('// GENERATED_CALL_GUEST', 'namespace kernel {\n' + call + '\n}\n')]:
         test = once(test, marker, body)
     (compat / 'test_resource_refs.cpp').write_text(test)

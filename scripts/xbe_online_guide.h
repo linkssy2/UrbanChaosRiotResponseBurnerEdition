@@ -49,7 +49,7 @@ inline bool MessageValid(const std::string& s){
         units+=cp>0xffff?2:1;visible|=cp>32;
     }return visible&&units<=320;
 }
-struct Row {std::string user,text;bool unread=false;uint32_t invite_id=0;std::string title_id;};
+struct Row {std::string user,text;bool unread=false;uint32_t invite_id=0;std::string title_id{};};
 inline std::vector<Row> Rows(const Json& j,const char* key,const char* user,const char* text){
     auto it=j.find(key);if(it==j.end()||!it->is_array()||it->size()>2000)throw Failure(0,"Invalid server list.");
     std::vector<Row> rows;

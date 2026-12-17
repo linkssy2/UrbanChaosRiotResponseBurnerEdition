@@ -68,7 +68,6 @@ unsigned PromptRecordTag(uint8_t* base,uint32_t owner){
        !TrialGuestReadable(record,28))return invalid();
     return prompt_records[index];
 }
-unsigned PromptRecordVariant(uint8_t* base,uint32_t owner){return PromptRecordTag(base,owner)&3u;}
 }
 TrialPromptPlayerScope::TrialPromptPlayerScope():previous(prompt_player){prompt_player=0;}
 TrialPromptPlayerScope::~TrialPromptPlayerScope(){prompt_player=previous;}

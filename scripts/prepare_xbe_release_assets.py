@@ -86,8 +86,41 @@ RELEASE_GAME=r'''bool FindGame(GameFiles& game) {
 }'''
 
 
+from coop_assets import SKINS
+
 PREPARED_FILES = ('coopcharacters.lst', 'coopinjection.lst',
-                  'coopturrets03.lst', 'coopturrets08.lst', 'corpseshield.lst')
+                  'coopturrets03.lst', 'coopturrets08.lst', 'corpseshield.lst') + tuple(f'coopskin{i:02d}.lst' for i in range(len(SKINS)))
+
+
+def disc_read_ahead(source):
+    if 'ReadDiscWindow' in source:return source
+    source=once(source,'struct File : Object {',"""struct File : Object {
+    std::vector<uint8_t> disc_window;
+    uint64_t disc_start = 0;""")
+    anchor='static uint32_t Transfer('
+    source=once(source,anchor,"""// The caller holds File::io. Keep small sequential reads on the same
+// open ISO entry together, including the pages of a scatter read.
+static size_t ReadDiscWindow(File& f, uint64_t pos, void* out, uint32_t len) {
+    if (pos >= f.entry->size) return 0;
+    len = std::min<uint32_t>(len, uint32_t(f.entry->size - pos));
+    if (len > 8192) return MountedDisc()->Read(*f.entry, pos, out, len);
+    if (pos < f.disc_start || pos - f.disc_start + len > f.disc_window.size()) {
+        const auto size = std::min<uint32_t>(65536, uint32_t(f.entry->size - pos));
+        f.disc_window.resize(size);
+        f.disc_start = pos;
+        const auto got = MountedDisc()->Read(*f.entry, pos, f.disc_window.data(), size);
+        if (got != size) {
+            f.disc_window.clear();
+            return MountedDisc()->Read(*f.entry, pos, out, len);
+        }
+    }
+    std::memcpy(out, f.disc_window.data() + (pos - f.disc_start), len);
+    return len;
+}
+
+"""+anchor)
+    return once(source,'MountedDisc()->Read(*f->entry, pos + n, HostPtr(at), chunk)',
+                'ReadDiscWindow(*f, pos + n, HostPtr(at), chunk)')
 
 
 def patch_files(source):
@@ -224,7 +257,7 @@ def prepare(sdk,area):
     (target/'test_disc_files.cpp').write_text(
         (Path(__file__).parent/'test_xbe_disc_files.cpp').read_text())
     files=target/'files.cpp'
-    files.write_text(patch_files(files.read_text()))
+    files.write_text(disc_read_ahead(patch_files(files.read_text())))
     (target/'xbe_recomplauncher.h').write_text((Path(__file__).parent/'xbe_recomplauncher.h').read_text())
     main=target/'main.cpp'
     text=main.read_text()

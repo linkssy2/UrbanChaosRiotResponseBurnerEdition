@@ -11,10 +11,6 @@ inline int CampaignRow(const TrialFrontendFrame& f){
     }
     return -1;
 }
-inline const char* CharacterName(unsigned value){
-    constexpr const char* names[]={"T-Zero","Avenger","Banger","Magnum","Prophet"};
-    return value<5?names[value]:"";
-}
 // A pending mode is created only by a confirmed, still-live campaign row.
 // The guest continues to own level selection, sounds, difficulty and deployment.
 struct MenuState {
@@ -33,10 +29,10 @@ struct MenuState {
         index=unsigned(i);row=f.source.rows[index].row;return true;
     }
     void Choose(unsigned player,unsigned value){
-        if(phase==Choosing&&player<2&&value<5){choice[player]=value;ready[player]=false;}
+        if(phase==Choosing&&player<2&&value<CharacterCount){choice[player]=value;ready[player]=false;}
     }
     void Move(unsigned player,int direction){
-        if(player<2)Choose(player,(choice[player]+(direction<0?4:1))%5);
+        if(player<2)Choose(player,(choice[player]+(direction<0?CharacterCount-1:1))%CharacterCount);
     }
     void Confirm(unsigned player){if(phase==Choosing&&player<2)ready[player]=!ready[player];}
     bool CanContinue(bool connected)const{return phase==Choosing&&ready[0]&&ready[1]&&connected;}

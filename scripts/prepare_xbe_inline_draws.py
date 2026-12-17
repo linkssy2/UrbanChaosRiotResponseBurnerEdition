@@ -35,6 +35,15 @@ PACK_NEW = '''    // UC_IMMEDIATE_PACK: derive the slot list once; preserve asce
     }'''
 
 
+def retain_partial_packet(source):
+    old = "        if ((head & 0xA0030003) || n * 4 > end - p) break;  // anything but a method header"
+    new = """        if (head & 0xA0030003) break;
+        // The next push can complete this method. Keep the header and the
+        // open primitive, without replaying any already consumed methods.
+        if (n * 4 > end - p) { g_walk = p - 4; return; }"""
+    return replace_once(source, old, new) if new not in source else source
+
+
 def immediate_pack(source):
     if '// UC_IMMEDIATE_PACK:' in source:
         assert source.count(PACK_NEW) == 1 and PACK_OLD not in source
@@ -89,7 +98,7 @@ def prepare(sdk, area):
     d3d = replace_once(d3d, '#include "xdk/hle.h"', '#include "xdk/hle.h"\n' + SYMBOLS)
     reference_push = between(d3d, 'HLE_STDCALL(D3DDevice_EndPush, 1)', '// frame buffer compression tiles')
     d3d = bulk_inline_packets(d3d)
-    d3d = immediate_pack(d3d)
+    d3d = retain_partial_packet(immediate_pack(d3d))
     assert immediate_pack(d3d) == d3d
     path.write_text(d3d)
     (compat / 'test_immediate_pack.cpp').write_text(packing_fixture())
@@ -126,6 +135,7 @@ def prepare(sdk, area):
         '// GENERATED_DECLARATION': 'static const std::vector<uint32_t> title_decl = {' + ','.join(hex(t) + 'u' for t in decl) + '};',
         '// GENERATED_PARSE': between(texture, 'static uint32_t TypeSize(', '// pixel shader constants'),
         '// GENERATED_FVF': between(vertex, 'uint32_t TypeBytes(', 'constexpr uint32_t kResData') + between(vertex, 'void FvfInputs(', '\nbool Assemble('),
+        '// GENERATED_RAW_WALK': between(source, 'void Walk(uint32_t end) {', '\n}') + '\n}',
         '// GENERATED_SCRATCH': between(source, 'uint32_t ScratchPush(', '\ngpu::Surface SurfaceOf('),
         '// GENERATED_SYNC': between(source, 'void SyncDeferred() {', '\nfloat ZScale('),
         '// GENERATED_DRAWUP': between(source, 'void DrawUp(', '\nuint32_t g_push_begin'),

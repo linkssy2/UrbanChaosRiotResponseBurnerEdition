@@ -241,7 +241,6 @@ class GuideDialog {
         if(!entry_)return;
         if(trial_online_guide_back.exchange(false)){entry_.reset();return;}
         if(entry_->kind==3&&state_.sent!=entry_->sent){entry_.reset();return;}
-        const auto s=ui::S();
         ImGui::SetNextWindowPos({display_.x*.5f,display_.y*.5f},ImGuiCond_Always,{.5f,.5f});
         ImGui::SetNextWindowSize({ui::Px(650),ui::Px(320)},ImGuiCond_Always);
         ImGui::PushStyleColor(ImGuiCol_WindowBg,ImGui::ColorConvertU32ToFloat4(ui::color::kBlade));

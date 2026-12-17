@@ -1,8 +1,9 @@
 void CheatsUi(const ImGuiViewport* view){
     BeginMenu("Main menu cheats",view);MenuCanvas canvas(view);canvas.SettingsFrame(false,"CHEATS");
     static TrialFrontendReleaseGate gate;static uint64_t epoch=0,identity=0;static unsigned focus=0;
+    static uint32_t requested_bit=0,previous=0;
     const auto generation=navigation_generation.load();
-    if(epoch!=generation){epoch=generation;focus=0;identity=0;}
+    if(epoch!=generation){epoch=generation;focus=0;identity=0;requested_bit=0;}
     const bool ready=gate.Accept(generation,UiHeld());
     const unsigned events=frontend_events.exchange(0);
     const bool accept=TakeNativeConfirm(ready)||(ready&&(events&4));
@@ -11,6 +12,10 @@ void CheatsUi(const ImGuiViewport* view){
     const bool available=state.valid&&state.pause_epoch==cheats_epoch;
     if(identity&&(!available||state.identity!=identity)){Close();EndMenu();return;}
     if(available&&!identity)identity=state.identity;
+    if(available&&requested_bit&&!state.pending){
+        if(!((state.enabled^previous)&requested_bit))message="This cheat could not be changed in the current session.";
+        requested_bit=0;
+    }
     int delta=0;
     if(ready){
         if((events&1)||ImGui::IsKeyPressed(ImGuiKey_UpArrow))focus=(focus+trial_cheats::Count)%(trial_cheats::Count+1);
@@ -21,8 +26,10 @@ void CheatsUi(const ImGuiViewport* view){
     const unsigned keyboard_focus=focus;
     ImGui::BeginDisabled(!ready||!available||state.pending);
     for(unsigned i=0;i<trial_cheats::Count;++i){
-        if(SettingRow(canvas,trial_cheats::Names[i],state.enabled&(1u<<i)?"On":"Off",i,focus,i==keyboard_focus?delta:0,20,94)&&ready&&available&&!state.pending)
+        if(SettingRow(canvas,trial_cheats::Names[i],state.enabled&(1u<<i)?"On":"Off",i,focus,i==keyboard_focus?delta:0,20,94,true)&&ready&&available&&!state.pending){
             if(!trial_cheats::Toggle(i,state))message="Could not change the cheat. Try again.";
+            else{requested_bit=1u<<i;previous=state.enabled;}
+        }
     }
     ImGui::EndDisabled();
     canvas.Text("Single-player only. Cheats are disabled in multiplayer.",61,325,12,muted,518);

@@ -33,7 +33,7 @@ inline bool Read(const std::wstring& path,std::vector<Popup>& rows){
     BY_HANDLE_FILE_INFORMATION info{};LARGE_INTEGER size{};
     bool ok=GetFileType(file)==FILE_TYPE_DISK&&GetFileInformationByHandle(file,&info)&&
         !(info.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))&&
-        GetFileSizeEx(file,&size)&&size.QuadPart>0&&size.QuadPart<=MaxFile;
+        GetFileSizeEx(file,&size)&&size.QuadPart>0&&static_cast<uint64_t>(size.QuadPart)<=MaxFile;
     std::string text;
     if(ok){
         text.resize(static_cast<size_t>(size.QuadPart));DWORD count=0;

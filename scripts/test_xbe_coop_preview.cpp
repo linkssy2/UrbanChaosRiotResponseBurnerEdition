@@ -12,7 +12,8 @@
 
 static unsigned load_calls=0;
 namespace trial_coop_preview {
-bool Load(const std::filesystem::path& path,unsigned character,Model& out,std::string& error){
+bool Source::Load(unsigned character,Model& out,std::string& error){
+    const auto& path=game;
     ++load_calls;
     if(path=="missing"&&character==2){error="Missing fixture";return false;}
     Model m;
@@ -43,7 +44,7 @@ static Frame Draw(double time,bool two=true){
     ImGui::Begin("preview",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoBackground|ImGuiWindowFlags_NoSavedSettings);
     CHECK(trial_coop_preview::Draw(0,{20,20},{300,420},time));
     if(two)CHECK(trial_coop_preview::Draw(1,{340,20},{620,420},time));
-    CHECK(!trial_coop_preview::Draw(5,{20,20},{300,420},time));
+    CHECK(!trial_coop_preview::Draw(42,{20,20},{300,420},time));
     CHECK(!trial_coop_preview::Draw(0,{20,20},{20,420},time));
     CHECK(!trial_coop_preview::Draw(0,{20,20},{300,420},std::numeric_limits<double>::infinity()));
     ImGui::End();ImGui::PopStyleVar();ImGui::Render();
@@ -77,7 +78,7 @@ int main(){
     CHECK(!trial_coop_preview::Initialize(atlas,"bad-uv"));CHECK(atlas->CustomRects.Size==0);
     CHECK(trial_coop_preview::Initialize(atlas,"normal"));const unsigned calls=load_calls;
     CHECK(trial_coop_preview::Initialize(atlas,"normal"));CHECK(load_calls==calls);
-    CHECK(atlas->CustomRects.Size==10);const int font_pixels=atlas->AddCustomRectRegular(3,3);CHECK(atlas->Build());
+    CHECK(atlas->CustomRects.Size==84);const int font_pixels=atlas->AddCustomRectRegular(3,3);CHECK(atlas->Build());
     unsigned char* pixels=nullptr;int width=0,height=0;atlas->GetTexDataAsRGBA32(&pixels,&width,&height);
     const auto* font_rect=atlas->GetCustomRectByIndex(font_pixels);
     auto* sentinel=pixels+(size_t(font_rect->Y)*width+font_rect->X)*4;

@@ -163,6 +163,17 @@ int main(){
     CHECK(Call(202,{0x200,0x80100080,0x300,0x220,1,0x20})==kObjectNameNotFound);
     MountDefaults(assets.string(),(root/"data").string());Read(raw,sectors);
     Read("D:\\original.bin","Disc original");Read("D:\\1-01.ent",std::string(200,'E'));
+    {
+        const auto h=Open("D:\\original.bin");
+        for(unsigned offset:{0u,4u,8u,12u,2u}){
+            W64(0x280,offset);
+            CHECK(Call(219,{h,0,0,0,0x220,0x1000,4,0x280})==kSuccess);
+            const auto expected=std::string("Disc original").substr(offset,4);
+            CHECK(R32(0x224)==expected.size()&&!std::memcmp(memory+0x1000,expected.data(),expected.size()));
+            CHECK(FileFromHandle(h)->disc_start==0);
+        }
+        handles.erase(h);
+    }
     for(const auto* name:kPreparedArchives){
         const auto expected=std::string("Prepared ")+name;
         Read(std::string("D:\\")+name,expected);Read(std::string("D:\\")+name,expected,true);

@@ -63,6 +63,12 @@ void x86_icall(X86Context& c,uint8_t* b,uint32_t fn){
         assert(c.ecx==registry);++queries;sub_0023DE20(c,b);return;
     case 0x54b70:{
         const auto* name=reinterpret_cast<char*>(b+Read(b,c.esp+4));
+        if(!std::strncmp(name,"coopskin",8)){
+            ++calls;const auto& skin=trial_coop::Skins[std::atoi(name+8)];
+            c.esp-=0x18;Write(b,c.esp+0x10,0x650000);
+            std::strcpy(reinterpret_cast<char*>(b+0x650000),skin.model);
+            c.eax=missing==-2?0:0x620000;TrialCoopResourceLoaded(c,b);c.esp+=0x18;return;
+        }
         injecting=!std::strcmp(name,"coopinjection");
         assert(injecting||!std::strcmp(name,"coopcharacters"));++calls;
         // Supply only the LST loader's archive/provider boundary. The caller
@@ -100,6 +106,7 @@ namespace kernel {
 std::string ResolvePath(const std::string& path,uint32_t root){
     assert(root==0);
     if(path=="D:\\coopinjection.lst")return injection_file;
+    if(path.starts_with("D:\\coopskin"))return file;
     assert(path=="D:\\coopcharacters.lst");return file;
 }
 // PRODUCTION_CALL_GUEST
@@ -150,10 +157,18 @@ int main(){
     {TrialCoopArmsScope outer(c,b);assert(Read(b,0x51be00)==0x45bf50);
         {TrialCoopArmsScope inner(c,b);}assert(Read(b,0x51be00)==0x45bf50);}
     assert(Read(b,0x51be00)==0x450e08);
-    for(unsigned value=1;value<=4;++value){
+    for(unsigned value=1;value<trial_coop::CharacterCount;++value){
         trial_coop::Reset();assert(trial_coop::Request(trial_coop::Character::TZero,static_cast<trial_coop::Character>(value)));
-        trial_coop::ResourcesReady(true);Write(b,actor+0x368,1);c=saved;sub_00172370(c,b);assert(seen_arms==0x45bf50);
+        trial_coop::ResourcesReady(true);Write(b,actor+0x368,1);c=saved;sub_00172370(c,b);
+        assert(seen_arms==((value<trial_coop::FirstSkin||value>=24)?0x45bf50:0x450e08));
     }
+    for(unsigned i=trial_coop::FirstSkin;i<trial_coop::CharacterCount;++i){
+        trial_coop::Reset();assert(trial_coop::Request(trial_coop::Character(i),trial_coop::Character(i)));
+        calls=0;TrialCoopPreload(c,b);assert(calls==3&&trial_coop::ResourcesReady());
+    }
+    trial_coop::Reset();assert(trial_coop::Request(trial_coop::Character(5),trial_coop::Character(6)));
+    calls=0;TrialCoopPreload(c,b);assert(calls==4&&trial_coop::ResourcesReady());
+    missing=-2;TrialCoopPreload(c,b);assert(!trial_coop::ResourcesReady());
     trial_coop::ResourcesReady(false);c=saved;sub_00172370(c,b);assert(seen_arms==0x450e08);
     trial_coop::Reset();c=saved;sub_00172370(c,b);assert(seen_arms==0x450e08);
     puts("Co-op resources: production CallGuest return/restore ABI, stale readable/null EAX isolation, retail archive and particle lookup, old-archive rejection, every missing root/parse, context restore, character arms and nested restore passed.");

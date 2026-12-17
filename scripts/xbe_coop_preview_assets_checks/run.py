@@ -15,7 +15,7 @@ def main():
     output = ROOT / 'build/coop-preview-assets-evidence' / datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S-%f')
     output.mkdir(parents=True)
     sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
-    originals = [assets / name for name in ('coopcharacters.lst', '40-01.ent', 'Default.xbe') if (assets / name).is_file()]
+    originals = [assets / name for name in ('coopcharacters.lst', '40-01.ent', '11-01.ent', 'Default.xbe') if (assets / name).is_file()]
     before = {str(p): sha(p) for p in originals}
     report = {'scope': __doc__, 'executable_sha256': sha(exe), 'originals_before': before, 'checks': []}
 
@@ -26,7 +26,7 @@ def main():
         report['checks'].append({'name': name, 'returncode': result.returncode, 'output': text})
         assert result.returncode == 0 and (expected is None or expected in text), (name, text)
 
-    run('five-original-bodies', assets)
+    run('42-original-bodies', assets)
     raw, entries = parse_archive(assets / 'coopcharacters.lst')
     by_name = {e['name'].lower(): e for e in entries}
     prefix = 'assets_characters\\cha_multiplayer\\cha_multiplayer_tzero\\cha_multiplayer_tzero_skin.amf'

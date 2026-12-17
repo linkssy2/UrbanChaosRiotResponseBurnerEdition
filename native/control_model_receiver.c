@@ -45,7 +45,10 @@ static int decode(const unsigned char *p,size_t size,uint32_t vertices,uint32_t 
         if(at>=size-4)return 0;
         uint32_t h=word(p+at),n=(h>>18)&2047u;at+=4;
         if((h&0xe003ffffu)!=0x40000100u||n!=padding||n!=(size-4-at)/4)return 0;
-        for(unsigned i=0;i<n;i++,at+=4)if(word(p+at))return 0;
+        // n is bounded by the exact padding count above. Exclude the final jump.
+        static const uint32_t zeros[158]={0};
+        if(memcmp(p+at,zeros,4u*n))return 0;
+        at+=4u*n;
     }
     if(at!=size-4)return 0;*count=s.output;return 1;
 }

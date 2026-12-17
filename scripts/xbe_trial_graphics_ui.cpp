@@ -51,7 +51,7 @@ uint64_t quit_epoch=0;
 std::atomic<bool> quit_open=false;
 std::atomic<bool> coop_open=false;
 trial_coop::MenuState coop_menu;
-unsigned coop_preview_choice[2]{5,5};
+unsigned coop_preview_choice[2]{trial_coop::CharacterCount,trial_coop::CharacterCount};
 double coop_preview_started[2]{};
 trial_coop::MenuPad coop_pad;
 std::atomic<unsigned> coop_pad_events=0;
@@ -106,7 +106,7 @@ bool Dirty() {
     return a.width!=b.width||a.height!=b.height||a.display_mode!=b.display_mode||
         a.render_percent!=b.render_percent||a.vsync!=b.vsync||a.fps_cap!=b.fps_cap||a.aniso!=b.aniso||
         draft.fov!=live.fov||draft.weapon_fov!=live.weapon_fov||draft.fmv_scale!=live.fmv_scale||draft.aspect!=live.aspect||draft.msaa!=live.msaa||draft.scenery!=live.scenery||
-        draft.characters!=live.characters||draft.character_quality!=live.character_quality||draft.death_convulsions!=live.death_convulsions||draft.gameplay_blur!=live.gameplay_blur||draft.frame_ghosting!=live.frame_ghosting||draft.first_person_body!=live.first_person_body||
+        draft.characters!=live.characters||draft.character_quality!=live.character_quality||draft.death_convulsions!=live.death_convulsions||draft.gameplay_blur!=live.gameplay_blur||draft.frame_ghosting!=live.frame_ghosting||draft.first_person_body!=live.first_person_body||draft.iron_sights!=live.iron_sights||
         draft.world_textures!=live.world_textures||draft.ragdolls!=live.ragdolls||draft.hd_ui!=live.hd_ui||draft.reticle_scale!=live.reticle_scale||draft.reticle_colors!=live.reticle_colors||draft_fps!=TrialShowFps||draft_fog_mode!=FogMode();
 }
 void Close() {
@@ -376,7 +376,7 @@ void OpenCoop(const TrialFrontendFrame& f){
     if(!frontend_active||!IsMainMenu(f)||frontend.source.epoch!=f.source.epoch||
        frontend.source.owner!=f.source.owner||!coop_menu.Begin(frontend))return;
     coop_open=true;coop_pad={};coop_pad_events=0;frontend_events=0;frontend_action={};
-    coop_preview_choice[0]=coop_preview_choice[1]=5;
+    coop_preview_choice[0]=coop_preview_choice[1]=trial_coop::CharacterCount;
     native_confirm_generation=0;++navigation_generation;
 }
 void CloseCoop(){
@@ -384,7 +384,7 @@ void CloseCoop(){
         frontend_events=0;native_confirm_generation=0;++navigation_generation;}
     TrialGraphicsInputChanged();
 }
-void CoopUi(const TrialFrontendFrame& f,const ImGuiViewport* view){
+void CoopUi(const ImGuiViewport* view){
     static TrialFrontendReleaseGate gate;
     const bool ready=gate.Accept(navigation_generation.load(),UiHeld());
     const unsigned events=coop_pad_events.exchange(0);
@@ -427,12 +427,20 @@ void CoopUi(const TrialFrontendFrame& f,const ImGuiViewport* view){
             if(ImGui::IsItemHovered())c.Selection(arrow_x,306,38,30);
             c.Arrow(arrow_x+19,321,direction!=0,white);
         }
+        const float wheel=ImGui::GetIO().MouseWheel;
+        if(ready&&!submitted&&wheel!=0&&ImGui::IsMouseHoveringRect(c.Point(x,128),c.Point(x+260,336))){
+            std::lock_guard lock(context_lock);coop_menu.Move(player,wheel<0?1:-1);state=coop_menu;
+        }
+        char position[20];
+        std::snprintf(position,sizeof(position),"%u / %u",state.choice[player]+1,trial_coop::CharacterCount);
+        c.Center(position,x+190,134,68,11,muted);
         if(coop_preview_choice[player]!=state.choice[player]){
             coop_preview_choice[player]=state.choice[player];coop_preview_started[player]=ImGui::GetTime();
         }
         if(!trial_coop_preview::Draw(state.choice[player],c.Point(x+12,128),c.Point(x+248,302),ImGui::GetTime()-coop_preview_started[player]))
             c.Center("Preview unavailable",x+12,211,236,13,muted);
-        c.Center(trial_coop::CharacterName(state.choice[player]),x+38,311,184,20,white,true);
+        const auto* label=trial_coop::CharacterName(state.choice[player]);
+        c.Center(label,x+38,311,184,std::strlen(label)>16?14:18,white,true);
         ImGui::BeginDisabled(player&&!connected);
         if(c.Hit("ready player",x+24,340,212,27)){
             std::lock_guard lock(context_lock);coop_menu.Confirm(player);state=coop_menu;
@@ -567,7 +575,6 @@ void FrontendUi(const TrialFrontendFrame& f,const ImGuiViewport* view,bool inter
     // Graphics belongs to Options in both the front end and pause flow. Keep
     // the original main/pause rows instead of adding a second shortcut there.
     const bool graphics=src.kind==UC_HF_LIST&&f.list_kind==3;
-    const bool pause=src.kind==UC_HF_LIST&&f.list_kind==2;
     const bool multiplayer_hub=src.kind==UC_HF_LIST&&(f.list_kind==8||f.list_kind==9);
     const bool main=IsMainMenu(f);
     const int campaign=main?trial_coop::CampaignRow(f):-1;
@@ -774,7 +781,7 @@ void RequestBack(){
 }
 
 int SettingRow(MenuCanvas& c,const char* label,const char* value,unsigned index,unsigned& focus,int key_delta,
-               float step=18,float top=90){
+               float step=18,float top=90,bool toggle_row=false){
     const float y=top+index*step;
     ImGui::PushID(int(index));
     const bool clicked=c.Hit("setting",50,y,540,std::min(18.f,step));
@@ -784,8 +791,8 @@ int SettingRow(MenuCanvas& c,const char* label,const char* value,unsigned index,
     if(clicked){
         focus=index;
         const float x=(ImGui::GetIO().MousePos.x-c.origin.x)/c.sx;
-        // Clicking the label selects its row; the value or either arrow changes it.
-        if(x>=376)delta=x<408?-1:1;
+        // Binary cheat rows toggle anywhere. Other settings keep label-only selection.
+        if(toggle_row||x>=376)delta=x<408?-1:1;
     }
     const bool selected=focus==index;
     if(selected)c.Selection(50,y,540,std::min(18.f,step));
@@ -840,7 +847,7 @@ void OriginalSettingsUi(const TrialFrontendFrame& f,const ImGuiViewport* view,bo
         if((events&1)||ImGui::IsKeyPressed(ImGuiKey_UpArrow))focus=(focus+total-1)%total;
         if((events&2)||ImGui::IsKeyPressed(ImGuiKey_DownArrow)||ImGui::IsKeyPressed(ImGuiKey_Tab))focus=(focus+1)%total;
         if((events&8)||ImGui::IsMouseClicked(1,false)||ImGui::IsKeyPressed(ImGuiKey_Q,false)||ImGui::IsKeyPressed(ImGuiKey_Escape,false))FrontendAction(f,UC_HF_BACK);
-        if(focus>=count&&confirm)FrontendAction(f,setup&&focus==count?TRIAL_HF_CONTINUE:UC_HF_BACK);
+        if(focus>=count&&confirm)FrontendAction(f,setup&&focus==count?unsigned(TRIAL_HF_CONTINUE):unsigned(UC_HF_BACK));
         if(setup&&ImGui::IsKeyPressed(ImGuiKey_F,false))FrontendAction(f,TRIAL_HF_CONTINUE);
     }
     const int direction=ready?((events&16)||ImGui::IsKeyPressed(ImGuiKey_LeftArrow)?-1:
@@ -878,7 +885,7 @@ void OriginalSettingsUi(const TrialFrontendFrame& f,const ImGuiViewport* view,bo
     }
     const char* labels[]={setup?"Continue":"Back","Back"};
     RowStrip(canvas,labels,nullptr,setup?2u:1u,398,focus>=count?focus-count:2u,
-        [&](unsigned i){focus=count+i;},[&](unsigned i){if(ready)FrontendAction(f,setup&&i==0?TRIAL_HF_CONTINUE:UC_HF_BACK);});
+        [&](unsigned i){focus=count+i;},[&](unsigned i){if(ready)FrontendAction(f,setup&&i==0?unsigned(TRIAL_HF_CONTINUE):unsigned(UC_HF_BACK));});
     if(setup)FooterPrompts(canvas,{{VK_LEFT,"Change"},{VK_RIGHT,"Change"},{'F',"Continue"},{VK_RBUTTON,"Back"}});
     else if(xbox_KeyboardMode())FooterPrompts(canvas,{{VK_LEFT,"Change"},{VK_RIGHT,"Change"},{VK_RBUTTON,"Back"}});
     else FooterPrompts(canvas,{{0x103,"Navigate"},{0x101,"Change"},{0x102,"Back"}});
@@ -975,24 +982,23 @@ void SettingsUi(const ImGuiViewport* view,bool paused){
         }
         RowStrip(canvas,labels,nullptr,3,257,confirmation,[&](unsigned i){confirmation=i;},activate);
     }else{
-        constexpr unsigned rows=23,selectable=22,total=selectable+3;
-        constexpr unsigned order[]={0,1,2,5,6,7,20,3,4,9,8,21,22,10,19,13,14,15,18,16,17,11};
+        constexpr unsigned order[]={0,1,2,5,6,7,20,3,4,9,8,21,22,10,19,13,14,15,18,12,16,17,11};
+        constexpr unsigned rows=std::size(order),total=rows+3;
         // Reserve a help band inside the frame, including glyphs and shadows.
         constexpr float top=78,bottom=344,step=18,heading=22;
-        constexpr float extent=selectable*step+3*heading,max_scroll=extent-(bottom-top);
+        constexpr float extent=rows*step+3*heading,max_scroll=extent-(bottom-top);
         auto position=[&](unsigned row){return unsigned(std::find(std::begin(order),std::end(order),row)-std::begin(order));};
         auto row_y=[&](unsigned row){const auto i=position(row);return top+heading+i*step+(i>=7?heading:0)+(i>=17?heading:0);};
         focus=std::min(focus,rows+2);
-        if(focus==12)focus=10;
         int delta=0;
         if(ready){
             int move=0;
             if((events&1)||ImGui::IsKeyPressed(ImGuiKey_UpArrow))move=-1;
             if((events&2)||ImGui::IsKeyPressed(ImGuiKey_DownArrow)||ImGui::IsKeyPressed(ImGuiKey_Tab))move=1;
             if(move){
-                const unsigned current=focus<rows?position(focus):selectable+focus-rows;
+                const unsigned current=focus<rows?position(focus):focus;
                 const unsigned next=(current+total+move)%total;
-                focus=next<selectable?order[next]:rows+next-selectable;reveal=true;
+                focus=next<rows?order[next]:next;reveal=true;
             }
             if(focus<rows){
                 if(((events&16)||ImGui::IsKeyPressed(ImGuiKey_LeftArrow)))delta=-1;
@@ -1083,6 +1089,7 @@ void SettingsUi(const ImGuiViewport* view,bool paused){
             reticle_page=true;reticle_focus=0;frontend_events=0;++navigation_generation;
         }
         slider("Weapon FOV",draft.weapon_fov,50,150,5,"%",18);
+        choice("Iron sights",draft.iron_sights,flags,flag_names,12);
         const bool textures_available=trial_graphics::WorldTexturesAvailable();
         if(textures_available){
             choice("HD game textures",draft.world_textures,flags,flag_names,19);
@@ -1111,6 +1118,7 @@ void SettingsUi(const ImGuiViewport* view,bool paused){
         canvas.Rect(605,top+24+(track-thumb)*scroll/max_scroll,6,thumb,muted);
         canvas.Line(60,350,520,IM_COL32(118,126,121,100));
         canvas.Text(focus==11?"Show your body when looking down. Applies to both co-op players.":
+                    focus==12?"Hide the reticle in iron sights. Scopes, shotguns, dual SMGs and the launcher stay unchanged.":
                     focus==22?"Previous-frame trails in gameplay and cutscenes. Shared by both co-op views.":
                     focus==21?"Scene softening when aiming or downed. Shared by both co-op views.":
                     focus==20?(draft.fmv_scale==2?"Fill stretch removes verified black borders and stretches the picture to the screen without cropping it.":draft.fmv_scale==0?"Fill removes verified black borders without stretching. Some bars may remain.":"Original aspect ratio preserves the complete movie frame, including built-in borders."):
@@ -1490,7 +1498,7 @@ void TrialGraphicsUi() {
     if(!menu.kind&&!current&&!transition&&!coop_open)return;
     const auto* view=ImGui::GetMainViewport();
     if(view->Size.x<=0||view->Size.y<=0)return;
-    if(coop_open)CoopUi(frame,view);
+    if(coop_open)CoopUi(view);
     else if(quit_open)QuitUi(view);
     else if(panel_open){
         const bool paused=opened.kind==2||(frame.source.source_kind&0x80000000u);

@@ -1,6 +1,9 @@
-# Burner Edition 0.4 source snapshot
+# Burner Edition 0.4.2 source snapshot
 
-Matches the maintained game runtime and launcher sources in the paired release.
-Original game files and private account state are excluded. Clean rebuild remains
-unverified. The compatibility update uses these sources with package/launcher
-version labels 0.3.1; its game runtime is identical. See RELEASE_NOTES.md.
+This snapshot tracks the runtime and launcher changes for the paired Windows
+and Linux/Proton release. Both builds use the same Windows game runtime.
+It excludes original game files, profiles and private account data.
+
+For packaged builds, update instructions and testing limits, see the
+[release notes](RELEASE_NOTES.md). A clean rebuild of this public source
+snapshot remains unverified.

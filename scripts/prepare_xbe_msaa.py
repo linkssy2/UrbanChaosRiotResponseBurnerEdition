@@ -32,6 +32,8 @@ def patch(s):
     };
     struct TargetRead { ID3D12Resource* res=nullptr;D3D12_RESOURCE_STATES* state=nullptr;DXGI_FORMAT format=DXGI_FORMAT_UNKNOWN; };
     std::unordered_map<ID3D12Resource*,MsaaRead> msaa_reads_;
+    ComPtr<ID3D12Resource> fog_reserve_;
+    void WarmFogTarget(uint32_t samples);
     uint32_t msaa_support_=1u<<1,msaa_override_=0;
     uint32_t DesiredSamples(const Target&) const;
     TargetRead ReadTarget(Target&);
@@ -93,7 +95,14 @@ def patch(s):
     s=once(s,'.rtv = dst_t.fmt};','.rtv = dst_t.fmt, .samples = uc_msaa::Samples(&dst_t)};')
     # Resources read by translated Texture2D shaders are always single-sample.
     part=function(s,'ID3D12Resource* D3D12Backend::Feedback(')
-    changed=once(part,'    if (!t.fb) {','    auto read=ReadTarget(t);if(!read.res)return nullptr;\n    if (!t.fb) {')
+    changed=once(part,'    if (!t.fb) {','''    auto read=ReadTarget(t);if(!read.res)return nullptr;
+    // The color resolve already snapshots the MSAA target. The draw writes
+    // only the multisampled image, then marks its resolve dirty for next use.
+    if (!ext_ && !cap_ && !t.depth && read.res != t.res.Get()) {
+        Transition(read.res, *read.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        return read.res;
+    }
+    if (!t.fb) {''')
     changed=changed.replace('t.res->GetDesc()','read.res->GetDesc()').replace('Transition(t.res.Get(), t.state,','Transition(read.res, *read.state,').replace('t.fb.Get(), t.res.Get()','t.fb.Get(), read.res')
     s=once(s,part,changed)
     part=function(s,'ID3D12Resource* D3D12Backend::BindTargetTexture(')
@@ -165,6 +174,28 @@ def patch(s):
            'EnsurePassPipeline(copy_shader,"psmain",t.fmt,-1,samples)')
     s=once(s,'auto td=Texture2DDesc(kSmoothFogFormat,t.w,t.h); td.Flags=D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;',
            'auto td=Texture2DDesc(kSmoothFogFormat,t.w,t.h); td.Flags=D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET; td.SampleDesc.Count=samples;')
+    s=once(s,'    if (!f.other.res) {','''    // The full-screen copy overwrites every sample. Transfer the inactive
+    // scratch image with its view, tracked state and any feedback resource.
+    if (!f.other.res && !ext_ && !cap_) {
+        for (auto& [owner,peer] : smooth_fog_) {
+            auto& image=peer.other;
+            if (peer.active || !image.res || image.fmt!=kSmoothFogFormat ||
+                image.w!=t.w || image.h!=t.h || image.samples!=samples) continue;
+            std::swap(f.other,image);
+            break;
+        }
+    }
+    if (!f.other.res) {''')
+    s=once(s,'''        if (FAILED(dev_->CreateCommittedResource(&hp,D3D12_HEAP_FLAG_NONE,&td,D3D12_RESOURCE_STATE_RENDER_TARGET,
+                                                 nullptr,IID_PPV_ARGS(&f.other.res)))) return false;''',
+           '''        if (fog_reserve_ && !ext_ && !cap_) {
+            const auto desc=fog_reserve_->GetDesc();
+            if (desc.Width==td.Width && desc.Height==td.Height && desc.SampleDesc.Count==samples)
+                f.other.res=std::move(fog_reserve_);
+            else fog_reserve_.Reset();
+        }
+        if (!f.other.res && FAILED(dev_->CreateCommittedResource(&hp,D3D12_HEAP_FLAG_NONE,&td,
+                D3D12_RESOURCE_STATE_RENDER_TARGET,nullptr,IID_PPV_ARGS(&f.other.res)))) return false;''')
     s=once(s,'        f.other.view=free_rtv_.back(); free_rtv_.pop_back();',
            '        f.other.samples=ext_ ? 0 : samples;\n        f.other.view=free_rtv_.back(); free_rtv_.pop_back();')
     # Color copies cannot CopyTextureRegion to multisampled destinations or

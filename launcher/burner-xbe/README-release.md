@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.4.1
+# Urban Chaos: Riot Response - Burner Edition 0.4.2
 
 HD HUD is still a work in progress and has known prompt/display issues.
 Turn HD UI Off to use the original HUD, which works normally.
@@ -9,6 +9,25 @@ PC controls and menus. Original gameplay is statically recompiled from Xbox code
 XboxXBERecomp: https://github.com/TGP482/XboxXBERecomp
 
 ## This Update
+
+- **Graphics > Camera and HUD > Iron sights** is off by default. On supported
+  models, the reticle disappears while aiming and returns when you stop.
+  Scopes, shotguns, the rocket launcher and dual SMGs keep their original view.
+  RecompLauncher also exposes the same setting under Graphics.
+- Main menu > Cheats now accepts clicks anywhere on a row. Use Up or Down
+  to select a cheat and Enter, Space, Left or Right to toggle it. Cheats
+  only affect single-player gameplay. Enabling **All levels and emergencies**
+  now unlocks the corresponding missions.
+- Local co-op character select now offers 42 choices. Setup builds the extra
+  character resources from your own verified game files.
+- Character previews share archive data and use less CPU time to draw.
+- Small textures share GPU memory to reduce creation stalls during bursts
+  such as the Westside Canals opening explosion. Effect quality is unchanged.
+- The game prepares common graphics pipelines at startup to reduce stutter
+  when entering Westside Canals and during the opening blast. The first
+  launch can take a little longer.
+
+## Included since 0.4.1
 
 - Fixes the Steam Deck launcher error caused by linked host paths while keeping
   links inside managed account storage blocked. Actual Deck gameplay remains unverified.
@@ -53,12 +72,11 @@ Co-op is experimental. Full-campaign progression, all character/action combinati
 helicopter sections and Proton co-op still need gameplay testing. The reported
 co-op aiming offset was corrected and confirmed in the user's test.
 
-## Updating from v0.3
+## Updating
 
-Install the offered 0.3.1 compatibility update first, reopen the launcher, then
-check for updates again to install 0.4. This fixes the old launcher version
-comparison; both steps preserve your saves, settings and installed game files.
-New installations can download 0.4 directly.
+From 0.4 or 0.4.1, update directly to 0.4.2. From 0.3, install the offered
+0.3.1 compatibility update first, reopen the launcher and check again.
+For a new installation, download the current package directly.
 
 In the standalone launcher, use Manage > Check for updates. On Linux, the native
 wrapper also supports `./burner.sh update`. RecompLauncher-managed installations

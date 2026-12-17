@@ -1,5 +1,20 @@
 // Private backend implementation. The cache follows GPU image identity through
 // smooth-fog swaps, not a guest address or unordered_map node that can be reused.
+// The first full-size fog pass otherwise allocates its high-precision target
+// while the first scene is being drawn. No view or guest mapping exists yet.
+void D3D12Backend::WarmFogTarget(uint32_t samples) {
+    if (ext_ || cap_ || fog_reserve_ || !guest_w_ || !guest_h_ || guest_w_>640 || guest_h_>480 ||
+        !(scale_>=1 && scale_<=3) || (samples!=1 && samples!=2 && samples!=4)) return;
+    auto td=Texture2DDesc(kSmoothFogFormat,uint32_t(std::lround(guest_w_*scale_)),
+                         uint32_t(std::lround(guest_h_*scale_)));
+    td.Flags=D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    td.SampleDesc.Count=samples;
+    D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
+    // Optional. A failed reservation leaves the normal on-demand path in place.
+    if (FAILED(dev_->CreateCommittedResource(&hp,D3D12_HEAP_FLAG_NONE,&td,
+            D3D12_RESOURCE_STATE_RENDER_TARGET,nullptr,IID_PPV_ARGS(&fog_reserve_)))) fog_reserve_.Reset();
+}
+
 uint32_t D3D12Backend::DesiredSamples(const Target& t) const {
     if(msaa_override_)return msaa_override_;
     const uint32_t n=trial_graphics::MsaaSamples();

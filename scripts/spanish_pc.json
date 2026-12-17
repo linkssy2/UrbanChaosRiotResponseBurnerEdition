@@ -102,6 +102,8 @@
   " degrees": " grados",
   "HD HUD and menus": "HUD y menús en HD",
   "Reticle size": "Tamaño de la retícula",
+  "Iron sights": "Miras de hierro",
+  "Hide the reticle in iron sights. Scopes, shotguns, dual SMGs and the launcher stay unchanged.": "Oculta la retícula al apuntar. No afecta a miras telescópicas, escopetas, armas dobles ni lanzagranadas.",
   "Weapon FOV": "Campo de visión del arma",
   "HD game textures": "Texturas del juego en HD",
   "FMV scaling": "Escala de vídeos",

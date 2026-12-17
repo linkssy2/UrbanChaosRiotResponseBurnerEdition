@@ -24,10 +24,10 @@ std::atomic<bool> corpse_shield{false};
 constexpr uint32_t corpse_bit=1u<<trial_cheats::CorpseShield;
 uint32_t WithCustom(uint32_t enabled){return (enabled&~corpse_bit)|(corpse_shield.load()?corpse_bit:0);}
 struct Key {
-    uint64_t pause=0;uint32_t world=0,level=0;
+    uint64_t pause=0;uint32_t world=0,level=0,controller=0;
     std::array<uint8_t,24> profile_identity{};
     bool operator==(const Key& k)const{
-        return pause==k.pause&&world==k.world&&level==k.level&&profile_identity==k.profile_identity;
+        return pause==k.pause&&world==k.world&&level==k.level&&controller==k.controller&&profile_identity==k.profile_identity;
     }
 };
 struct Native {Key key{};uint32_t enabled=0,known=0,allowed=0;};
@@ -38,19 +38,32 @@ Request pending;
 Key key;
 uint64_t revision=0;
 uint32_t Read(const uint8_t* b,uint32_t at){uint32_t v;std::memcpy(&v,b+at,4);return v;}
-bool ReadNative(const uint8_t* b,uint64_t pause,Native& result){
-    if(!trial_cheat_policy::Allowed(b)||!pause||!b||!TrialGuestReadable(profile,0x19c)||
+bool ReadNative(const uint8_t* b,uint64_t pause,bool verified_main,Native& result){
+    if(!pause||!b||trial_coop::Requested()||trial_coop::Active()||!TrialGuestReadable(0x509a60,4)||
+       !TrialGuestReadable(profile,0x19c)||
        !TrialGuestReadable(table,trial_cheats::RetailCount*20)||
        !TrialGuestReadable(0x51c4dc,4)||!TrialGuestReadable(0x5096e0,4))return false;
     const uint32_t world=Read(b,0x51c4dc),settings=Read(b,0x5096e0);
-    if(!TrialGuestReadable(world,0x70)||!TrialGuestReadable(settings,8))return false;
-    const uint32_t level=Read(b,world+4),audio=Read(b,world+0x6c);
-    // Main Menu has no campaign level; a nonnull level still needs a valid identity.
-    if((level&&!TrialGuestReadable(level,8))||!TrialGuestReadable(audio,4))return false;
-    const uint32_t vtable=Read(b,audio);
-    if(!TrialGuestReadable(vtable,0x6c)||!TrialGuestReadable(Read(b,vtable+0x50),1)||
-       !TrialGuestReadable(Read(b,vtable+0x68),1))return false;
-    result={};result.key={pause,world,level,{}};
+    const uint32_t controller=Read(b,0x509a60);
+    // Only the settled main menu publishes this editor. Before a mission
+    // exists it can edit the profile, but gameplay effects still require Allowed.
+    if(!TrialGuestReadable(settings,8))return false;
+    // The main menu can own a backdrop level without a gameplay controller.
+    // Never infer a solo gameplay session from a missing controller.
+    if(controller ? !trial_cheat_policy::Allowed(b) : !verified_main)return false;
+    uint32_t level=0;
+    if(world){
+        if(!TrialGuestReadable(world,0x70))return false;
+        level=Read(b,world+4);
+        if(level&&!TrialGuestReadable(level,8))return false;
+        // Both original actions skip audio refresh when the world is absent.
+        const uint32_t audio=Read(b,world+0x6c);
+        if(!TrialGuestReadable(audio,4))return false;
+        const uint32_t vtable=Read(b,audio);
+        if(!TrialGuestReadable(vtable,0x6c)||!TrialGuestReadable(Read(b,vtable+0x50),1)||
+           !TrialGuestReadable(Read(b,vtable+0x68),1))return false;
+    }
+    result={};result.key={pause,world,level,controller,{}};
     std::memcpy(result.key.profile_identity.data(),b+profile,24);
     for(unsigned i=0;i<trial_cheats::RetailCount;++i){
         // +16 is the original menu's mutable visible-row number. Only verify
@@ -97,9 +110,9 @@ bool trial_cheats::Toggle(unsigned index,const State& expected){
     cheats::pending={index,expected};state.pending=true;return true;
 }
 void TrialCheatsInvalidate(){std::lock_guard<std::mutex> lock(cheats::mutex);cheats::Revoke();}
-void TrialCheatsUpdate(X86Context& c,uint8_t* b,uint64_t pause_identity){
+void TrialCheatsUpdate(X86Context& c,uint8_t* b,uint64_t pause_identity,bool verified_main){
     using namespace cheats;HostRestore host;Native native;
-    if(!ReadNative(b,pause_identity,native)){TrialCheatsInvalidate();return;}
+    if(!ReadNative(b,pause_identity,verified_main,native)){TrialCheatsInvalidate();return;}
     Request action;
     {
         std::lock_guard<std::mutex> lock(mutex);
@@ -126,7 +139,7 @@ void TrialCheatsUpdate(X86Context& c,uint8_t* b,uint64_t pause_identity){
         TrialCheatsNativeToggle(temp,b,action.index,discover);
     }
     Native after;
-    const bool valid=ReadNative(b,pause_identity,after)&&after.key==native.key;
+    const bool valid=ReadNative(b,pause_identity,verified_main,after)&&after.key==native.key;
     std::lock_guard<std::mutex> lock(mutex);
     if(published.identity!=action.expected.identity||published.pause_epoch!=pause_identity)return;
     if(!valid){Revoke();return;}
