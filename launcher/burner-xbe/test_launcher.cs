@@ -57,30 +57,40 @@ class LauncherChecks {
                 Show(form,"home");Reachable(form);
                 var homePlay=(Button)Field(form,"play");var homeManage=ButtonNamed((Control)Field(form,"home"),"MANAGE");
                 Check(homePlay.Height==homeManage.Height&&Math.Abs(homePlay.Width-homeManage.Width)<=1,"Home actions differ in size: PLAY="+homePlay.Size+" MANAGE="+homeManage.Size+" form="+form.Size+" scale="+scale);
+                foreach(Control control in Descendants((Control)Field(form,"home")))
+                    Check(!control.Text.Contains("SKIP INTRO VIDEOS")&&!control.Text.Contains("Mission videos still play."),"Startup controls belong in Manage only");
                 homeManage.PerformClick();
                 var manage=(Control)Field(form,"manage");Check(manage.Visible,"Manage navigation did not open");
                 string[] names={"Settings","Game files","Add-ons","DLC / Prototypes","Updates","Support"};
                 var sections=(TableLayoutPanel[])Field(form,"manageSections");Check(sections.Length==names.Length,"Manage navigation lost a section");
-                string[][] grouped={new[]{"language","skipStartup"},new[]{"verify","folder","saves"},new[]{"downloadTextures","textures","voices"},new string[0],new[]{"updates"},new[]{"diagnostics"}};
+                string[][] grouped={new[]{"language","skipStartup"},new[]{"verify","folder","saves"},new[]{"downloadTextures","textures","voices"},new[]{"rollCallMay","rollCallOctober","mayAssets","octoberAssets"},new[]{"updates"},new[]{"diagnostics"}};
                 for(int i=0;i<names.Length;i++){
                     ButtonNamed(manage,names[i]).PerformClick();
+                    if(names[i]=="Settings"){
+                        var startup=(Button)Field(form,"skipStartup");
+                        Check(startup.Visible&&startup.Enabled&&startup.Text=="SKIP INTRO VIDEOS: OFF"&&startup.AccessibleName==startup.Text,
+                              "Intro setting must be accessible in Manage settings");
+                    }
                     for(int j=0;j<sections.Length;j++)Check(sections[j].Visible==(i==j),"Manage section selection is inconsistent: "+names[i]);
                     foreach(string field in grouped[i])Check(sections[i].Contains((Control)Field(form,field)),"Action moved outside its group: "+field);
                     Reachable(form);
+                    if(names[i]=="DLC / Prototypes"){
+                        var heading=sections[i].GetControlFromPosition(0,0);
+                        Check(heading!=null&&heading.Visible&&heading.Text.Contains("EARLY PREVIEW"),"Roll Call preview notice missing");
+                        Check(TextRenderer.MeasureText(heading.Text,heading.Font).Width<=heading.ClientSize.Width,"Roll Call preview notice clipped");
+                    }
                     var expectedNavigationSize=ButtonNamed(manage,names[0]).Size;
                     foreach(string name in names){var navigationButton=ButtonNamed(manage,name);Check(navigationButton.Size==expectedNavigationSize,"Navigation button stretched: "+name+" size="+navigationButton.Size+" expected="+expectedNavigationSize+" form="+form.Size+" scale="+scale);}
                 }
-                int unavailable=0;
-                foreach(Control control in Descendants(sections[3])){
-                    Check(control is Label,"Prototype preview must not expose an import or play action");
-                    if(control.Text=="Not yet playable in Burner Edition.")unavailable++;
+                foreach(string label in new[]{"BROWSE FOR MAY ISO","BROWSE FOR OCTOBER ISO"}){
+                    var button=ButtonNamed(sections[3],label);
+                    Check(button.Enabled&&button.AccessibleName==label,"Roll Call import unavailable or inaccessible");
                 }
-                Check(unavailable==2,"Prototype preview lost its unavailable status");
                 Check(ButtonNamed(sections[5],"OPEN LOGS").Enabled,"Support lost the logs action");
                 ButtonNamed(manage,"BACK").PerformClick();Check(((Control)Field(form,"home")).Visible,"Manage Back did not return Home");
                 Status(form,false,AppDomain.CurrentDomain.BaseDirectory);((Button)Field(form,"select")).PerformClick();
                 var source=(Control)Field(form,"source");Check(source.Visible,"Select Game did not open source choices");
-                foreach(string action in new[]{"USE ISO DIRECTLY","IMPORT ONCE","USE EXISTING INSTALL"})Check(ButtonNamed(source,action).Enabled,"Source choice unavailable: "+action);
+                foreach(string action in new[]{"USE ISO DIRECTLY","INSTALL FROM ISO","IMPORT GAME FOLDER","USE EXISTING INSTALL"})Check(ButtonNamed(source,action).Enabled,"Source choice unavailable: "+action);
                 Reachable(form);
                 ButtonNamed(source,"BACK").PerformClick();Check(((Control)Field(form,"home")).Visible,"Source Back did not return Home");
                 Show(form,"manage");ButtonNamed(manage,"Game files").PerformClick();ButtonNamed(manage,"SELECT GAME / REPAIR").PerformClick();Check(source.Visible,"Repair did not reach source choices");
@@ -107,6 +117,11 @@ class LauncherChecks {
                 File.WriteAllText(Path.Combine(root,"texture-action"),args[2]);
                 Console.WriteLine("{\"message\":\"HD texture pack installed. Enable HD game textures in Graphics.\"}");return 0;
             }
+            if(args[2]=="roll-call"){
+                bool assets=args.Length==7&&args[5]=="--cancel";
+                Check(args[3]=="--edition"&&(assets||(args.Length==9&&args[5]=="--iso"&&args[6]=="Roll Call disc.iso"&&args[7]=="--cancel")),"Roll Call ISO arguments or cancellation missing");
+                Console.WriteLine(new JavaScriptSerializer().Serialize(new Dictionary<string,object>{{"message","Converted "+args[4]+(assets?" from assets":"")}}));return 0;
+            }
             if(args[2]=="language"){
                 File.WriteAllText(Path.Combine(root,"language-check-started"),"");
                 var timer=Stopwatch.StartNew();while(!File.Exists(Path.Combine(root,"language-check-release"))){if(timer.ElapsedMilliseconds>10000)return 2;Thread.Sleep(5);}
@@ -123,15 +138,16 @@ class LauncherChecks {
             var play=(Button)Field(form,"play");var select=(Button)Field(form,"select");
             var downloadTextures=(Button)Field(form,"downloadTextures");
             Check(select.Visible&&!play.Visible&&!((Button)Field(form,"textures")).Enabled&&!downloadTextures.Enabled,"Unprepared source exposed Play or add-ons");
+            Check(!((Button)Field(form,"rollCallMay")).Enabled&&!((Button)Field(form,"rollCallOctober")).Enabled,"Roll Call requires a game installation");
             Check(downloadTextures.Text=="DOWNLOAD HD TEXTURE PACK"&&downloadTextures.AccessibleName==downloadTextures.Text,"Texture download label or accessible name missing");
             Check(((Button)Field(form,"diagnostics")).Text.EndsWith("OFF"),"Diagnostics must default off");
             var skipStartup=(Button)Field(form,"skipStartup");
-            Check(skipStartup.Text=="SKIP STARTUP: OFF","Startup skipping must default off");
+            Check(skipStartup.Text=="SKIP INTRO VIDEOS: OFF","Startup skipping must default off");
             Check(((Button)Field(form,"updates")).Text=="CHECK FOR UPDATES"&&((Button)Field(form,"updates")).Enabled,"Updates must be available without a disc import");
             typeof(BurnerLauncher).GetMethod("ApplyStatus",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(form,new object[]{new Dictionary<string,object>{{"ready",false},{"diagnostic_logging",true},{"skip_startup",true}}});
             var diagnostics=(Button)Field(form,"diagnostics");
             Check(diagnostics.Text.EndsWith("ON")&&diagnostics.Enabled&&diagnostics.AccessibleName==diagnostics.Text,"Saved diagnostics unavailable before setup or misreported to accessibility");
-            Check(skipStartup.Text=="SKIP STARTUP: ON"&&skipStartup.Enabled&&skipStartup.AccessibleName==skipStartup.Text,"Saved startup choice unavailable before setup");
+            Check(skipStartup.Text=="SKIP INTRO VIDEOS: ON"&&skipStartup.Enabled&&skipStartup.AccessibleName==skipStartup.Text,"Saved startup choice unavailable before setup");
             var manage=(TableLayoutPanel)Field(form,"manage");
             LayoutChecks();
             Show(form,"home");
@@ -188,14 +204,35 @@ class LauncherChecks {
                 ButtonNamed(manage,"Settings").PerformClick();
                 var language=(ComboBox)Field(form,"language");language.SelectedIndex=4;
                 File.Delete(started);
+                ButtonNamed(manage,"DLC / Prototypes").PerformClick();
+                var may=(Button)Field(form,"mayAssets");var october=(Button)Field(form,"octoberAssets");
+                Check(!may.Enabled&&!october.Enabled,"Missing asset enabled an install");
+                foreach(string edition in new[]{"may","october"}){
+                    var row=new Dictionary<string,object>{{"ready",true},{"data",root},{"roll_call_"+edition+"_asset",true},{"roll_call_october_installed",true}};
+                    typeof(BurnerLauncher).GetMethod("ApplyStatus",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(form,new object[]{row});
+                    var button=edition=="may"?may:october;
+                    Check(button.Enabled&&may.Enabled!=october.Enabled&&button.AccessibleName==button.Text,"Wrong ISO detection or accessible label");
+                    Check(button.Text==(edition=="may"?"INSTALL MAY FROM ASSETS":"REINSTALL OCTOBER FROM ASSETS"),"Wrong prototype installation state");
+                    button.PerformClick();Until(()=>!(bool)Field(form,"busy"));
+                    Check(((Label)Field(form,"status")).Text=="Converted "+edition+" from assets","Wrong Roll Call asset or worker command");
+                    var task=(Task)typeof(BurnerLauncher).GetMethod("ImportRollCall",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(form,new object[]{edition,"Roll Call disc.iso"});
+                    Until(()=>task.IsCompleted);task.GetAwaiter().GetResult();
+                    Check(((Label)Field(form,"status")).Text=="Converted "+edition,"Roll Call result hidden");
+                    Check(((Control)Field(form,"managePrototypes")).Visible&&Field(form,"cancelPath")==null,"Roll Call import lost its section or cancellation cleanup");
+                    Check(language.SelectedIndex==4&&!File.Exists(started),"Roll Call changed the pending language");
+                }
+                ButtonNamed(manage,"Settings").PerformClick();
                 foreach(string choice in new[]{"on","off"}){
                     skipStartup.PerformClick();
                     Until(()=>!(bool)Field(form,"busy"));
                     Check(File.ReadAllText(Path.Combine(root,"startup-choice"))==choice,"Startup toggle did not forward saved choice");
-                    Check(skipStartup.Text=="SKIP STARTUP: "+choice.ToUpperInvariant(),"Startup toggle did not refresh saved state");
+                    Check(skipStartup.Text=="SKIP INTRO VIDEOS: "+choice.ToUpperInvariant(),"Startup toggle did not refresh saved state");
+                    Check(skipStartup.AccessibleName==skipStartup.Text,"Startup toggle accessibility label is stale");
                     Check(manage.Visible&&((Control)Field(form,"manageSettings")).Visible,"Startup toggle left its Settings section");
                     Check(language.SelectedIndex==4&&!File.Exists(started),"Startup toggle overwrote unsaved Spanish selection");
                 }
+                ButtonNamed(manage,"BACK").PerformClick();
+                Check(!skipStartup.Visible,"Startup setting remained visible after leaving Manage");
             }finally{
                 File.WriteAllText(release,"");File.Delete(Path.Combine(python,"python.exe"));Directory.Delete(python);Directory.Delete(tools);File.Delete(started);File.Delete(release);File.Delete(Path.Combine(root,"startup-choice"));File.Delete(Path.Combine(root,"fail-verify"));File.Delete(Path.Combine(root,"texture-action"));
             }
@@ -214,6 +251,6 @@ class LauncherChecks {
             for(int i=0;i<samples.Length;i++)Check(actual[i+1]==samples[i],"Windows argv corrupted path: "+samples[i]);
         }
         Check(!BurnerLauncher.Worker("status").Arguments.Contains("--data"),"Launcher overrides selected installation");
-        Console.WriteLine("Launcher grouped navigation, scaled layouts, keyboard reachability, texture download/local install actions and activation hints, worker recovery, saved startup/language behavior and real Windows argv round trips passed.");return 0;
+        Console.WriteLine("Launcher grouped navigation, scaled layouts, keyboard reachability, texture actions and activation hints, Roll Call imports, worker recovery, saved startup/language behavior and real Windows argv round trips passed.");return 0;
     }
 }

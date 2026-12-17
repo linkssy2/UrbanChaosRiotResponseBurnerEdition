@@ -10,6 +10,7 @@
 #include "app/app.h"
 #include "core/input.h"
 #include "imgui.h"
+#include "xbe_roll_call.h"
 #include "xbe_trial_graphics_ui.h"
 #include "xbe_intro_skip.h"
 #include "xbe_audio_loop.h"
@@ -557,6 +558,12 @@ void TrialInputPad(int port,input::Pad& pad){
         intro_gate.Keyboard(intro_keys,focused());
     }
     const int menu_port=trial_coop::PauseOwner()==1?1:0;
+    if(port==0)roll_call::sticks=focused()&&controller_connected?
+        uint64_t(uint16_t(pad.lx))|(uint64_t(uint16_t(pad.ly))<<16)|
+        (uint64_t(uint16_t(pad.rx))<<32)|(uint64_t(uint16_t(pad.ry))<<48):0;
+    if(port==0)roll_call::buttons=focused()&&controller_connected?
+        ((pad.analog[7]>30?1u:0u)|(pad.analog[6]>30?2u:0u)|(pad.analog[2]>30?4u:0u)|
+         (pad.analog[3]>30?8u:0u)|(pad.buttons&0xf0u)):0; // Start, Back and both stick clicks.
     if(port==menu_port){
         const bool objectives=focused()&&!controls_capture[port].active&&
             (trial_controls::ObjectivesDown(false,pad,unsigned(port),false)||

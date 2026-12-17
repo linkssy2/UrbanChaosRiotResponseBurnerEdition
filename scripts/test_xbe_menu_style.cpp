@@ -27,6 +27,9 @@
 #define CHECK(x) do{if(!(x)){std::fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x);std::exit(1);}}while(0)
 
 uint64_t TrialGuidePictureTexture(const uint8_t*,size_t,uint64_t){return 0;}
+uint64_t TrialRollCallMenuTexture(const uint8_t* pixels,size_t bytes,uint64_t revision){
+    return pixels&&bytes==1024*1024*4&&revision?1:0;
+}
 
 struct HitRecord {std::string name;ImGuiID id;ImVec2 a,b;};
 static std::vector<HitRecord> hits;
@@ -114,6 +117,8 @@ namespace trial_graphics {
 static float aspect_override=0;
 float AspectRatio(){return aspect_override?aspect_override:float(output.width)/output.height;}
 bool Widescreen(){return AspectRatio()>1.5f;}
+uint32_t ReticleScale(){return live.reticle_scale;}
+uint32_t ReticleColor(unsigned player,unsigned state){return player==0&&state<4?live.reticle_colors[state]:0;}
 Draft Snapshot(){return live;}
 Draft Snapshot(unsigned player){CHECK(player<2);auto result=live;if(player){result.fov=second_fov;result.weapon_fov=second_weapon_fov;result.reticle_colors=second_colors;}return result;}
 bool Apply(const Draft& next,std::string& status){
@@ -2646,7 +2651,332 @@ static void CheckSettingsHelpLayout(){
     TrialFrontendPublish({});TrialGraphicsMenuContext(0,0,0,0);Settle();Drain();
     puts("PASS settings help glyphs: Graphics, Audio and all Controls descriptions clear rows and frame border; English/Spanish, original/HD fonts, 4:3, 16:10, 16:9, 21:9 and 32:9");
 }
-int main(){
+static void CheckRollCall(){
+    using Menu=RollCallMenu;
+    using Prefs=RollCallOptions;
+    namespace fs=std::filesystem;
+    const auto game=fs::current_path();
+    CHECK(!fs::exists(Prefs::path)); // Only run against a clean fixture.
+    const auto temp=game/("test-roll-call-"+std::to_string(GetCurrentProcessId()));
+    CHECK(fs::create_directory(temp));
+    const auto count=roll_call::Installed().size();
+    CHECK(count>0);
+    std::vector<HitRecord> optionsRows;
+    auto checkPauseLayout=[&](const char* backLabel){
+        CHECK(OpaqueMenuCorners("Roll Call DLC")==4);
+        CHECK(!hits.empty()&&hits.size()<=optionsRows.size());
+        for(unsigned i=0;i<hits.size();++i){
+            const auto& row=optionsRows[i];
+            CHECK(hits[i].a.x==row.a.x&&hits[i].a.y==row.a.y&&hits[i].b.x==row.b.x&&hits[i].b.y==row.b.y);
+        }
+        CHECK(selections.size()==1);
+        for(auto label:{"GAME PAUSED",rc_menu.level->label,"Select",backLabel})
+            CHECK(std::find(menu_text.begin(),menu_text.end(),label)!=menu_text.end());
+    };
+    auto paused=[&](){
+        CHECK(roll_call::active&&!roll_call::playing&&rc_menu.page==RollCallMenu::Paused);
+        CHECK(roll_call::music::detail::command.load()&roll_call::music::detail::frozen);
+        CHECK(hits.size()>=3&&hits.back().name=="pause");
+        checkPauseLayout("Resume");
+        for(auto label:{"Return to Game","Options","Exit to Main Menu"})
+            CHECK(std::find(menu_text.begin(),menu_text.end(),label)!=menu_text.end());
+    };
+    auto noControlStrip=[](){
+        for(const auto& text:text_bounds)
+            CHECK(text.window!="Roll Call first person"||text.anchor.y<output.height*451.f/480.f);
+    };
+    for(auto size:{app::Mode{640,480},app::Mode{1920,1080}}){
+        output=size;keyboard_mode=1;Move(0,0);
+        trial_coop::SetAvailable(size.width>640);
+        auto f=MakeList(1);
+        f.source.rows[0].callback=0x271730;
+        std::strcpy(f.source.rows[0].label,"NewFrontend-Singleplayer-1");
+        Publish(f);
+        CHECK(hits.size()==f.source.count+3+unsigned(size.width>640));
+        Click(unsigned(hits.size())-2);
+        CHECK(PanelOpen()&&settings_page==5&&hits.size()>=2);
+        CHECK(std::any_of(menu_text.begin(),menu_text.end(),[](const auto& text){return text.starts_with("Early preview.");}));
+        const unsigned editions=unsigned(hits.size())-1;
+        unsigned tested=0;
+        for(unsigned ed=0;ed<editions;++ed){
+            Click(ed);CHECK(rc_menu.page==RollCallMenu::Title&&hits.size()==3);
+            fs::current_path(temp);
+            Click(2);CHECK(rc_menu.panel==Menu::Options&&hits.size()==6);
+            optionsRows=hits;
+            if(tested==0&&size.width==640){
+                CHECK(fs::create_directory(Prefs::path));
+                Click(0);Key(ImGuiKey_LeftArrow);Click(4);
+                CHECK(rc_menu.panel==Menu::Audio&&!message.empty());
+                Click(6);CHECK(rc_menu.panel==Menu::Options&&(roll_call::music::detail::volume.load()&255)==100);
+                CHECK(fs::remove(Prefs::path));
+                {std::ofstream bad{fs::path(Prefs::path)};bad<<"1\n0 0 0 260"; }
+                CHECK(Prefs::Load().master==100);
+                CHECK(fs::remove(Prefs::path));
+                CHECK(!Prefs::Allowed(ImGuiKey_G));
+                Prefs legacy;
+                legacy.master=73;legacy.toggleAim=true;legacy.keys[Prefs::Use]=ImGuiKey_G;legacy.keys[Prefs::Reload]=ImGuiKey_E;
+                CHECK(legacy.Save());
+                const auto migrated=Prefs::Load();
+                CHECK(migrated.master==73&&migrated.toggleAim&&migrated.keys[Prefs::Use]==ImGuiKey_R&&migrated.keys[Prefs::Reload]==ImGuiKey_E);
+                CHECK(fs::remove(Prefs::path));
+            }
+            Click(0);CHECK(rc_menu.panel==Menu::Audio&&hits.size()==7);
+            Key(ImGuiKey_LeftArrow);Settle();CHECK((roll_call::music::detail::volume.load()&255)==95);
+            RightClick();CHECK(rc_menu.panel==Menu::Options&&(roll_call::music::detail::volume.load()&255)==100);
+            Click(0);Key(ImGuiKey_LeftArrow);Click(4);
+            CHECK(rc_menu.panel==Menu::Options&&Prefs::Load().master==95);
+            Click(0);Click(5);Click(4);CHECK(Prefs::Load().master==100);
+            Click(2);CHECK(rc_menu.panel==Menu::Controls&&hits.size()==8);
+            Key(ImGuiKey_RightArrow);Click(3);Click(5);
+            CHECK(Prefs::Load().mouse==105&&Prefs::Load().invertMouse);
+            Click(2);Click(6);Click(5);CHECK(!Prefs::Load().invertMouse&&Prefs::Load().mouse==100);
+            Click(3);CHECK(rc_menu.panel==Menu::Gameplay&&hits.size()==6);
+            Click(2);Click(3);CHECK(Prefs::Load().toggleAim);
+            Click(3);Click(4);Click(3);CHECK(!Prefs::Load().toggleAim);
+            Click(4);CHECK(rc_menu.panel==Menu::Bindings&&hits.size()==Prefs::ActionCount+3);
+            Click(Prefs::Use);Key(ImGuiKey_R);Settle();Click(Prefs::ActionCount);
+            CHECK(Prefs::Load().keys[Prefs::Use]==ImGuiKey_R&&Prefs::Load().keys[Prefs::Reload]==ImGuiKey_E);
+            Click(4);Click(Prefs::Use);Key(ImGuiKey_Escape);Settle();
+            CHECK(rc_menu.panel==Menu::Bindings&&rc_menu.binding==-1);
+            Click(Prefs::ActionCount+1);Click(Prefs::ActionCount);CHECK(Prefs::Load().keys[Prefs::Use]==ImGuiKey_E);
+            Click(5);CHECK(rc_menu.page==Menu::Title&&rc_menu.panel==Menu::None);
+            Key(ImGuiKey_O);Settle();CHECK(rc_menu.panel==Menu::Options);
+            Key(ImGuiKey_Escape);Settle();CHECK(rc_menu.page==Menu::Title&&rc_menu.panel==Menu::None);
+            fs::current_path(game);
+            Click(0);CHECK(rc_menu.page==RollCallMenu::Levels);
+            const unsigned first=rc_menu.may?0:2;
+            const unsigned levels=unsigned(hits.size())-first-1;
+            CHECK(levels>=1);
+            if(!rc_menu.may){
+                Click(1);CHECK(rc_menu.filter==1);
+                Key(ImGuiKey_RightArrow);Settle();CHECK(rc_menu.filter==2);
+                Click(1);CHECK(rc_menu.filter==0);
+            }
+            for(unsigned i=0;i<levels;i++){
+                Click(first+i);CHECK(roll_call::active&&hits.empty());++tested;
+                auto& map=*roll_call::active;
+                auto& g=map.game;
+                if(map.cine.active){
+                    const float elapsed=map.cine.Seconds();
+                    Key(ImGuiKey_Escape);Settle();paused();
+                    CHECK(map.cine.active&&map.cine.Seconds()==elapsed);
+                    Key(ImGuiKey_Escape);Settle();
+                    CHECK(roll_call::playing&&map.cine.active&&map.cine.Seconds()>elapsed);
+                    Key(ImGuiKey_Enter);Settle();
+                    CHECK(!map.cine.active&&g.player.ammo==g.player.capacity);
+                }
+                for(int n=0;n<1800&&!g.events.ready;++n)g.events.Step(1.f/60,map.walker.feet);
+                CHECK(g.events.ready&&g.player.ammo==g.player.capacity);
+                keyboard_mode=0;DrawFrame();noControlStrip();
+                keyboard_mode=1;DrawFrame();noControlStrip();
+                if(rc_menu.atlas.size()==1024*1024*4&&
+                   !std::memcmp(rc_menu.atlas.data()+rc_menu.atlas.size()-8,"RCHUD001",8)){
+                    const float sx=size.width/640.f,sy=size.height/480.f;
+                    auto corner=[](float u,float v,float x,float y,ImU32 tint){
+                        for(const auto* draw:ImGui::GetDrawData()->CmdLists)for(const auto& vert:draw->VtxBuffer)
+                            if(vert.uv.x==u/1024&&vert.uv.y==v/1024&&vert.col==tint&&
+                               std::abs(vert.pos.x-x)<.1f&&std::abs(vert.pos.y-y)<.1f)return true;
+                        return false;
+                    };
+                    const auto saved=live;
+                    live.reticle_scale=100;live.reticle_colors[0]=0;
+                    DrawFrame();
+                    CHECK(corner(.5f,768.5f,48*sx,36*sy,IM_COL32_WHITE));
+                    CHECK(corner(320.5f,799.5f,592*sx-32*sy,380*sy,IM_COL32_WHITE));
+                    // A friendly firefighter can stand between the May spawn and
+                    // the barricade. Check that prompt, then aim above the crew
+                    // for the player's ordinary reticle color and size checks.
+                    const float pitch=map.pitch;
+                    const auto eye=map.walker.feet+roll_call::Vec{0,g.eyeHeight,0};
+                    const int target=g.AimTarget(eye,{std::sin(map.yaw)*std::cos(pitch),std::sin(pitch),
+                        std::cos(map.yaw)*std::cos(pitch)},map.faces);
+                    if(target>=0&&!g.events.entities[target].hostile&&g.events.entities[target].kind=="Character"&&
+                        !std::memcmp(rc_menu.atlas.data()+rc_menu.atlas.size()-16,"RCHUD002",8)){
+                        CHECK(corner(768.5f,768.5f,320*sx-32*sy,208*sy,IM_COL32(26,255,26,255)));
+                        map.pitch=1.15f;
+                        DrawFrame();
+                    }
+                    CHECK(corner(704.5f,768.5f,320*sx-32*sy,208*sy,IM_COL32_WHITE));
+                    live.reticle_scale=150;live.reticle_colors[0]=2;
+                    DrawFrame();
+                    CHECK(corner(704.5f,768.5f,320*sx-48*sy,192*sy,IM_COL32(255,64,64,255)));
+                    map.pitch=pitch;
+                    live=saved;
+                    if(!std::memcmp(rc_menu.atlas.data()+rc_menu.atlas.size()-16,"RCHUD002",8)){
+                        // Hold the simulation while checking both HUD slots, so the mission
+                        // cannot advance or replace the test cards between input modes.
+                        auto frame=[&](){map.waitRelease=true;DrawFrame();};
+                        auto hasText=[](const char* s){return std::find(menu_text.begin(),menu_text.end(),s)!=menu_text.end();};
+                        const bool wait=map.waitRelease;
+                        auto original=g.events;
+                        auto& ev=g.events;
+                        ev.countdown=-1;ev.messageTime=8;ev.previousTime=2;
+                        ev.messageIcon=rc_menu.may?1:2;ev.message="Current";
+                        ev.previousIcon=rc_menu.may?3:7;ev.previousMessage=rc_menu.may?"PRESS CIRCLE TO USE":"Previous";
+                        frame();
+                        CHECK(corner(256.5f,896.5f,48*sx,57*sy,IM_COL32_WHITE));
+                        CHECK(corner(512.5f,640.5f,48*sx+8*sy,60*sy,IM_COL32_WHITE));
+                        CHECK(corner(768.5f,rc_menu.may?832.5f:512.5f,70*sx+8*sy,121*sy,IM_COL32_WHITE));
+                        if(rc_menu.may){
+                            CHECK(hasText("PRESS G TO USE"));
+                            keyboard_mode=0;frame();
+                            CHECK(hasText("PRESS BACK TO USE")&&ev.previousMessage=="PRESS CIRCLE TO USE");
+                            keyboard_mode=1;
+                            g.operating=250;g.operationTime=.10f;
+                            frame();
+                            CHECK(corner(512.5f,800.5f,320*sx-50*sy,282*sy,IM_COL32_WHITE));
+                            CHECK(corner(603.5f,816.5f,320*sx,286*sy,IM_COL32_WHITE));
+                            g.operating=-1;g.operationTime=0;
+                        }
+                        ev.previousTime=0;ev.messageIcon=6;ev.countdown=20;
+                        frame();
+                        CHECK(corner(768.5f,640.5f,48*sx+8*sy,85*sy,IM_COL32_WHITE));
+                        CHECK(!hasText(rc_menu.may?"PRESS G TO USE":"Previous"));
+                        ev.outcome=roll_call::Events::Outcome::Complete;
+                        frame();
+                        if(rc_menu.may)CHECK(corner(512.5f,832.5f,320*sx+186*sy,328*sy,IM_COL32_WHITE));
+                        else CHECK(corner(512.5f,832.5f,320*sx-210*sy,170*sy,IM_COL32_WHITE)&&hasText("Enemies Killed"));
+                        // An earlier import has the same base atlas but no portraits or statistics.
+                        auto& version=rc_menu.atlas[rc_menu.atlas.size()-16];
+                        version^=1;frame();version^=1;
+                        CHECK(corner(.5f,960.5f,320*sx-256*sy,162*sy,IM_COL32_WHITE));
+                        g.events=std::move(original);map.waitRelease=wait;
+                        if(rc_menu.may||g.events.ThermalAvailable()){
+                            auto savedEvents=g.events;
+                            if(rc_menu.may){
+                                Key(ImGuiKey_G);CHECK(!g.events.thermal);
+                                CHECK(g.events.CrewAction(47,0)&&g.events.ThermalAvailable());
+                            }
+                            Key(ImGuiKey_G);CHECK(g.events.thermal);
+                            if(!rc_menu.may){
+                                g.events.Step(.5f,map.walker.feet);
+                                DrawFrame();
+                                CHECK(g.events.ThermalActive());
+                                for(int x:{-1,1})for(int y:{-1,1})
+                                    CHECK(corner(1023.5f,512.5f,320*sx+320*x*sy,240*(1-y)*sy,IM_COL32_WHITE));
+                            }
+                            keyboard_mode=0;roll_call::buttons=32;DrawFrame();DrawFrame();
+                            CHECK(!g.events.thermal);
+                            roll_call::buttons=0;DrawFrame();keyboard_mode=1;
+                            g.events=std::move(savedEvents);
+                        }
+                    }
+                }
+                Key(ImGuiKey_C);CHECK(g.player.crouched&&g.eyeHeight<170);
+                Key(ImGuiKey_C);CHECK(!g.player.crouched);
+                auto& io=ImGui::GetIO();
+                if(i==0){
+                    Key(ImGuiKey_Escape);Settle();paused();
+                    fs::current_path(temp);
+                    Click(unsigned(hits.size())-2);Click(3);Click(2);Click(3);
+                    Click(4);Click(Prefs::Crouch);Key(ImGuiKey_T);Settle();Click(Prefs::ActionCount);
+                    Click(5);Click(0);
+                    CHECK(roll_call::playing);
+                    Key(ImGuiKey_C);CHECK(!g.player.crouched);
+                    Key(ImGuiKey_T);CHECK(g.player.crouched);
+                    Key(ImGuiKey_T);CHECK(!g.player.crouched);
+                    io.AddMouseButtonEvent(1,true);DrawFrame();
+                    io.AddMouseButtonEvent(1,false);DrawFrame();CHECK(g.player.aim);
+                    Key(ImGuiKey_Escape);Settle();paused();
+                    Click(unsigned(hits.size())-2);Click(3);Click(4);Click(3);
+                    Click(4);Click(Prefs::ActionCount+1);Click(Prefs::ActionCount);
+                    Click(5);Click(0);CHECK(!g.player.aim&&roll_call::playing);
+                    fs::current_path(game);
+                }
+                io.AddMouseButtonEvent(1,true);DrawFrame();CHECK(g.player.aim&&roll_call::active);
+                io.AddMouseButtonEvent(1,false);DrawFrame();CHECK(!g.player.aim);
+                io.AddMouseButtonEvent(0,true);DrawFrame();
+                io.AddMouseButtonEvent(0,false);DrawFrame();
+                CHECK(g.player.ammo+1==g.player.capacity);
+                Key(ImGuiKey_R);CHECK(g.player.reloading);
+                auto pos=map.walker.feet;
+                KeyEvent(ImGuiKey_Escape,true);Settle();paused();
+                KeyEvent(ImGuiKey_Escape,false);Settle();
+                KeyEvent(ImGuiKey_W,true);
+                for(int frame=0;frame<180;++frame)DrawFrame();
+                KeyEvent(ImGuiKey_W,false);DrawFrame();paused();
+                CHECK(g.player.reloading&&g.player.ammo+1==g.player.capacity);
+                CHECK(roll_call::Length(map.walker.feet-pos)==0);
+                Click(unsigned(hits.size())-2);CHECK(rc_menu.panel==Menu::Options);
+                Click(1);CHECK(rc_menu.panel==Menu::Graphics&&hits.size()==13);
+                const auto previous=live;
+                auto row=hits[8]; // Reticle is drawn before the weapon FOV slider.
+                ClickPoint(row.b.x-40*(size.width/640.f),(row.a.y+row.b.y)*.5f);
+                CHECK(reticle_page&&hits.size()==4);
+                Click(3);CHECK(!reticle_page);
+                draft.fov=live.fov==70?65:70;draft.weapon_fov=125;
+                draft.scenery=false;draft.characters=true;
+                Key(ImGuiKey_Escape);Settle();CHECK(confirm_back);
+                Click(0);CHECK(rc_menu.panel==Menu::Options&&!confirm_back);
+                Click(1);Click(12);CHECK(rc_menu.panel==Menu::Options);
+                RightClick();paused();CHECK(roll_call::active.get()==&map&&roll_call::Length(map.walker.feet-pos)==0);
+                Click(1);CHECK(rc_menu.confirmRestart&&hits.size()==2);
+                checkPauseLayout("Cancel");
+                Key(ImGuiKey_Escape);Settle();paused();
+                Click(0);CHECK(roll_call::playing&&roll_call::active.get()==&map&&hits.empty());
+                CHECK(map.fov==live.fov&&map.weaponFov==125&&!map.sceneryLights&&map.actorLights);
+                live=previous;
+                CHECK(!(roll_call::music::detail::command.load()&roll_call::music::detail::frozen));
+                CHECK(g.player.reloading&&g.player.ammo+1==g.player.capacity);
+                Key(ImGuiKey_W);Settle();
+                CHECK(roll_call::Length(map.walker.feet-pos)>0);
+                CHECK(roll_call::active);
+                const float yaw=map.yaw;
+                Key(ImGuiKey_RightArrow);CHECK(map.yaw>yaw);
+                const auto before=map.start;
+                Key(ImGuiKey_N);CHECK(map.start==(before+1)%map.starts.size());
+                CHECK(roll_call::playing);
+                const bool may=rc_menu.may;
+                const unsigned checkpoint=map.start;
+                Key(ImGuiKey_Escape);Settle();paused();
+                if(hits.size()==5){
+                    Click(1);Click(1);
+                    CHECK(roll_call::playing&&map.start==checkpoint);
+                    Key(ImGuiKey_Escape);Settle();paused();
+                }
+                Click(unsigned(hits.size())-3);Click(1);
+                CHECK(roll_call::playing&&map.start==rc_menu.initialStart);
+                Key(ImGuiKey_Escape);Settle();paused();
+                Click(unsigned(hits.size())-1);
+                CHECK(!roll_call::playing&&!roll_call::active&&rc_menu.page==RollCallMenu::Title);
+                CHECK(rc_menu.may==may&&hits.size()==3&&hits[0].name=="start");
+                const auto music=roll_call::music::detail::command.load();
+                CHECK(!(music&(roll_call::music::detail::exploring|roll_call::music::detail::frozen)));
+                CHECK(bool(music&roll_call::music::detail::track)==!may);EmptyAction();
+                Click(0);CHECK(rc_menu.page==RollCallMenu::Levels&&hits.size()==levels+first+1);
+            }
+            auto pad=[](bool ok){
+                keyboard_mode=0;
+                TrialFrontendPad(0,0,0,0,0);Settle();
+                TrialFrontendPad(0,ok?255:0,ok?0:255,0,0);DrawFrame();
+                TrialFrontendPad(0,0,0,0,0);Settle();
+            };
+            pad(true);CHECK(roll_call::active);
+            roll_call::buttons=16;Settle();paused();
+            roll_call::buttons=0;Settle();pad(true);CHECK(roll_call::playing);
+            pad(false);paused();
+            TrialFrontendPad(1,0,0,0,0);DrawFrame();TrialFrontendPad(0,0,0,0,0);Settle();
+            CHECK(rc_menu.pauseFocus==hits.size()-1);
+            pad(true);CHECK(!roll_call::active&&rc_menu.page==RollCallMenu::Title);
+            TrialFrontendPad(0x100,0,0,0,0);DrawFrame();TrialFrontendPad(0,0,0,0,0);Settle();
+            CHECK(rc_menu.panel==Menu::Options);pad(true);CHECK(rc_menu.panel==Menu::Audio);
+            pad(false);CHECK(rc_menu.panel==Menu::Options);pad(false);CHECK(rc_menu.panel==Menu::None);
+            pad(true);CHECK(rc_menu.page==RollCallMenu::Levels);
+            Click(unsigned(hits.size())-1);CHECK(rc_menu.page==RollCallMenu::Title);
+            Key(ImGuiKey_Enter);Settle();CHECK(rc_menu.page==RollCallMenu::Levels);
+            RightClick();CHECK(rc_menu.page==RollCallMenu::Title);
+            Click(1);CHECK(rc_menu.page==RollCallMenu::Editions);
+        }
+        CHECK(tested==count);
+        Key(ImGuiKey_Escape);Settle();CHECK(!PanelOpen());EmptyAction();
+    }
+    CHECK(fs::remove(temp/Prefs::path)&&fs::remove(temp));
+    std::puts("PASS pause and restart match Options rows and frame, no gameplay control strip on keyboard or controller");
+    std::puts("PASS prototype options, audio preview, save failure and recovery, controls, gameplay, key swaps, in-game rebind, graphics, reticle and pause continuity");
+    std::puts("PASS native Roll Call menu, all installed maps, crouching, aiming, firing, reloading, pause, resume, restart, title exit, mouse, keyboard and controller transitions");
+}
+
+int main(int argc,char** argv){
     ImGui::CreateContext();auto& io=ImGui::GetIO();io.IniFilename=nullptr;io.LogFilename=nullptr;
     trial_coop::Reset();trial_coop::SetAvailable(false);
     CHECK(SetEnvironmentVariableW(L"UCRR_COOP_TEST",nullptr));
@@ -2678,6 +3008,9 @@ int main(){
     CHECK(body_font&&title_font&&std::strstr(body_font->GetDebugName(),"Urban Chaos"));
     float back_uv[4]{};CHECK(TrialMenuIconUV(VK_RBUTTON,back_uv));
     io.Fonts->SetTexID(ImTextureID(1));
+    if(argc==2&&!std::strcmp(argv[1],"--roll-call")){
+        CheckRollCall();ImGui::DestroyContext();return 0;
+    }
     CheckLegacyFogSettings();CHECK(applied==8);
     const unsigned before_ui=applied;
     CheckSize(640,480);CheckSize(1280,800);CheckSize(1920,1080);CheckSize(2560,1440);CheckSize(2560,1600);

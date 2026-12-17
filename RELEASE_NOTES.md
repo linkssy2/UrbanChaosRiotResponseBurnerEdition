@@ -1,56 +1,69 @@
-# Burner Edition 0.4.2
+# Urban Chaos: Riot Response – Burner Edition 0.5
 
-Windows and Linux/Proton share the same game runtime, settings and bundled
-assets. Linux runs the Windows x64 game through Proton.
+**Roll Call DLC is an optional early preview.** Some mission events and
+objectives are incomplete. You may encounter progression bugs, visual glitches
+or missing audio. You can play the main game without installing either
+prototype.
 
-## What's changed
+## Main game
 
-- Westside Canals prepares common graphics pipelines ahead of time. The game
-  also reuses memory for small textures and reduces work during loading fades,
-  shadow rendering and the opening explosion. Graphics quality settings stay
-  intact. The first launch can take longer while the game prepares pipelines.
-- Direct ISO mode caches small reads. Co-op character previews reuse archive
-  data and take less CPU time to draw.
-- Local co-op now offers 42 character choices. Setup builds the 37 additional
-  choices from your verified game files. The extra characters now use the
-  original two-hand animation attachments. Some characters share an appearance.
-- **Graphics > Camera and HUD > Iron sights** is optional and defaults to Off.
-  On supported models the reticle disappears during aiming and returns when
-  you stop. Scopes, shotguns, the rocket launcher and dual SMGs keep their
-  original view. RecompLauncher has the same option under Graphics.
-- In **Main menu > Cheats**, click anywhere on a row or use the arrow keys
-  and Enter. The level and emergency unlocks now take effect in single player.
-- Fixed a crash path during mission loading reported after earning 204 medals
-  (#40). Rendering now keeps incomplete command data across reads, addressing
-  a possible cause of visual corruption (#39).
+- Removed the level heading and horizontal menu lines that covered parts
+  of the six emergency briefing videos, including **Emergency: Downtown**.
+- Fixed a loading slowdown that could make missions appear stuck with a
+  frame rate cap. The fix applies to the shared loading code. Windows checks
+  reached gameplay in Hope Street, Westside Canals and Emergency Angel Heights.
+- **Skip intro videos** takes you straight to profile selection. Enable it
+  in **Manage > Settings** or in RecompLauncher under **Settings > Startup**.
+  It defaults to Off. Mission videos still play.
 
-## Installing and updating
+## Try the Roll Call prototypes
 
-From **0.4.1** or **0.4**, use **Manage > Check for updates** in the standalone
-launcher. Linux users can also run `./burner.sh update`. Keep the existing
-Steam shortcut and Proton prefix. RecompLauncher manages its own updates.
+The May 19, 2004 demo includes one mission. The October 14, 2004 build
+includes ten maps, including the weapons range and four offline arenas.
+Both run inside the PC port. Checkpoints last only for the current map
+session. Your main campaign saves stay separate.
 
-From **0.3**, install the 0.3.1 compatibility update first, reopen the launcher
-and check again. From **0.21**, extract the current package into a new folder
-and choose **Use Existing Install**.
+1. Set up the Xbox game and close it. Place either or both of your own
+   PS2 prototype ISOs in the launcher's `assets` folder.
+2. Open **Burner Edition Setup > Manage > DLC / Prototypes**. Install May,
+   October or both. You can also browse for an ISO elsewhere. On Linux,
+   use `./burner.sh roll-call may` or `./burner.sh roll-call october`.
+3. Start the game and choose **Roll Call DLC**. Press Esc or controller
+   Start to pause. Find controls under **Options > Controls** and
+   **Options > Keyboard bindings**.
 
-You can install from an ISO, import an extracted Xbox game folder or keep
-using an ISO directly. Only direct mode requires the ISO to stay available.
-The update includes all 102 HD HUD and menu images. The optional HD world
-texture pack is unchanged. No additional HD download is required.
+October 2-01 stays playable after the fourth truck wave. Choose **Exit to
+Main Menu** from Pause to return to the prototype title screen. If you
+tested an earlier preview, reimport your ISOs for the latest map fixes.
 
-## Verification and limits
+When reporting a problem, please include the prototype date, map number,
+platform and what you did just before it happened.
 
-All 42 characters were checked in short, automated Windows split-screen runs
-in Westside Canals. Full campaign and two-person testing remain open.
+## Install or update
 
-The published 0.4.1 updater was tested locally with both packages. Linux
-launcher tests ran under WSL. Live Steam Deck and Proton gameplay still need
-testing. Performance varies by system. The original visual glitch in #39 and
-the reporter's 204-medal save in #40 still need in-game confirmation.
-Co-op and HD HUD remain experimental. Online joining, invites and NAT/relay
-operation still need a full two-player test.
+Choose the Windows x64 ZIP or the Linux / Proton tarball. Linux runs the
+Windows game through Proton. Live Proton and Steam Deck gameplay still
+need testing.
 
-These packages exclude original game files, player profiles, credentials and
-test saves. Verify the downloads with `SHA256SUMS-0.4.2.txt` or the individual
-checksum files.
+**New installs** can download 0.5 directly.
+
+**Existing standalone installs** on 0.4 through 0.4.2 need two checks.
+Open **Manage > Check for updates**, install the **0.4.3 launcher compatibility
+update**, then reopen the launcher and check again for **0.5**. Linux users
+can run `./burner.sh update` for each step. From 0.3, take 0.3.1 first.
+Both steps download full packages. Your game files, saves and settings stay in place.
+
+RecompLauncher manages its own updates. The normal update includes the
+HD HUD and menu artwork. The optional HD world texture pack is unchanged.
+
+No original game or prototype disc files are included.
+
+## SHA-256 checksums
+
+**UrbanChaos-BurnerEdition-0.5-Windows-x64.zip**
+
+`34ed2c5189b8692c883a3d64bd49bb7fdd8c39bade10e5d0dd5ffb321ba5825c`
+
+**UrbanChaos-BurnerEdition-0.5-Linux-Proton.tar.gz**
+
+`767d52111fd7643b6e6779684f9c32d0c74bae11fe9311ed2bbbeb9b4b933879`

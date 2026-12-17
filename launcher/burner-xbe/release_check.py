@@ -17,8 +17,11 @@ def version(text):
     if not match:
         return None
     number = tuple(int(value or 0) for value in match.groups())
-    # Public 0.3/0.4 follow 0.21. Preserve historical tags; 0.3.1 bridges frozen 0.3 clients.
-    return (0, number[1] * 10, number[2]) if number[:2] in ((0, 3), (0, 4)) else number
+    # The old series ran from 0.01 to 0.21. Only unpadded 0.3 and later
+    # single-digit releases belong to the newer series (0.05 predates 0.5).
+    if number[0] == 0 and len(match[2]) == 1 and number[1] >= 3:
+        return (0, number[1] * 10, number[2])
+    return number
 
 
 def format_message(result, language='en'):

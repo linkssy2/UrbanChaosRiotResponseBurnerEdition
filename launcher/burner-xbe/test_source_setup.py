@@ -13,6 +13,8 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_setup import make_iso, digest, file_snapshot, HERE
 import import_game as worker
+sys.path.insert(1, str(HERE.parents[1] / 'scripts'))
+import roll_call_dlc
 
 
 class SourceSetupTests(unittest.TestCase):
@@ -206,6 +208,84 @@ class SourceSetupTests(unittest.TestCase):
         self.assertFalse(worker.auto_setup(worker.selected_data(), self.cancel)['ready'])
         self.assertFalse(missing.exists())
 
+    def test_optional_roll_call_assets_do_not_compete_with_xbox_setup(self):
+        assets = self.package / 'assets'
+        assets.mkdir()
+        discs = {'may': assets / 'Any file.ISO', 'october': assets / 'Other.iso'}
+        for edition, path in discs.items():
+            path.write_bytes(edition.encode())
+        signatures = {e: (len(e), digest(e.encode())) for e in discs}
+
+        def install(iso, data, edition, progress, cancel):
+            self.assertEqual((iso, data, cancel), (discs[edition], self.data, self.cancel))
+            dest = data / 'xbe-runtime/roll-call' / edition
+            dest.mkdir(parents=True)
+            (dest / 'manifest.json').write_text(json.dumps({'edition': edition, 'maps': {'2-01': {}}}))
+
+        with patch.dict(roll_call_dlc.DISCS, signatures), patch.object(roll_call_dlc, 'install', side_effect=install) as importer:
+            with patch.object(worker, 'sha', side_effect=AssertionError('hashed a disc during status')):
+                state = worker.installation_status(self.data)
+                self.assertTrue(state['roll_call_may_asset'] and state['roll_call_october_asset'])
+            self.assertFalse(worker.auto_setup(self.data, self.cancel)['ready'])
+            self.assertFalse(self.data.exists())
+            xbox = assets / 'Xbox.xiso'
+            make_iso(xbox, self.files)
+            state = worker.auto_setup(self.data, self.cancel)
+            self.assertTrue(state['ready'])
+            self.assertEqual(state['iso_path'], str(xbox))
+            self.assertFalse(state['roll_call_may_installed'] or state['roll_call_october_installed'])
+            importer.assert_not_called()
+            for edition, path in discs.items():
+                self.assertEqual(self.command('roll-call', '--edition', edition, '--cancel', str(self.cancel))[0], 0)
+                self.assertEqual(path.read_bytes(), edition.encode())
+                path.unlink()
+                code, rows = self.command('status')
+                self.assertEqual(code, 0)
+                self.assertFalse(rows[-1][f'roll_call_{edition}_asset'])
+                self.assertTrue(rows[-1][f'roll_call_{edition}_installed'])
+                self.assertEqual(rows[-1]['roll_call_october_installed'], edition == 'october')
+            self.assertEqual(importer.call_count, 2)
+
+    def test_roll_call_asset_checks_identity_ambiguity_links_and_cancellation(self):
+        assets = self.package / 'assets'
+        assets.mkdir()
+        xbox = assets / 'Xbox.iso'
+        make_iso(xbox, self.files)
+        candidate = assets / 'Maybe.ISO'
+        candidate.write_bytes(b'bad')
+        with patch.dict(roll_call_dlc.DISCS, {'may': (3, digest(b'may'))}):
+            # A same-size unrelated disc still counts as a possible Xbox ISO.
+            state = worker.auto_setup(self.data, self.cancel)
+            self.assertIn('More than one', state['message'])
+            self.setup()
+            before = self.preserve_state()
+            with self.assertRaisesRegex(ValueError, 'does not match'):
+                worker.install_roll_call(None, self.data, 'may', self.cancel)
+            candidate.write_bytes(b'may')
+            second = assets / 'second.iso'
+            second.write_bytes(b'may')
+            with patch.object(roll_call_dlc, 'install') as importer:
+                with self.assertRaisesRegex(ValueError, 'one matching'):
+                    worker.install_roll_call(None, self.data, 'may', self.cancel)
+                second.unlink()
+                self.cancel.touch()
+                with self.assertRaisesRegex(RuntimeError, 'cancelled'):
+                    worker.install_roll_call(None, self.data, 'may', self.cancel)
+                self.cancel.unlink()
+                real = Path.lstat
+                for linked in (candidate, assets):
+                    def lstat(path, *args, **kwargs):
+                        if path == linked:
+                            return SimpleNamespace(st_mode=stat.S_IFLNK, st_file_attributes=0)
+                        return real(path, *args, **kwargs)
+                    with patch.object(Path, 'lstat', lstat):
+                        status = worker.installation_status(self.data)
+                        self.assertTrue(status['ready'])
+                        self.assertFalse(status['roll_call_may_asset'])
+                        self.assertEqual(self.command('roll-call', '--edition', 'may')[0], 1)
+                importer.assert_not_called()
+            self.assertEqual(file_snapshot(self.data / 'xbe-runtime'), before)
+
     def test_borrowed_audio_sources_are_scoped_and_authenticated(self):
         self.setup()
         for failure in (False, True):
@@ -312,6 +392,90 @@ class SourceSetupTests(unittest.TestCase):
         code, rows = self.command('use-installation', '--installation', str(self.package))
         self.assertEqual(code, 0)
         self.assertEqual(rows[-1]['data'], str(self.data))
+
+    def test_roll_call_uses_selected_install_and_keeps_game_state(self):
+        import package
+        plan = package.sources(Path('runtime.exe'))
+        for name in ('roll_call_dlc', 'roll_call_ape', 'roll_call_october', 'roll_call_textures'):
+            self.assertEqual(plan['tools/' + name + '.py'], package.REPO / 'scripts' / (name + '.py'))
+        self.data = self.root / 'external install' / 'GameData'
+        self.setup()
+        worker.select_installation(self.data)
+        saved = self.preserve_state()
+        original = file_snapshot(self.data / 'installed')
+        image = self.root / 'Roll Call 2004.ISO'
+        image.write_bytes(b'prototype fixture')
+        def install(iso, data, edition, progress, cancel):
+            self.assertEqual((iso, data, progress), (image, self.data, worker.progress))
+            self.assertEqual(cancel, self.cancel if edition == 'may' else None)
+            with self.assertRaisesRegex(ValueError, 'Close the game'):
+                with worker.setup_lock(data):
+                    self.fail('selected installation must be locked during conversion')
+            dest = data / 'xbe-runtime/roll-call' / edition
+            dest.mkdir(parents=True)
+            (dest / 'manifest.json').write_text(json.dumps({'edition': edition}))
+        with patch.dict(sys.modules, {'roll_call_dlc': SimpleNamespace(install=install)}):
+            for edition in ('may', 'october'):
+                extra = ['--cancel', str(self.cancel)] if edition == 'may' else ['--interactive']
+                with patch.object(worker.setup_feedback, 'notify') as notify:
+                    code, _ = self.command('roll-call', '--edition', edition, '--iso', str(image), *extra)
+                    self.assertEqual(code, 0)
+                    if edition == 'october':
+                        self.assertIn('Roll Call DLC', notify.call_args.args[0])
+        runtime = file_snapshot(self.data / 'xbe-runtime')
+        for edition in ('may', 'october'):
+            record = runtime.pop('roll-call/' + edition + '/manifest.json')
+            self.assertEqual(json.loads(record)['edition'], edition)
+        self.assertEqual(runtime, saved)
+        self.assertEqual(file_snapshot(self.data / 'installed'), original)
+        self.assertEqual(image.read_bytes(), b'prototype fixture')
+        self.assertFalse((self.package / 'GameData/xbe-runtime').exists())
+
+    def test_roll_call_rejects_invalid_sources_cancel_links_and_errors(self):
+        from unittest.mock import Mock
+        image = self.root / 'Roll Call.iso'
+        image.write_bytes(b'fixture')
+        action = ['roll-call', '--edition', 'may', '--iso', str(image)]
+        module = Mock()
+        with patch.dict(sys.modules, {'roll_call_dlc': module}):
+            self.assertEqual(self.command(*action)[0], 1)  # Game not set up yet.
+            self.setup(direct=False)
+            saved = self.preserve_state()
+            for args in (['roll-call'], ['roll-call', '--iso', str(image)], ['roll-call', '--edition', 'may'],
+                         ['roll-call', '--edition', '../save', '--iso', str(image)], action + ['--pack', str(image)],
+                         action[:-1] + ['missing.iso'], action[:-1] + [str(self.manifest)]):
+                self.assertEqual(self.command(*args)[0], 1)
+            with worker.setup_lock(self.data):
+                self.assertEqual(self.command(*action)[0], 1)
+            self.cancel.touch()
+            self.assertEqual(self.command(*action, '--cancel', str(self.cancel))[0], 1)
+            self.cancel.unlink()
+            folder = self.data / 'xbe-runtime/roll-call/may'
+            folder.mkdir(parents=True)
+            nested = folder / 'nested.iso'
+            nested.touch()
+            self.assertEqual(self.command(*action[:-1], str(nested))[0], 1)
+            nested.unlink()
+            marker = folder / 'manifest.json'
+            os.link(self.data / 'xbe-runtime/hdd/save', marker)
+            self.assertEqual(self.command(*action)[0], 1)
+            marker.unlink()
+            real = Path.lstat
+            for linked in (image, folder.parent, folder, marker):
+                def lstat(path, *args, **kwargs):
+                    if path == linked:
+                        return SimpleNamespace(st_mode=stat.S_IFLNK, st_file_attributes=0)
+                    return real(path, *args, **kwargs)
+                with patch.object(Path, 'lstat', lstat):
+                    self.assertEqual(self.command(*action)[0], 1)
+            module.install.assert_not_called()
+            self.assertEqual(self.command(*action)[0], 1)  # No output manifest.
+            module.install.side_effect = ValueError('Wrong prototype ISO')
+            with patch.object(worker.setup_feedback, 'notify') as notify:
+                self.assertEqual(self.command(*action, '--interactive')[0], 1)
+                self.assertIn('Wrong prototype ISO', notify.call_args.args[0])
+                self.assertTrue(notify.call_args.kwargs['error'])
+            self.assertEqual(file_snapshot(self.data / 'xbe-runtime'), saved)
 
     def test_shared_install_lock_rejects_second_worker_then_releases(self):
         self.data.mkdir()

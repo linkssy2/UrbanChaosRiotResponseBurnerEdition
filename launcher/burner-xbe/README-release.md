@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.4.2
+# Urban Chaos: Riot Response - Burner Edition 0.5
 
 HD HUD is still a work in progress and has known prompt/display issues.
 Turn HD UI Off to use the original HUD, which works normally.
@@ -9,6 +9,18 @@ PC controls and menus. Original gameplay is statically recompiled from Xbox code
 XboxXBERecomp: https://github.com/TGP482/XboxXBERecomp
 
 ## This Update
+
+- **[Roll Call DLC](#roll-call-dlc) is an optional early preview.** Some
+  missions are incomplete and bugs remain. Import either prototype from
+  your own PS2 disc image in **Manage > DLC / Prototypes**.
+- Fixed a loading slowdown that could make missions appear stuck when
+  the frame rate was capped.
+- Removed the level heading and horizontal menu lines from the six
+  emergency briefing videos, including **Emergency: Downtown**.
+- **Manage > Settings > Skip intro videos** takes you straight to profile
+  selection. Mission videos still play. The setting defaults to Off.
+
+## Included since 0.4.2
 
 - **Graphics > Camera and HUD > Iron sights** is off by default. On supported
   models, the reticle disappears while aiming and returns when you stop.
@@ -63,8 +75,6 @@ Co-op character/action coverage and live Proton gameplay still need testing.
 The No HUD scope fix, dead-enemy blood pools with ledge clipping, TV electrocution
 audio correction and updated launcher cover remain included. Knocked-out enemies
 do not receive blood pools. Missions start normally.
-Manage > DLC / Prototypes remains visible, but import and play are not available.
-Prototype integration is paused. No original or prototype game files are included.
 See the release page for the complete change list:
 https://github.com/linkssy2/UrbanChaosRiotResponseBurnerEdition/releases
 
@@ -72,10 +82,103 @@ Co-op is experimental. Full-campaign progression, all character/action combinati
 helicopter sections and Proton co-op still need gameplay testing. The reported
 co-op aiming offset was corrected and confirmed in the user's test.
 
+## Roll Call DLC
+
+**Early preview.** Some mission events and objectives are incomplete.
+You may encounter progression, visual or audio bugs. Checkpoints last only
+until you leave the map. Your campaign saves are separate. To report a bug,
+include the prototype date, map number and what happened.
+
+Import the May 19 or October 14, 2004 Roll Call prototypes from your own
+PS2 images. This preview includes first-person combat, rescues, firefighting
+crews, scripted objectives, mission audio and five October intros. Each
+edition uses its own HUD artwork, held weapons and death animations.
+Firearms use the original shooting and reload animations. Characters react
+to hits and wall impacts depend on the material. Keep aiming at timed
+switches until the progress bar fills.
+
+Press **G** or controller **Back** to toggle thermal vision. The firefighter
+unlocks it in May and the medic unlocks it in October 2-01. October 0-99,
+3-01 and 4-01 have it from the start. May ends with a camera and music cue.
+Hold the left mouse button or press Enter or A to skip an October intro.
+October 2-01 stays playable after the fourth truck wave. The original
+mission has no victory screen. Use the pause menu to return to the title.
+
+Enemies can drop weapons when defeated. Unlit bottles break without
+starting a fire. A single pistol disappears, while an Avenger drops
+both guns. Dropped weapons are scenery and cannot be picked up.
+The PC port simulates falling bodies using the imported skeletons. Some
+behaviours, effects and sound cues are approximate or missing. Arena maps
+are offline only.
+
+**Reimport May to fix the door light and scorch marks near the fires.**
+If you imported October before the hit detection and visor update (layout
+14), reimport it too.
+No original game content is included.
+
+1. Put either or both prototype ISOs in the launcher's `assets` folder.
+   They can sit beside your Xbox ISO. Use one .iso per edition with any
+   filename. Only the Xbox game participates in automatic setup.
+2. With the Xbox game installed and closed, open **Burner Edition Setup**
+   and go to **Manage > DLC / Prototypes**. Choose **Install May from assets**
+   or **Install October from assets**. Use **Browse** to pick a file elsewhere
+   or choose between duplicates. The importer verifies the selected disc.
+3. Wait for confirmation. You can import either edition or both, one at a
+   time. To stop an import, choose **Cancel** and wait for setup to finish.
+4. Choose **Back > Play**, then **Roll Call DLC** on the main menu.
+
+Choose a build, click **Start**, then click a level. Right-click or press
+Esc to go back one screen. October's arrows filter the list. Its original
+title music pauses when a map opens. May has no music in its menu bank.
+
+Open **Options** on either title screen with the mouse, O or controller X.
+You can also open **Options** while paused. **Graphics** shares the main
+game's display, frame rate, lighting, fog, camera and reticle settings.
+**Audio**, **Controls**, **Gameplay** and **Keyboard bindings** apply to
+both prototypes. Choose **Save and Back** to keep changes or **Cancel**
+to undo them. **Defaults** resets just the open page. In May, the opening
+radio and siren share the Speech slider.
+
+By default, move with WASD and look with the mouse or arrow keys. Left-click
+to fire, hold right-click to aim and hold Shift to block. C or Ctrl toggles
+crouch. R reloads, E interacts, Tab swaps weapons and Space turns around.
+Use the wheel to try the available equipment. October's 0-99 has weapon
+racks. F restarts the checkpoint and N cycles starts. Press Esc to pause
+even during an intro. Click **Return to Game** or press Esc again to resume.
+**Exit to Main Menu** ends this run and opens the current prototype's title
+screen. Select Start there to choose another map.
+In October, hold the left mouse button or RT to prime a timed grenade.
+Release to throw. Holding for 2.5 seconds leaves half a second on the fuse.
+
+During an October intro, hold the left mouse button or press Enter or A
+to skip. Aim at someone in reach and use E or A when Carry or Escort
+appears. Press the same button to set someone down. You may need to
+defeat a hostage taker or clear debris first. A rescue alone does not end
+a mission. In May, shoot the debris blocking the stairs and use the shutter
+switch before entering the forecourt. Stay clear of flames while firefighters
+work. In October 2-01, bring both smoke-room civilians to the same landing,
+then descend the back stairs to the truck ambush. After four waves, pause
+and choose **Exit to Main Menu**. This map has no mission-complete command.
+
+On a controller, use the sticks to move and look. Click the left stick to
+crouch, hold the right stick to aim, RT to fire and LT to block. X reloads,
+Y swaps weapons and A interacts or restarts after death. Start or B pauses.
+Use the D-pad and A to select a pause action, or press B to resume.
+May's opening script takes several seconds to release movement. Checkpoints
+last only for the current map session.
+
+The launcher stores maps in the selected installation under
+`GameData/xbe-runtime/roll-call/may` or `GameData/xbe-runtime/roll-call/october`,
+separate from your saves. Keep the ISOs outside those converted map folders.
+The prototype ISOs are only needed for installation or reimport. For Linux, see
+[Roll Call DLC in the Proton guide](README-linux.md#roll-call-dlc).
+
 ## Updating
 
-From 0.4 or 0.4.1, update directly to 0.4.2. From 0.3, install the offered
-0.3.1 compatibility update first, reopen the launcher and check again.
+From 0.4, 0.4.1 or 0.4.2, install the **0.4.3 launcher compatibility update**
+first. Reopen the launcher and check again for **0.5**. From 0.3, take the
+0.3.1 update first, then follow the same steps. If you already have 0.4.3,
+check once for 0.5.
 For a new installation, download the current package directly.
 
 In the standalone launcher, use Manage > Check for updates. On Linux, the native
@@ -115,7 +218,7 @@ The steps below apply to the Windows package.
 4. When ready, choose PLAY. Play Burner Edition.exe starts the same selected
    installation without opening Setup. Both single-player and co-op are included.
 
-Both supported whole-disc ISO and XISO layouts are accepted. With multiple images
+Both supported whole-disc ISO and XISO layouts are accepted. With multiple Xbox images
 in assets/, use SELECT GAME to choose one. If an ISO used directly moves, select
 its new location with USE ISO DIRECTLY. Setup never changes the source image.
 Keep the EXEs, tools, runtime, assets and cover.png together. The default local
@@ -123,12 +226,14 @@ data folder is GameData; an external installation stays at its selected location
 No original disc payloads, Xbox executable, ISO, videos, saves or diagnostic logs
 are included. Original textures, fonts, levels and audio come from your disc.
 
-The ready home screen has matching PLAY and MANAGE buttons. MANAGE is grouped
-into Settings, Game files, Add-ons, Updates and Support. Settings contains
-Language and SKIP STARTUP. SKIP STARTUP defaults to OFF. Turn it ON to skip intro videos and
-Press Start directly to profile selection on the next launch. Mission videos
-are unchanged. The choice stays in this launcher's GameData/.skip-startup, even
-when another installation is selected; saves and game settings stay untouched.
+In Burner Edition Setup, open **Manage > Settings > Skip intro videos**.
+In RecompLauncher, use
+**Settings > Startup > Skip intro videos**. Both default to **Off**.
+On your next launch, the game skips the opening videos and Press Start
+and goes straight to profile selection. Mission videos still play.
+The standalone launcher remembers your choice in `GameData/.skip-startup`
+even if you select another installation. RecompLauncher keeps its own choice.
+
 Close the game before setup or verification. If setup fails, read
 the displayed message and last-setup-error.txt beside the launcher when present.
 Spanish translation data is included in the main download. The first Play

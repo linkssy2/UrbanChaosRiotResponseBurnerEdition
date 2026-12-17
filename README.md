@@ -1,10 +1,15 @@
-# Urban Chaos: Riot Response - Burner Edition 0.4.2
+# Urban Chaos: Riot Response - Burner Edition 0.5
 
-[Download the Windows or Linux/Proton build](https://github.com/linkssy2/UrbanChaosRiotResponseBurnerEdition/releases/tag/v0.4.2)
-or use **Manage > Check for updates** in the standalone launcher. Version
-0.3 needs the 0.3.1 compatibility update first. Check again after reopening
-the launcher.
+[Download for Windows or Linux/Proton](https://github.com/linkssy2/UrbanChaosRiotResponseBurnerEdition/releases/tag/v0.5)
+and supply your own original Xbox game files.
 
-Bring your own original Xbox game files. See [release notes](RELEASE_NOTES.md)
-for installation options and known limitations, and [BUILDING.md](docs/BUILDING.md)
-for source setup. A clean rebuild of this public snapshot remains unverified.
+**Updating an existing install?** Choose **Manage > Check for updates**.
+Versions 0.4 through 0.4.2 need the 0.4.3 compatibility update first.
+Reopen the launcher and check again for 0.5. Linux users can run
+`./burner.sh update` twice. If you're on 0.3, install 0.3.1 first.
+
+**Roll Call DLC is an optional early preview.** Some missions are incomplete
+and progression bugs remain. The prototypes require your own PS2 disc images.
+See the [release notes](RELEASE_NOTES.md) for setup, known issues and
+checksums. See [BUILDING.md](docs/BUILDING.md) for source setup.
+A clean rebuild of this public snapshot remains unverified.

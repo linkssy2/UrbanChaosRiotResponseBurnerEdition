@@ -19,6 +19,8 @@ tools/README-linux.md. This wrapper does not set up the Steam Linux Runtime cont
   ./burner.sh auto-setup
   ./burner.sh textures "/path/to/HD-Game-Textures.zip"
   ./burner.sh voices "/path/to/Urban Chaos PS2 Europe.iso"
+  ./burner.sh roll-call may ["/path/to/Roll Call May 19 2004.iso"]
+  ./burner.sh roll-call october ["/path/to/Roll Call October 14 2004.iso"]
   ./burner.sh status
   ./burner.sh diagnostics [on|off]
   ./burner.sh startup [on|off]
@@ -30,6 +32,9 @@ tools/README-linux.md. This wrapper does not set up the Steam Linux Runtime cont
 Place one supported Xbox ISO/XISO in assets/ for automatic first-time setup.
 Use-iso keeps that image required. Import copies it once; play and updates then
 need no ISO. Use-installation reuses existing game data, saves and add-ons.
+Roll Call DLC is an optional early preview. Some missions are incomplete.
+After Xbox setup, omit the path to install the
+selected prototype from assets/ or pass its ISO path explicitly.
 
 Use an installed Proton version. To choose it explicitly:
   BURNER_PROTON="/path/to/Proton/proton" ./burner.sh play
@@ -45,9 +50,14 @@ HELP
 }
 
 action=${1:-play}
+edition=
 if (( $# )); then shift; fi
 case "$action" in
     help|-h|--help) usage; exit 0 ;;
+    roll-call)
+        [[ $# -ge 1 && $# -le 2 && ( $1 == may || $1 == october ) ]] || fail 'Use roll-call may or roll-call october with an optional prototype ISO path.'
+        edition=$1
+        shift ;;
     import|use-iso|textures|voices) [[ $# == 1 ]] || fail "$action requires exactly one file path." ;;
     import-folder|use-installation) [[ $# == 1 ]] || fail "$action requires exactly one folder path." ;;
     play|status|verify|auto-setup|check-updates|update|recover-update) [[ $# == 0 ]] || fail "$action does not take arguments." ;;
@@ -104,7 +114,7 @@ for payload in tools/python/python.exe tools/import_game.py tools/runtime-manife
     [[ -f "$root/$payload" ]] || fail "Missing $payload. Extract the entire Linux package again."
 done
 input=''
-if [[ $action == import || $action == use-iso || $action == textures || $action == voices ]]; then
+if [[ $action == import || $action == use-iso || $action == textures || $action == voices || ( $action == roll-call && $# == 1 ) ]]; then
     [[ -f $1 ]] || fail "File not found: $1"
     input=$(CDPATH= cd -- "$(dirname -- "$1")" && pwd -P)/$(basename -- "$1")
 elif [[ $action == use-installation || $action == import-folder ]]; then
@@ -156,6 +166,7 @@ compat_path() {
 win_root=$(compat_path "$root")
 # Omit --data so every entry point uses the shared installation selection.
 args=("$action")
+if [[ -n $edition ]]; then args+=(--edition "$edition"); fi
 if [[ -n $input ]]; then
     win_input=$(compat_path "$input")
     option=--iso
@@ -163,12 +174,12 @@ if [[ -n $input ]]; then
     [[ $action != import-folder ]] || option=--folder
     [[ $action != use-installation ]] || option=--installation
     args+=("$option" "$win_input")
-    if [[ $action != use-installation ]]; then
-        # This invocation owns a fresh cancellation-marker name.
-        cancel=".cancel-$$-$RANDOM"
-        while [[ -e "$root/.proton/$cancel" ]]; do cancel=".cancel-$$-$RANDOM"; done
-        args+=(--cancel "$win_root\\.proton\\$cancel")
-    fi
+fi
+if [[ $action == roll-call || ( -n $input && $action != use-installation ) ]]; then
+    # This invocation owns a fresh cancellation-marker name.
+    cancel=".cancel-$$-$RANDOM"
+    while [[ -e "$root/.proton/$cancel" ]]; do cancel=".cancel-$$-$RANDOM"; done
+    args+=(--cancel "$win_root\\.proton\\$cancel")
 fi
 if [[ -n $language ]]; then args+=(--language "$language"); fi
 if [[ -n $logging ]]; then args+=(--logging "$logging"); fi

@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.4.2
+# Urban Chaos: Riot Response - Burner Edition 0.5
 ## Experimental Linux / Proton Package
 
 RecompLauncher can run the bundled Windows setup/play entry point through its
@@ -12,16 +12,19 @@ Windows and Linux/Proton use the same runtime, installation recipes and optional
 HD texture pack. These setup changes have automated checks; live Linux testing
 of this build remains pending.
 
-## What's new in 0.4.2
+## What's new in 0.5
 
-Both packages include the same Westside Canals performance changes, 42 local
-co-op character choices, Cheats fixes and optional Iron sights setting.
+**[Roll Call DLC](#roll-call-dlc) is an optional early preview.** Some
+missions are incomplete and bugs remain. Both packages fix a loading
+slowdown with frame caps and add **Manage > Settings > Skip intro videos**.
 See the [shared release guide](README.md#this-update) for details.
 
 ## Updating
 
-From 0.4 or 0.4.1, update directly to 0.4.2. From 0.3, install the offered
-0.3.1 compatibility update first, reopen the launcher and check again.
+From 0.4, 0.4.1 or 0.4.2, install the **0.4.3 launcher compatibility update**
+first. Reopen the launcher and check again for **0.5**. From 0.3, take the
+0.3.1 update first, then follow the same steps. If you already have 0.4.3,
+check once for 0.5.
 For a new installation, download the current package directly.
 
 Use the standalone launcher's update action or `./burner.sh update`.
@@ -66,7 +69,7 @@ Deck, use Desktop Mode.
    Launch Options for later sessions.
 
 An existing installation takes priority over assets/. Dropping in an ISO does
-not replace it. If there is more than one image in assets/, choose explicitly
+not replace it. If there is more than one Xbox image in assets/, choose explicitly
 using the commands below. Both supported whole-disc and XISO layouts work;
 renaming an unsupported image does not make it compatible.
 
@@ -103,20 +106,25 @@ The selected installation is shared by subsequent play, language, texture and
 voice operations. Do not manually add --data unless intentionally overriding
 that selection for one command.
 
-## Optional Startup Skip
-Skip Startup defaults to OFF. To skip intro videos and Press Start directly to
-profile selection, temporarily set the same Steam shortcut's Launch Options to:
-  -B "tools/import_game.py" startup --skip-startup on --interactive
+## Skip intro videos
 
-Press Play and acknowledge the message, then restore the normal launch command.
-Use off instead of on to restore the original startup. Mission videos are
-unchanged. The choice is saved in this launcher's GameData/.skip-startup, even
-when another installation is selected. Saves and game settings stay untouched.
-The terminal alternative is ./burner.sh startup on (or off); startup with no
-argument shows the saved choice. The Windows Setup menu through Proton has the
-same SKIP STARTUP toggle under MANAGE > Settings. Its grouped Settings, Game files,
-Add-ons, Updates and Support sections are shared with the Windows launcher;
-the Steam commands and terminal alternative below remain available.
+This option defaults to **Off**. Turn it **On** to skip the opening videos
+and Press Start on the next launch. You go straight to profile selection.
+Mission videos still play.
+
+- In RecompLauncher, use **Settings > Startup > Skip intro videos**.
+- In Burner Edition Setup through Proton, use **Manage > Settings > Skip intro videos**.
+- In a terminal, run `./burner.sh startup on` or `./burner.sh startup off`.
+  Run `./burner.sh startup` to see the saved choice.
+
+For the standalone Steam shortcut, temporarily set Launch Options to
+
+    -B "tools/import_game.py" startup --skip-startup on --interactive
+
+Press Play, acknowledge the message, then restore the normal launch command.
+Use `off` instead of `on` to restore the original startup. The standalone
+launcher stores this choice in `GameData/.skip-startup` even if you select
+another installation. RecompLauncher keeps its own choice.
 
 ## Optional Diagnostic Logging
 Logging is off by default. Before reproducing a problem, temporarily set the
@@ -146,6 +154,105 @@ To verify the selected installation without starting the game:
 For a missing or moved direct-mode ISO, choose its new location with use-iso.
 For a damaged extracted installation, repeat import with the supported ISO.
 A broken installation is not silently replaced by a different image in assets/.
+
+## Roll Call DLC
+
+**Early preview.** Some mission events and objectives are incomplete.
+You may encounter progression, visual or audio bugs. Checkpoints last only
+until you leave the map. Your campaign saves are separate. To report a bug,
+include the prototype date, map number and what happened.
+
+Import the May 19 or October 14, 2004 Roll Call prototypes from your own
+PS2 images. This preview includes first-person combat, rescues, firefighting
+crews, scripted objectives, mission audio and five October intros. Each
+edition uses its own HUD artwork, held weapons and death animations.
+Firearms use the original shooting and reload animations. Characters react
+to hits and wall impacts depend on the material. Keep aiming at timed
+switches until the progress bar fills.
+
+Press **G** or controller **Back** to toggle thermal vision. The firefighter
+unlocks it in May and the medic unlocks it in October 2-01. October 0-99,
+3-01 and 4-01 have it from the start. May ends with a camera and music cue.
+Hold the left mouse button or press Enter or A to skip an October intro.
+October 2-01 stays playable after the fourth truck wave. The original
+mission has no victory screen. Use the pause menu to return to the title.
+
+Enemies can drop weapons when defeated. Unlit bottles break without
+starting a fire. A single pistol disappears, while an Avenger drops
+both guns. Dropped weapons are scenery and cannot be picked up.
+The PC port simulates falling bodies using the imported skeletons. Some
+behaviours, effects and sound cues are approximate or missing. Arena maps
+are offline only.
+
+**Reimport May to fix the door light and scorch marks near the fires.**
+If you imported October before the hit detection and visor update (layout
+14), reimport it too.
+No original game content is included.
+
+Put either or both PS2 prototype ISOs in `assets/`, one .iso per edition
+with any filename. They can sit beside the Xbox disc. Only the Xbox game
+participates in automatic setup. After Xbox setup, close the game. Open
+**Manage > DLC / Prototypes** in **Burner Edition Setup** through Proton.
+Choose **Install May from assets** or **Install October from assets**.
+**Browse** lets you choose an ISO elsewhere or pick between duplicates.
+
+For the standalone Steam shortcut, temporarily use one of these Launch
+Options to install your chosen edition from `assets/`.
+
+    -B "tools/import_game.py" roll-call --edition may --interactive
+    -B "tools/import_game.py" roll-call --edition october --interactive
+
+To select a file explicitly, use the corresponding command with its path.
+
+    -B "tools/import_game.py" roll-call --edition may --iso "Z:/path/to/Roll Call May.iso" --interactive
+    -B "tools/import_game.py" roll-call --edition october --iso "Z:/path/to/Roll Call October.iso" --interactive
+
+Press Play and wait for confirmation. To install both editions, run each
+import separately. Restore the normal play command, launch the game and
+choose **Roll Call DLC** on the main menu. Converted maps stay in the
+selected installation under `GameData/xbe-runtime/roll-call`, separate
+from saves. Keep source images outside that converted map folder.
+You only need the prototype ISOs for installation or reimport.
+
+Choose a build, click **Start**, then click a level. Right-click or press
+Esc to go back one screen. October's arrows filter the list. Its original
+title music pauses when a map opens. May has no music in its menu bank.
+
+Open **Options** on either title screen with the mouse, O or controller X.
+You can also open **Options** while paused. **Graphics** shares the main
+game's display, frame rate, lighting, fog, camera and reticle settings.
+**Audio**, **Controls**, **Gameplay** and **Keyboard bindings** apply to
+both prototypes. Choose **Save and Back** to keep changes or **Cancel**
+to undo them. **Defaults** resets just the open page. In May, the opening
+radio and siren share the Speech slider.
+
+By default, move with WASD and look with the mouse or arrow keys. Left-click
+to fire, hold right-click to aim and hold Shift to block. C or Ctrl toggles
+crouch. R reloads, E interacts, Tab swaps weapons and Space turns around.
+Use the wheel to try the available equipment. October's 0-99 has weapon
+racks. F restarts the checkpoint and N cycles starts. Press Esc to pause
+even during an intro. Click **Return to Game** or press Esc again to resume.
+**Exit to Main Menu** ends this run and opens the current prototype's title
+screen. Select Start there to choose another map.
+In October, hold the left mouse button or RT to prime a timed grenade.
+Release to throw. Holding for 2.5 seconds leaves half a second on the fuse.
+
+During an October intro, hold the left mouse button or press Enter or A
+to skip. Aim at someone in reach and use E or A when Carry or Escort
+appears. Press the same button to set someone down. You may need to
+defeat a hostage taker or clear debris first. A rescue alone does not end
+a mission. In May, shoot the debris blocking the stairs and use the shutter
+switch before entering the forecourt. Stay clear of flames while firefighters
+work. In October 2-01, bring both smoke-room civilians to the same landing,
+then descend the back stairs to the truck ambush. After four waves, pause
+and choose **Exit to Main Menu**. This map has no mission-complete command.
+
+On a controller, use the sticks to move and look. Click the left stick to
+crouch, hold the right stick to aim, RT to fire and LT to block. X reloads,
+Y swaps weapons and A interacts or restarts after death. Start or B pauses.
+Use the D-pad and A to select a pause action, or press B to resume.
+May's opening script takes several seconds to release movement. Checkpoints
+last only for the current map session.
 
 ## Optional Hd Game Textures
 Set up your Xbox game first and close the game. Running Burner Edition Setup
@@ -279,6 +386,10 @@ From the extracted package folder:
   bash burner.sh auto-setup
   bash burner.sh textures "/path/to/HD-Game-Textures.zip"
   bash burner.sh voices "/path/to/European PS2.iso"
+  bash burner.sh roll-call may
+  bash burner.sh roll-call october
+  bash burner.sh roll-call may "/path/to/Roll Call May.iso"
+  bash burner.sh roll-call october "/path/to/Roll Call October.iso"
   bash burner.sh language spanish
   bash burner.sh startup on
   bash burner.sh status

@@ -1,9 +1,11 @@
 #undef NDEBUG
 #include <cassert>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <limits>
 #include "cpu/x86_ops.h"
 
@@ -18,6 +20,12 @@ struct Run {
 static Run reference, candidate;
 static Run* run;
 static float now;
+static float presentDelay;
+struct TestClock : std::chrono::steady_clock {
+    static time_point now() {
+        return time_point{std::chrono::duration_cast<duration>(std::chrono::duration<float>(::now))};
+    }
+};
 static bool interrupt;
 
 // Use the generated update and icon/fade bodies. Mock the clock, application
@@ -44,7 +52,7 @@ void x86_resume(X86Context&, uint8_t*, const X86Resume&) { std::abort(); }
 void x86_icall(X86Context& ctx, uint8_t* base, uint32_t target) {
     assert(target >= 1 && target <= 3);
     assert(X86_MEM32(ctx.esp) == (target == 1 ? 0x6508Cu : target == 2 ? 0x6509Cu : 0x650A7u));
-    if (target == 3) ++run->presents;
+    if (target == 3) { ++run->presents; now += presentDelay; }
     ctx.esp += target == 3 ? 4 : 8;
 }
 /* sub_00064BF0 */
@@ -166,5 +174,25 @@ int main() {
     interrupt = true;
     try { Call(candidate, 4.01f); std::abort(); } catch (int) {}
     SameState();
+    interrupt = false;
+    // A frame limiter or VSync can hold each present longer than 1/120 s.
+    // Model the 59,300 archive callbacks seen during one loading card.
+    for (unsigned cap : {30u, 60u, 90u}) {
+        presentDelay = 1.f / cap;
+        const float start = float(cap);
+        Seed(candidate, start);
+        Call(candidate, start + .21f); // original 200 ms update
+        assert(candidate.presents == 1);
+        double time = now;
+        for (unsigned i = 0; i < 59300; ++i) {
+            const unsigned previous = candidate.presents;
+            Call(candidate, float(time), callers[i % 4]);
+            if (!i) assert(candidate.presents == previous);
+            time += .000001 + (previous != candidate.presents ? presentDelay : 0.f);
+        }
+        assert(candidate.presents > 1 && candidate.presents <= 10);
+        assert(time < start + .65f);
+        std::printf("%u Hz: 59300 callbacks, %u presents\n", cap, candidate.presents);
+    }
     std::puts("Loading progress timing, fade, icon phase and fallback checks passed");
 }

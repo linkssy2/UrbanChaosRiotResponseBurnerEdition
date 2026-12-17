@@ -3,6 +3,7 @@
 // Only physical input/focus/window messaging are substituted; no ImGui mock.
 #undef NDEBUG
 #define NOMINMAX
+#include "xbe_roll_call.h"
 #include <windows.h>
 #include <algorithm>
 #include <atomic>

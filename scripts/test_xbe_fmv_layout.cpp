@@ -63,6 +63,57 @@ X86_FUNC(sub_003EF740){calls.push_back(0x3ef740);ctx.esp+=4;}
 // GENERATED_ORIGINAL_DRAW
 // GENERATED_DRAW
 
+// Run the guest briefing composer and background update. Capture the inputs to
+// each child factory, the decoder and the final border draw independently.
+static uint32_t emergency,decoder_flags,draw_flags;
+static void Child(X86Context& ctx,uint32_t id,uint32_t flags=1){
+    ctx.eax=R32(ctx.esp+4);W32(ctx.eax,id);W32(ctx.eax+4,flags);ctx.esp+=4;
+}
+X86_FUNC(sub_00281850){
+    assert(R32(ctx.esp+8)==name_address&&R32(ctx.esp+12)==0x270df0);
+    assert(R32(ctx.esp+16)==1&&R32(ctx.esp+20)==0&&R32(ctx.esp+24)==0x510000+emergency*16);
+    Child(ctx,5);
+}
+X86_FUNC(sub_00281B60){Child(ctx,4);}
+X86_FUNC(sub_0026EAB0){assert(R32(ctx.esp+8)==emergency);ctx.eax=0x510100;ctx.esp+=4;}
+X86_FUNC(sub_002591B0){assert(!R32(ctx.esp+8)&&!R32(ctx.esp+12));Child(ctx,3);}
+X86_FUNC(sub_002733D0){
+    assert(R32(ctx.esp+8)==7&&R32(ctx.esp+12)==0x485b28&&R32(ctx.esp+16)==0);
+    Child(ctx,2,7);
+}
+X86_FUNC(sub_00273700){Child(ctx,1);}
+X86_FUNC(sub_00266F90){
+    for(unsigned i=1;i<=5;++i){
+        assert(R32(ctx.esp+i*8)==i&&R32(ctx.esp+i*8+4)==(i==2?7u:1u));
+    }
+    Child(ctx,6);
+}
+X86_FUNC(sub_00273DC0){decoder_flags=R32(ctx.esp+12);ctx.esp+=4;}
+X86_FUNC(sub_00274010){draw_flags=R32(ctx.esp+4);ctx.esp+=4;}
+X86_FUNC(sub_0005AAB0){ctx.eax=0;ctx.esp+=4;}
+// GENERATED_EMERGENCY
+// GENERATED_BACKGROUND
+
+static void CheckBriefings(){
+    for(emergency=0;emergency<6;++emergency){
+        X86Context c{};c.esp=stack;c.esi=0x1234;
+        W32(stack+4,0x500000);W32(stack+8,name_address);W32(stack+12,emergency);W32(stack+16,0x270df0);
+        W32(0x50182c+emergency*4,0x510000+emergency*16);
+        __imp__sub_00281BA0(c,g_base);
+        assert(c.esp==stack+4&&c.eax==0x500000&&R32(c.eax)==6&&c.esi==0x1234);
+    }
+    for(uint32_t name:{0x485b28u,0x600000u})for(uint32_t flags:{2u,3u,7u,0x21u,0x42u}){
+        X86Context c{};c.esp=stack;c.ecx=0x510000;c.esi=0x1234;
+        W32(c.ecx,0x489050);W32(c.ecx+4,flags);W32(c.ecx+8,name);W32(stack+8,0x520000);
+        decoder_flags=draw_flags=0;
+        __imp__sub_00273C90(c,g_base);
+        assert(c.esp==stack+12&&c.esi==0x1234&&c.eax==0);
+        assert(decoder_flags==flags&&R32(0x510004)==flags);
+        assert(draw_flags==(name==0x485b28&&flags==7?5u:flags));
+    }
+    std::puts("FMV: six emergency briefings, child order, subtitle track, decoder flags and menu borders passed");
+}
+
 static void Open(const char* name){
     X86Context c{};c.esp=stack;W32(stack,0x12345678);W32(stack+4,name_address);
     std::strcpy(reinterpret_cast<char*>(g_base+name_address),name);
@@ -90,6 +141,7 @@ static void Corners(float x0,float x1,float y0,float y1,float top=0,float bottom
     }
 }
 int main(int argc,char**){
+    CheckBriefings();
     Open("intro_1");const auto original=Draw(true);const auto original_calls=calls;
     Corners(0,640,0,480);assert(!clears);
     // Independent audited movie cases; black-row bounds include a four-pixel safety margin.

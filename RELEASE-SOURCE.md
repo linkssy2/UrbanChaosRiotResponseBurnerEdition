@@ -1,9 +1,9 @@
-# Burner Edition 0.4.2 source snapshot
+# Burner Edition 0.5 source snapshot
 
-This snapshot tracks the runtime and launcher changes for the paired Windows
-and Linux/Proton release. Both builds use the same Windows game runtime.
-It excludes original game files, profiles and private account data.
+The Windows and Linux/Proton packages use the same Windows game runtime.
+The 0.4.3 compatibility update carries the same runtime and lets older
+standalone launchers discover 0.5. Both tags refer to this source snapshot.
 
-For packaged builds, update instructions and testing limits, see the
-[release notes](RELEASE_NOTES.md). A clean rebuild of this public source
-snapshot remains unverified.
+Original game files, prototype disc images, profiles and private account
+data are excluded. See the [release notes](RELEASE_NOTES.md) for downloads,
+setup and testing limits. A clean rebuild from this snapshot remains unverified.

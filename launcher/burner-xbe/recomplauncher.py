@@ -55,6 +55,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('prepare', 'play'))
     parser.add_argument('--game', type=Path)
+    parser.add_argument('--skip-startup', action='store_true')
     args = parser.parse_args(argv)
     try:
         if os.environ.get('RECOMPLAUNCHER') != '1':
@@ -68,7 +69,7 @@ def main(argv=None):
             else:
                 if not worker.ready(data):
                     raise ValueError('Run Easy Setup before playing.')
-                worker.launch(data)
+                worker.launch(data, skip_startup=args.skip_startup)
         return 0
     except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
         print(str(error), file=sys.stderr, flush=True)

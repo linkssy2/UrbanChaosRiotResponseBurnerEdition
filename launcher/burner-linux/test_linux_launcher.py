@@ -85,6 +85,9 @@ esac
         self.assertIn('not a native Linux port', result.stdout)
         self.assertIn('voices "/path/to/Urban Chaos PS2 Europe.iso"', result.stdout)
         self.assertIn('SLES-53991', result.stdout)
+        self.assertIn('roll-call may', result.stdout)
+        self.assertIn('roll-call october', result.stdout)
+        self.assertIn('selected prototype from assets/', result.stdout)
         self.assertIn('use-iso', result.stdout)
         self.assertIn('use-installation', result.stdout)
         self.assertIn('startup [on|off]', result.stdout)
@@ -164,6 +167,34 @@ esac
                 self.assertEqual(argv[5:8], [option, 'Z:' + source, '--cancel'])
                 self.assertIn('\\.proton\\.cancel-', argv[8])
                 self.assertNotIn('\r', '\n'.join(argv))
+
+    def test_roll_call_editions_and_quoted_iso(self):
+        name = "Roll Call ' $name ; sample.iso"
+        (self.folder / name).touch()
+        for args in ((), ('wrong',), ('may', ''), ('may', 'missing.iso'), ('wrong', name), ('may', name, 'extra')):
+            self.assertNotEqual(self.run_script('roll-call', *args).returncode, 0)
+            self.assertEqual(self.calls(), [])
+            self.assertFalse((self.root / '.proton').exists())
+        for edition in ('may', 'october'):
+            result = self.run_script('roll-call', edition, name)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            calls = self.calls()
+            source = calls[-2][4]
+            self.assertTrue(source.endswith('/' + name))
+            self.assertEqual(calls[-1][7:-1], ['roll-call', '--edition', edition, '--iso', 'Z:' + source, '--cancel'])
+            self.assertIn('\\.proton\\.cancel-', calls[-1][-1])
+            self.log.unlink()
+
+    def test_roll_call_from_assets_uses_shared_worker(self):
+        for edition in ('may', 'october'):
+            with self.subTest(edition=edition):
+                result = self.run_script('roll-call', edition)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                root, worker = self.calls()
+                self.assertEqual(root[3:], ['getcompatpath', root[0]])
+                self.assertEqual(worker[7:-1], ['roll-call', '--edition', edition, '--cancel'])
+                self.assertIn('\\.proton\\.cancel-', worker[-1])
+                self.log.unlink()
 
     def test_language_dispatch(self):
         for value, expected in [(None, []), ('english', ['--language', '0']),

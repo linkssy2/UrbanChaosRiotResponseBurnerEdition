@@ -11,7 +11,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-VERSION = '0.4.2'
+VERSION = '0.5'
 SDK = REPO / 'build/upstream-review-xboxxbe-20261014'
 RUNTIME_NAME = 'UrbanChaosXbeTrial.exe'
 RUNTIME_FILES = (RUNTIME_NAME, 'zlib1.dll', 'libusb-1.0.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
@@ -252,6 +252,21 @@ def sources(runtime):
         'tools/spanish_movies.py': HERE / 'spanish_movies.py',
         'tools/xbox_adpcm.py': HERE / 'xbox_adpcm.py',
         'tools/voice-tools.json': VOICE_TOOLS,
+        'tools/roll_call_dlc.py': REPO / 'scripts/roll_call_dlc.py',
+        'tools/roll_call_frontend.py': REPO / 'scripts/roll_call_frontend.py',
+        'tools/roll_call_music.py': REPO / 'scripts/roll_call_music.py',
+        'tools/roll_call_entities.py': REPO / 'scripts/roll_call_entities.py',
+        'tools/roll_call_events.py': REPO / 'scripts/roll_call_events.py',
+        'tools/roll_call_actors.py': REPO / 'scripts/roll_call_actors.py',
+        'tools/roll_call_ai.py': REPO / 'scripts/roll_call_ai.py',
+        'tools/roll_call_cinematics.py': REPO / 'scripts/roll_call_cinematics.py',
+        'tools/roll_call_dialogue.py': REPO / 'scripts/roll_call_dialogue.py',
+        'tools/roll_call_deaths.py': REPO / 'scripts/roll_call_deaths.py',
+        'tools/roll_call_hud.py': REPO / 'scripts/roll_call_hud.py',
+        'tools/roll_call_weapons.py': REPO / 'scripts/roll_call_weapons.py',
+        'tools/roll_call_ape.py': REPO / 'scripts/roll_call_ape.py',
+        'tools/roll_call_october.py': REPO / 'scripts/roll_call_october.py',
+        'tools/roll_call_textures.py': REPO / 'scripts/roll_call_textures.py',
         'tools/coop_assets.py': REPO / 'scripts/coop_assets.py',
         'tools/coop_turret_assets.py': REPO / 'scripts/coop_turret_assets.py',
         'tools/coop_injection_assets.py': REPO / 'scripts/coop_injection_assets.py',

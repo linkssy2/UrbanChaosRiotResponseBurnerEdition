@@ -7,6 +7,7 @@ from prepare_xbe_inflate import body
 NAME = '__imp__sub_00064EA0'
 DRAW = '__imp__sub_00064BF0'
 SHA = '7638a9009243ca272320a991dff21561d8f23a7cff53b481408eed13248c6d08'
+PREVIOUS_SHA = 'c73af8dde6af0778dceb76aee044d764ce07121939a739127296aaa5639f6086'
 DRAW_SHA = '1c034d1c73d8f4f15aaf346a6ce2165af292939b2cac38c5b1dc8a946a8cfb7d'
 
 
@@ -16,6 +17,8 @@ def transform(original):
     # Only interpolate the fade on an otherwise idle progress callback.
     changed = original.replace('\ttry {', '''\ttry {
     // UC_LOADING_PROGRESS
+    using LoadingClock = std::chrono::steady_clock;
+    static thread_local LoadingClock::time_point presented{};
     struct LoadingPreview {
         uint8_t* base;
         uint32_t mode = 0, alpha = 0, icon_deadline = 0;
@@ -43,17 +46,18 @@ def transform(original):
         if (caller == 0x5C389u && preview.mode == 2 && preview.alpha == 0) goto loc_00064F41;
         if (caller != 0x8E061u && caller != 0x8DAF8u &&
             caller != 0x895DDu && caller != 0x946CDu) goto loc_000650B2;
-        static thread_local float shown = -1.0f;
         constexpr float interval = 1.0f / 120.0f;
         if (preview.mode > 1 || preview.alpha > 0x3F800000u || now < last + interval ||
-            (shown > last && shown <= now && now < shown + interval)) goto loc_000650B2;
-        shown = now;
+            LoadingClock::now() - presented < std::chrono::duration<float>(interval)) goto loc_000650B2;
         preview.active = true;
         // 64BF0 advances the flag image only when now > its deadline.
         // Hold the same image until a full update, including on unwind.
         preview.icon_deadline = X86_MEM32(0x515460u);
         X86_MEM32(0x515460u) = ctx.xmm[1].u[0];
     }''', 1)
+    # A paced present can consume the whole interval. Start the next preview
+    # interval on return, so the next archive read cannot immediately redraw.
+    changed = changed.replace('loc_000650A7:', '    presented = LoadingClock::now();\nloc_000650A7:', 1)
     stamp = '\t// 000650AD movss [esi+0x14], xmm0'
     return changed.replace(stamp, '    if (preview.active) goto loc_000650B2;\n' + stamp, 1)
 
@@ -70,12 +74,14 @@ def prepare(area):
     if 'UC_LOADING_PROGRESS' in current:
         original = body(test.read_text(), 'Before').replace('X86_FUNC(Before)', 'X86_FUNC(' + NAME + ')')
     changed = transform(original)
-    assert current in (original, changed)
+    assert current in (original, changed) or hashlib.sha256(current.encode()).hexdigest() == PREVIOUS_SHA
     fixture = Path(__file__).with_name('test_xbe_loading_progress.cpp').read_text()
     for label, code in [('sub_00064BF0', draw.replace(DRAW, 'sub_00064BF0', 1)),
-                        ('Before', original), ('After', changed)]:
+                        ('Before', original), ('After', changed.replace('std::chrono::steady_clock', 'TestClock'))]:
         marker = '/* ' + label + ' */'
         assert fixture.count(marker) == 1
         fixture = fixture.replace(marker, code.replace(NAME, label, 1))
     test.write_text(fixture)
+    if '#include <chrono>' not in source:
+        source = '#include <chrono>\n' + source
     path.write_text(source.replace(current, changed, 1))

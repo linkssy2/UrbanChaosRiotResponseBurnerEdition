@@ -6,6 +6,8 @@ ROOT=Path(__file__).resolve().parents[1]
 AREA=ROOT/'build/xbe-full-integration-20261014'
 SDK=ROOT/'build/upstream-review-xboxxbe-20261014'
 RELEASE=os.environ.get('UCRR_XBE_RELEASE')=='1'
+if RELEASE and os.environ.get('UCRR_XBE_INPUT_DIAG')=='1':
+ raise SystemExit('Input recording is only available in development builds.')
 BUILD_ONLY=os.environ.get('UCRR_XBE_BUILD_ONLY')=='1'
 assert os.environ.get('UCRR_SERVICES_HEAVY_MUTEX')=='owned'
 report=json.loads((AREA/'integration-status.json').read_text())
@@ -440,7 +442,8 @@ HLE_STDCALL(UrbanChaos_StreamPitch, 2) { return VoicePitch(a); }
  ds=prepare_audio_filter(ds,AREA)
  from prepare_xbe_audio_dsp import prepare as prepare_audio_dsp
  ds=prepare_audio_dsp(ds,AREA)
- (AREA/'src/compat/xaudio2.cpp').write_text(audio_output)
+ from prepare_xbe_roll_call import audio as roll_call_audio
+ (AREA/'src/compat/xaudio2.cpp').write_text(roll_call_audio(audio_output))
  (AREA/'src/compat/dsound.cpp').write_text(ds)
  (AREA/'src/compat/test_device_refs.cpp').write_text('''#include "device_refs.h"
 #include <cstdlib>
@@ -452,6 +455,10 @@ int main(){uint32_t r=0;if(uc_ds_ref(r,false)!=0||uc_ds_ref(r,true)!=1||uc_ds_re
  from prepare_xbe_cursor import prepare as prepare_cursor
  from prepare_xbe_graphics_input import prepare as prepare_graphics_input
  for name in ('xbe_trial_menu_input.cpp','xbe_trial_hud.cpp','xbe_trial_graphics_ui.cpp','xbe_trial_graphics_ui.h',
+              'xbe_roll_call.h','xbe_roll_call_walk.h','xbe_roll_call_render.h','xbe_roll_call_audio.h','xbe_roll_call_ui.inc',
+              'xbe_roll_call_game.h','xbe_roll_call_events.h','xbe_roll_call_player.h',
+              'xbe_roll_call_ai.h','xbe_roll_call_fire_escape.h','xbe_roll_call_cinematics.h',
+              'xbe_roll_call_deaths.h',
               'xbe_weapon_wheel_ui.cpp','xbe_weapon_wheel_ui.h',
               'xbe_xrevive_popups.h','xbe_xrevive_popups_ui.inc',
               'xbe_online_game_menu.h','xbe_online_achievements.h','xbe_online_account_disk.h','xbe_online_restart.h',
@@ -525,6 +532,8 @@ int main(){uint32_t r=0;if(uc_ds_ref(r,false)!=0||uc_ds_ref(r,true)!=1||uc_ds_re
  prepare_hd_ui(AREA)
  from prepare_xbe_guide_picture import prepare as prepare_guide_picture
  prepare_guide_picture(AREA)
+ from prepare_xbe_roll_call import prepare as prepare_roll_call
+ prepare_roll_call(AREA)
  from prepare_xbe_world_textures import prepare as prepare_world_textures
  prepare_world_textures(AREA,SDK)
  from prepare_xbe_coop_blur import prepare as prepare_coop_blur
@@ -1129,7 +1138,12 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/game-icon.rc" "1 ICON \\"${CMAKE_CURRENT
 target_sources(UrbanChaosXbeTrial PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/game-icon.rc")
 option(UC_BURNER_RELEASE "Remove development captures and routine logging" OFF)
 if(UC_BURNER_RELEASE)
-    target_compile_definitions(UrbanChaosXbeTrial PRIVATE UC_BURNER_RELEASE)
+    target_compile_definitions(UrbanChaosXbeTrial PRIVATE UC_BURNER_RELEASE IMGUI_DISABLE_DEBUG_TOOLS)
+    target_compile_definitions(test_menu_style PRIVATE IMGUI_DISABLE_DEBUG_TOOLS)
+    # Let the linker discard the SDK's unused guest tracing function. Keep
+    # crash symbols locally without embedding the developer's directory.
+    set_property(SOURCE "${XBE_SDK_DIR}/runtime/cpu/dispatch.cpp" APPEND PROPERTY COMPILE_OPTIONS -ffunction-sections)
+    target_link_options(UrbanChaosXbeTrial PRIVATE "LINKER:/OPT:REF" "LINKER:/PDBALTPATH:UrbanChaosXbeTrial.pdb")
 endif()
 target_compile_definitions(UrbanChaosXbeTrial PRIVATE UC_PRESENT_SURFACE_LAYOUT=2)
 target_link_libraries(UrbanChaosXbeTrial PRIVATE winhttp shell32 comdlg32 SDL3::SDL3 bcrypt gdi32 uc_native_texture uc_native_preview windowscodecs ole32)

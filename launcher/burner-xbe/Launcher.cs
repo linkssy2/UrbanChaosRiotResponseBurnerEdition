@@ -32,7 +32,9 @@ class BurnerLauncher : Form {
     readonly TableLayoutPanel[] manageSections;
     readonly Button[] manageNavigation;
     readonly ComboBox language=new ComboBox();
-    readonly Button play, select, downloadTextures, textures, voices, verify, folder, saves, cancel, diagnostics, updates, skipStartup;
+    readonly Button play, select, downloadTextures, textures, voices, rollCallMay, rollCallOctober, verify, folder, saves, cancel, diagnostics, updates, skipStartup;
+    readonly Button mayAssets, octoberAssets;
+    readonly Label mayStatus=TextLabel("MAY 19, 2004"), octoberStatus=TextLabel("OCTOBER 14, 2004");
     string data=Path.Combine(Root,"GameData"), cancelPath;
     bool busy, running, ready, spanishAvailable, diagnosticLogging, updatePrepared, skipStartupEnabled;
     Image cover;
@@ -110,7 +112,14 @@ class BurnerLauncher : Form {
         var primary=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0,3,8,3)};primary.Controls.AddRange(new Control[]{play,select});
         var homeActions=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};homeActions.RowStyles.Add(new RowStyle(SizeType.Percent,100));homeActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));homeActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));homeActions.Controls.Add(primary,0,0);
         var manageButton=MakeButton("MANAGE",(s,e)=>ShowPage(manage));manageButton.Name="manageButton";manageButton.Font=play.Font;manageButton.Margin=new Padding(8,3,0,3);homeActions.Controls.Add(manageButton,1,0);Add(home,homeActions,60);
-        Add(home,TextLabel("Single-player and co-op use the same game.\nSettings, add-ons and support are in Manage."),60);
+        Add(home,TextLabel("Single-player and co-op use the same game.\nFind settings, add-ons and support in Manage."),88);
+        // Keep the last install action reachable when DPI scaling changes row heights.
+        source.Padding=new Padding(0,4,SystemInformation.VerticalScrollBarWidth,4);
+        source.Layout+=(s,e)=>{
+            int height=source.Padding.Vertical;
+            foreach(RowStyle row in source.RowStyles)if(row.SizeType==SizeType.Absolute)height+=(int)Math.Ceiling(row.Height);
+            if(source.AutoScrollMinSize.Height!=height)source.AutoScrollMinSize=new Size(0,height);
+        };
         Add(source,PageHeading("SELECT GAME","sourceBack"),42);
         Add(source,MakeButton("USE ISO DIRECTLY",async(s,e)=>await SelectIso(true),true),46);
         Add(source,TextLabel("Use less disk space. Keep the ISO available for play and updates.",9),42);
@@ -133,8 +142,8 @@ class BurnerLauncher : Form {
         language.Items.AddRange(new object[]{"English","Français","Italiano","Deutsch","Español (ZARF beta)"});language.SelectedIndex=0;Add(manageSettings,language,36);
         language.SelectionChangeCommitted+=(s,e)=>{if(language.SelectedIndex==4&&!spanishAvailable){status.Text="Set up your Xbox game first. Spanish text is included; optional voices come from your European PS2 ISO.";language.SelectedIndex=0;}else status.Text="Language will be saved when you press PLAY.";};
         Add(manageSettings,TextLabel("Saved when you press Play. Spanish text is included; voices are an optional add-on.",9),56);
-        skipStartup=MakeButton("SKIP STARTUP: OFF",async(s,e)=>await Operation("startup"," --skip-startup "+(skipStartupEnabled?"off":"on")));Add(manageSettings,skipStartup,48);
-        Add(manageSettings,TextLabel("Skip intro videos and Press Start to profile selection. Mission videos are unchanged. Applies next game session.",9),72);
+        skipStartup=MakeButton("SKIP INTRO VIDEOS: OFF",async(s,e)=>await Operation("startup"," --skip-startup "+(skipStartupEnabled?"off":"on")));Add(manageSettings,skipStartup,48);
+        Add(manageSettings,TextLabel("Go straight to profile selection on your next launch. This also skips Press Start. Mission videos still play.",9),72);
         Add(manageFiles,TextLabel("GAME FILES",12),34);
         Add(manageFiles,TextLabel("Choose your game source, check its files, or open your game and save folders.",9),40);
         Add(manageFiles,MakeButton("SELECT GAME / REPAIR",(s,e)=>ShowPage(source)),48);
@@ -148,13 +157,17 @@ class BurnerLauncher : Form {
         Add(manageAddons,TextLabel("Select your downloaded HD texture ZIP.",9),38);
         voices=MakeButton("IMPORT SPANISH VOICES",async(s,e)=>await SelectAddon(true));Add(manageAddons,voices,48);
         Add(manageAddons,TextLabel("Requires your European PS2 ISO (SLES-53991). Spanish text is already included.",9),62);
-        Add(managePrototypes,TextLabel("ROLL CALL PROTOTYPES",12),34);
-        Add(managePrototypes,TextLabel("Explore early versions of Urban Chaos. Prototype game files are not included.",10),60);
-        Add(managePrototypes,TextLabel("MAY 19, 2004  /  PLAYSTATION 2",10),34);
-        Add(managePrototypes,TextLabel("Not yet playable in Burner Edition.",9),36);
-        Add(managePrototypes,TextLabel("OCTOBER 14, 2004  /  PLAYSTATION 2",10),34);
-        Add(managePrototypes,TextLabel("Not yet playable in Burner Edition.",9),36);
-        Add(managePrototypes,TextLabel("Import will become available when prototype support is ready. You will need your own matching prototype ISO. The main game and its saves will stay separate.",9),98);
+        managePrototypes.Padding=manageAddons.Padding;
+        Add(managePrototypes,TextLabel("ROLL CALL  /  EARLY PREVIEW",12),28);
+        Add(managePrototypes,TextLabel("Optional DLC. Set up the Xbox game first. Put PS2 ISOs in assets or browse below.",9),40);
+        Add(managePrototypes,mayStatus,24);
+        mayAssets=MakeButton("INSTALL MAY FROM ASSETS",async(s,e)=>await ImportRollCall("may",null));Add(managePrototypes,mayAssets,40);
+        rollCallMay=MakeButton("BROWSE FOR MAY ISO",async(s,e)=>await SelectRollCall("may"));Add(managePrototypes,rollCallMay,40);
+        Add(managePrototypes,octoberStatus,24);
+        octoberAssets=MakeButton("INSTALL OCTOBER FROM ASSETS",async(s,e)=>await ImportRollCall("october",null));Add(managePrototypes,octoberAssets,40);
+        rollCallOctober=MakeButton("BROWSE FOR OCTOBER ISO",async(s,e)=>await SelectRollCall("october"));Add(managePrototypes,rollCallOctober,40);
+        mayAssets.Enabled=octoberAssets.Enabled=false;
+        Add(managePrototypes,TextLabel("Some missions are incomplete and bugs remain. Choose Roll Call DLC in the game to play.",9),40);
         Add(manageUpdates,TextLabel("LAUNCHER UPDATES",12),34);
         Add(manageUpdates,TextLabel("Check for a newer Burner Edition release. Saves, settings and installed add-ons are preserved.",9),68);
         updates=MakeButton("CHECK FOR UPDATES",async(s,e)=>await UpdateRelease());Add(manageUpdates,updates,48);
@@ -169,7 +182,7 @@ class BurnerLauncher : Form {
         var feedback=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Margin=new Padding(0,10,0,4)};feedback.RowStyles.Add(new RowStyle(SizeType.Absolute,20));feedback.RowStyles.Add(new RowStyle(SizeType.Percent,100));feedback.RowStyles.Add(new RowStyle(SizeType.Absolute,8));
         feedback.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         var statusTitle=TextLabel("STATUS",8);statusTitle.ForeColor=Color.FromArgb(172,183,144);feedback.Controls.Add(statusTitle,0,0);status.Text="Checking game data...";status.Dock=DockStyle.Fill;status.Font=new Font("Segoe UI",9);status.Margin=Padding.Empty;feedback.Controls.Add(status,0,1);progress.Dock=DockStyle.Fill;progress.Visible=false;progress.Margin=Padding.Empty;feedback.Controls.Add(progress,0,2);layout.Controls.Add(feedback,0,2);
-        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,122));footer.Controls.Add(TextLabel("v0.4.2  /  WINDOWS + PROTON\nOriginal disc files are not included.",9),0,0);
+        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,122));footer.Controls.Add(TextLabel("v0.5  /  WINDOWS + PROTON\nOriginal disc files are not included.",9),0,0);
         cancel=MakeButton("QUIT",(s,e)=>{if(busy&&!running&&cancelPath!=null){File.WriteAllText(cancelPath,"");status.Text="Cancelling safely...";cancel.Enabled=false;}else if(!busy)Close();});footer.Controls.Add(cancel,1,0);layout.Controls.Add(footer,0,3);
         ApplyStatus(new Dictionary<string,object>{{"ready",false}});ShowPage(home);
 #if !LAUNCHER_PREVIEW
@@ -178,15 +191,27 @@ class BurnerLauncher : Form {
         KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Escape&&!busy){ShowPage(home);e.Handled=true;}};
         FormClosing+=(s,e)=>{if(busy){e.Cancel=true;status.Text=running?"Close the game before exiting the launcher.":"Use Cancel to stop setup safely.";}};
     }
+    void PrototypeStatus(Dictionary<string,object> row,string edition,string date,Label label,Button install){
+        bool installed=Field(row,"roll_call_"+edition+"_installed")=="True";
+        bool found=Field(row,"roll_call_"+edition+"_asset")=="True";
+        label.Text=date+"   /   "+(installed?"Installed":"Not installed");
+        install.Enabled=ready&&found;
+        install.Text=install.AccessibleName=found
+            ?(installed?"REINSTALL ":"INSTALL ")+edition.ToUpperInvariant()+" FROM ASSETS"
+            :edition.ToUpperInvariant()+" ISO NOT IN ASSETS";
+    }
     void ApplyStatus(Dictionary<string,object> row){
         ready=Field(row,"ready")=="True";data=Field(row,"data",data);play.Visible=ready;select.Visible=!ready;
+        PrototypeStatus(row,"may","MAY 19, 2004",mayStatus,mayAssets);
+        PrototypeStatus(row,"october","OCTOBER 14, 2004",octoberStatus,octoberAssets);
         diagnosticLogging=Field(row,"diagnostic_logging")=="True";diagnostics.Text=diagnostics.AccessibleName="DIAGNOSTIC LOGGING: "+(diagnosticLogging?"ON":"OFF");
-        skipStartupEnabled=Field(row,"skip_startup")=="True";skipStartup.Text=skipStartup.AccessibleName="SKIP STARTUP: "+(skipStartupEnabled?"ON":"OFF");
+        skipStartupEnabled=Field(row,"skip_startup")=="True";
+        skipStartup.Text=skipStartup.AccessibleName="SKIP INTRO VIDEOS: "+(skipStartupEnabled?"ON":"OFF");
         heading.Text=ready?"READY TO PLAY":"PREPARE YOUR GAME";
         description.Text=ready?(Field(row,"source_mode")=="iso"?"Your Xbox ISO is connected. Keep it in place for play and updates.":"Your installed game is ready. No ISO is needed to play."):"Choose your Xbox ISO, extracted game files, or an existing installation. You can also place one ISO/XISO in the assets folder for automatic setup.";
         status.Text=Field(row,"message",ready?"Ready to play.":"Select Game to get started.");SetEnabled();
     }
-    void SetEnabled(){pages.Enabled=!busy;play.Enabled=!busy&&ready;downloadTextures.Enabled=textures.Enabled=voices.Enabled=verify.Enabled=language.Enabled=!busy&&ready;folder.Enabled=saves.Enabled=!busy&&Directory.Exists(data);cancel.Text=busy&&!running?"CANCEL":"QUIT";cancel.Enabled=!busy||(!running&&cancelPath!=null);progress.Visible=busy&&!running;}
+    void SetEnabled(){pages.Enabled=!busy;play.Enabled=!busy&&ready;downloadTextures.Enabled=textures.Enabled=voices.Enabled=rollCallMay.Enabled=rollCallOctober.Enabled=verify.Enabled=language.Enabled=!busy&&ready;folder.Enabled=saves.Enabled=!busy&&Directory.Exists(data);cancel.Text=busy&&!running?"CANCEL":"QUIT";cancel.Enabled=!busy||(!running&&cancelPath!=null);progress.Visible=busy&&!running;}
     async Task RefreshReady(bool refreshLanguage=true){
         var result=await ReadWorker("status");if(result.Item1!=0&&result.Item1!=2)throw new InvalidOperationException(Field(Row(result.Item2),"message","Unable to check installation. "+result.Item3));
         ApplyStatus(Row(result.Item2));
@@ -214,7 +239,7 @@ class BurnerLauncher : Form {
     }
     async Task Operation(string action,string extra){
         if(busy)return;cancelPath=Path.Combine(Root,".cancel-"+Guid.NewGuid().ToString("N"));busy=true;running=false;progress.Value=0;SetEnabled();status.Text="Checking and preparing game files...";
-        try{int code=await RunWorker(action,extra+" --cancel "+Quote(cancelPath));string message=status.Text;await RefreshReady(action!="startup");if(code!=0)status.Text=message;else{if(action=="voices")language.SelectedIndex=4;if(action=="verify")status.Text="File verification completed successfully.";else if(action=="diagnostics"||action=="startup")status.Text=message;else{ShowPage(home);if(action=="textures"||action=="download-textures")status.Text=message;}}}
+        try{int code=await RunWorker(action,extra+" --cancel "+Quote(cancelPath));string message=status.Text;await RefreshReady(action!="startup"&&action!="roll-call");if(code!=0)status.Text=message;else{if(action=="voices")language.SelectedIndex=4;if(action=="verify")status.Text="File verification completed successfully.";else if(action=="diagnostics"||action=="startup"||action=="roll-call")status.Text=message;else{ShowPage(home);if(action=="textures"||action=="download-textures")status.Text=message;}}}
         catch(Exception ex){status.Text=ex.Message;}
         finally{busy=false;running=false;SetEnabled();if(File.Exists(cancelPath))File.Delete(cancelPath);cancelPath=null;}
     }
@@ -222,6 +247,13 @@ class BurnerLauncher : Form {
     async Task SelectGameFolder(){using(var d=new FolderBrowserDialog{Description="Select the extracted original Xbox game folder containing Default.xbe.",ShowNewFolderButton=false}){if(d.ShowDialog(this)!=DialogResult.OK)return;await Operation("import-folder"," --folder "+Quote(d.SelectedPath));}}
     async Task Existing(){using(var d=new FolderBrowserDialog{Description="Select the previous Burner Edition folder or its GameData folder. Files and saves will stay there.",ShowNewFolderButton=false}){if(d.ShowDialog(this)!=DialogResult.OK)return;await Operation("use-installation"," --installation "+Quote(d.SelectedPath));}}
     async Task SelectAddon(bool voice){using(var d=new OpenFileDialog{Title=voice?"Select your European Urban Chaos PS2 ISO (SLES-53991)":"Select the Burner Edition HD texture ZIP",Filter=voice?"PS2 disc image (*.iso)|*.iso":"HD texture pack (*.zip)|*.zip",CheckFileExists=true}){if(d.ShowDialog(this)!=DialogResult.OK)return;await Operation(voice?"voices":"textures",(voice?" --iso ":" --pack ")+Quote(d.FileName));}}
+    async Task SelectRollCall(string edition){
+        string date=edition=="may"?"May 19, 2004":"October 14, 2004";
+        using(var d=new OpenFileDialog{Title="Select your Roll Call "+date+" prototype ISO",Filter="PS2 disc image (*.iso)|*.iso",CheckFileExists=true}){
+            if(d.ShowDialog(this)==DialogResult.OK)await ImportRollCall(edition,d.FileName);
+        }
+    }
+    Task ImportRollCall(string edition,string iso){return Operation("roll-call"," --edition "+edition+(iso==null?"":" --iso "+Quote(iso)));}
     void OpenFolder(string path){if(Directory.Exists(path))Process.Start(new ProcessStartInfo("explorer.exe",Quote(path)){UseShellExecute=true});else status.Text="This folder has not been created yet.";}
     async Task Play(){if(busy||!ready)return;busy=true;running=true;SetEnabled();status.Text="Preparing game and bundled languages...";
         try{int code=await RunWorker("launch"," --language "+language.SelectedIndex);string message=status.Text;await RefreshReady();if(code!=0)status.Text=message;}

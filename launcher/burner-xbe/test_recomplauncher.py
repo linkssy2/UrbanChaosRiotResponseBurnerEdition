@@ -18,7 +18,7 @@ class RecompLauncherTests(unittest.TestCase):
             for n in worker.RUNTIME_FILES:(root/'runtime'/n).write_bytes(('test-'+n).encode())
             info={'version':'test','files':{n:worker.sha(root/'runtime'/n) for n in worker.RUNTIME_FILES}}
             (root/'tools/runtime-manifest.json').write_text(json.dumps(info))
-            data_root=root/'recompdata';data=data_root/'GameData'
+            data_root=Path(temp)/'recomp data';data=data_root/'GameData'
             iso=Path(temp)/'disc space.iso';make_iso(iso,files)
             with patch.dict(os.environ,{'RECOMPLAUNCHER':'1','RECOMPLAUNCHER_DATA':str(data_root)}),patch.object(worker,'ROOT',root),patch.object(worker,'progress'),patch.object(worker.subprocess,'Popen') as process:
                 self.assertEqual(worker.selected_data(root/'wrong'),data)
@@ -42,6 +42,17 @@ class RecompLauncherTests(unittest.TestCase):
                 self.assertEqual(kwargs['cwd'],state.resolve())
                 self.assertEqual(kwargs['env']['RECOMPLAUNCHER_DATA'],str(data_root))
                 self.assertEqual(Path(kwargs['env']['UCRR_GAME_ASSETS']).resolve(),(data/'installed/game_files').resolve())
+                self.assertNotIn('UCRR_SKIP_STARTUP',kwargs['env'])
+                # RecompLauncher remembers the command-line choice independently of local markers.
+                worker.startup_settings('on')
+                self.assertEqual((data/'.skip-startup').read_bytes(),b'1\n')
+                self.assertFalse((root/'GameData/.skip-startup').exists())
+                with patch.dict(os.environ,{'UCRR_SKIP_STARTUP':'1'}):
+                    for args, expected in [(['--skip-startup'],'1'),([],None)]:
+                        self.assertEqual(entry.main(['play',*args]),0)
+                        self.assertEqual(process.call_args.kwargs['env'].get('UCRR_SKIP_STARTUP'),expected)
+                self.assertEqual((data/'.skip-startup').read_bytes(),b'1\n')
+                worker.startup_settings('off')
                 # Failed preparation removes readiness, retains saves and returns failure.
                 with patch.object(worker,'launch',side_effect=ValueError('fixture resource failure')):
                     self.assertEqual(entry.main(['prepare']),1)
@@ -79,7 +90,11 @@ class RecompLauncherTests(unittest.TestCase):
         self.assertEqual(sights['defaults'],{'iron_sights':'false'})
         self.assertEqual({c['label']:c['set'] for c in sights['choices']},
                          {'On':{'iron_sights':'true'},'Off':{'iron_sights':'false'}})
+        startup, = [s for s in manifest['settings'] if s['id']=='skip_startup']
+        self.assertEqual(startup['in'],'args')
+        self.assertEqual(startup['choices'],[{'label':'Off','args':[]},{'label':'On','args':['--skip-startup']}])
         for setting in manifest['settings']:
+            if setting is startup:continue
             for choice in setting['choices']:
                 import tomllib
                 parsed=tomllib.loads('\n'.join(k+' = '+v for k,v in choice['set'].items()))

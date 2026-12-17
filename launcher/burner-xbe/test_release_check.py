@@ -47,6 +47,16 @@ class ReleaseAssertions(unittest.TestCase):
 
 
 class ReleaseSelectionTests(ReleaseAssertions):
+    def test_05_follows_compatibility_update_and_preserves_old_padded_tags(self):
+        tags = ['0.03', '0.04', '0.05', '0.07.5', '0.09', '0.10', '0.21',
+                '0.3', '0.3.1', '0.4', '0.4.2', '0.4.3', '0.5', '0.5.1', '0.6']
+        for older, newer in zip(tags, tags[1:]):
+            self.assertLess(release_check.version(older), release_check.version(newer))
+        rows = [release('v0.05'), release('v0.5'), release('v0.4.3'), release('v0.21')]
+        for platform in SUFFIX:
+            self.assertEqual(release_check.select_release(rows, '0.4.3', platform)['latest_version'], '0.5')
+            self.assertEqual(release_check.select_release(rows, '0.5', platform)['status'], 'current')
+
     def test_04_follows_bridge_and_never_offers_bridge_as_downgrade(self):
         rows = [release('v0.4'), release('v0.3.1'), release('v0.3'), release('v0.21')]
         for platform in SUFFIX:
@@ -66,7 +76,7 @@ class ReleaseSelectionTests(ReleaseAssertions):
             self.assertEqual(release_check.select_release([release('v0.3.1')], '0.3', platform)['status'], 'available')
 
     def test_versions_are_numeric_and_have_two_or_three_ascii_components(self):
-        for text, expected in (('0.6', (0, 6, 0)), ('v0.6.1', (0, 6, 1)),
+        for text, expected in (('0.06', (0, 6, 0)), ('v0.06.1', (0, 6, 1)), ('v0.6.1', (0, 60, 1)),
                                ('V1.20.3', (1, 20, 3)), ('0.10', (0, 10, 0))):
             with self.subTest(text=text):
                 self.assertEqual(release_check.version(text), expected)
@@ -76,10 +86,10 @@ class ReleaseSelectionTests(ReleaseAssertions):
                 self.assertIsNone(release_check.version(text))
 
     def test_selects_numeric_newest_regardless_of_api_order(self):
-        releases = [release('v0.9'), release('v0.10'), release('v0.6.1')]
-        result = release_check.select_release(releases, '0.9', 'windows')
+        releases = [release('v0.09'), release('v0.10'), release('v0.06.1')]
+        result = release_check.select_release(releases, '0.09', 'windows')
         self.assertEqual(result['status'], 'available')
-        self.assertEqual(result['current_version'], '0.9')
+        self.assertEqual(result['current_version'], '0.09')
         self.assertEqual(result['latest_version'], '0.10')
         self.assertEqual(result['release_url'], REPO + '/releases/tag/v0.10')
 
@@ -98,7 +108,7 @@ class ReleaseSelectionTests(ReleaseAssertions):
         self.assertIsNone(result['asset_digest'])
 
     def test_equivalent_versions_and_ahead_builds_do_not_offer_downgrades(self):
-        for current, tag in (('0.6', 'v0.6.0'), ('0.6.0', 'v0.6'), ('0.10', 'v0.9')):
+        for current, tag in (('0.6', 'v0.6.0'), ('0.6.0', 'v0.6'), ('0.10', 'v0.09')):
             with self.subTest(current=current, tag=tag):
                 result = release_check.select_release([release(tag)], current, 'windows')
                 self.assertEqual(result['status'], 'current')

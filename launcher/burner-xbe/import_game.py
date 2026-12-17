@@ -417,7 +417,7 @@ def import_iso(iso_path, data, cancel, *, direct=False, extracted=False):
             raise ValueError('Keep the source ISO outside the managed installed folder before selecting it.')
         source = iso_path.stat()
         marker = {'version': 1, 'disc_manifest': sha(ROOT / 'tools/disc-manifest.json'),
-                  'files': len(required), 'importer': 'burner-xbe-0.4.2',
+                  'files': len(required), 'importer': 'burner-xbe-0.5',
                   'source_mode': 'iso' if direct else 'extracted'}
         if direct:
             marker.update(iso_path=str(iso_path), iso_size=source.st_size,
@@ -497,11 +497,65 @@ def ready(data):
         return False
 
 
+def asset_images(*, verify_prototypes=False, cancel=None):
+    """Pair each image with its optional Roll Call edition, independent of filename."""
+    assets = ROOT / 'assets'
+    unlinked_path(assets, root=ROOT)
+    if not assets.is_dir():
+        return []
+    images = [p for p in assets.iterdir() if p.suffix.lower() in ('.iso', '.xiso')]
+    if not images:
+        return []
+    try:
+        from roll_call_dlc import DISCS
+    except ImportError:
+        # A missing optional converter must not block Xbox setup.
+        DISCS = {}
+    by_size = {size: (edition, digest) for edition, (size, digest) in DISCS.items()}
+    result = []
+    for path in images:
+        edition = None
+        if path.suffix.lower() == '.iso':
+            try:
+                unlinked_path(path, root=ROOT)
+                info = path.stat(follow_symlinks=False)
+                if stat.S_ISREG(info.st_mode) and info.st_size in by_size:
+                    edition, expected = by_size[info.st_size]
+                    # Status uses size only. Exclude only verified discs from Xbox
+                    # auto-setup. The DLC installer checks its own SHA-256.
+                    if verify_prototypes:
+                        if cancel is not None:
+                            check_cancel(cancel)
+                        if sha(path) != expected:
+                            edition = None
+            except (OSError, ValueError):
+                edition = None
+        result.append((path, edition))
+    return result
+
+
+def roll_call_installed(data, edition):
+    marker = data / 'xbe-runtime/roll-call' / edition / 'manifest.json'
+    try:
+        record = read_record(marker, data)
+        return (marker.stat().st_nlink == 1 and record.get('edition') == edition
+                and isinstance(record.get('maps'), dict) and '2-01' in record['maps'])
+    except (OSError, ValueError, RecursionError):
+        return False
+
+
 def installation_status(data):
     result = {'ready': False, 'source_mode': '', 'iso_path': '', 'data': str(data),
               'message': 'Select your supported Xbox ISO or an existing installation.',
               'skip_startup': skip_startup_enabled()}
     result.update(diagnostics.status(state_root()))
+    try:
+        candidates = {edition for _, edition in asset_images()}
+    except (OSError, ValueError):
+        candidates = set()
+    for edition in ('may', 'october'):
+        result[f'roll_call_{edition}_asset'] = edition in candidates
+        result[f'roll_call_{edition}_installed'] = roll_call_installed(data, edition)
     try:
         record = source_record(data)
         result['source_mode'] = record.get('source_mode', 'extracted')
@@ -526,11 +580,8 @@ def auto_setup(data, cancel, *, interactive=False):
     state = installation_status(data)
     if state['ready'] or (data / 'installed').exists() or (ROOT / 'installation.json').exists():
         return state
-    assets = ROOT / 'assets'
-    unlinked_path(assets, root=ROOT)
-    if not assets.is_dir():
-        return state
-    images = [path for path in assets.iterdir() if path.suffix.lower() in ('.iso', '.xiso')]
+    images = [path for path, edition in asset_images(verify_prototypes=True, cancel=cancel)
+              if edition is None]
     if len(images) > 1:
         state['message'] = 'More than one ISO is in assets. Choose one in Select Game.'
         return state
@@ -840,8 +891,9 @@ def language_settings(data, selected=None):
 
 
 def startup_path():
-    path = state_root() / 'GameData/.skip-startup'
-    unlinked_path(path, root=ROOT)
+    root = state_root()
+    path = root / 'GameData/.skip-startup'
+    unlinked_path(path, root=root)
     if path.exists():
         info = path.stat()
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
@@ -867,7 +919,7 @@ def startup_settings(value=None):
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             temporary = path.with_name('.skip-startup-' + uuid.uuid4().hex)
-            unlinked_path(temporary, root=ROOT)
+            unlinked_path(temporary, root=state_root())
             created = False
             try:
                 with temporary.open('xb') as stream:
@@ -882,7 +934,7 @@ def startup_settings(value=None):
             '. Applies next game session. When on, skips intro videos and Press Start to profile selection; mission videos are unchanged.'}
 
 
-def launch(data, language=None, *, interactive=False, prepare_only=False, _online_resume=False):
+def launch(data, language=None, *, interactive=False, prepare_only=False, skip_startup=None, _online_resume=False):
     """Keep new runtime settings/hdd separate; diagnostic environment never leaks in."""
     unlinked_path(data, root=data)
     state = auto_setup(data, ROOT / ('.cancel-auto-' + uuid.uuid4().hex), interactive=interactive)
@@ -946,7 +998,9 @@ def launch(data, language=None, *, interactive=False, prepare_only=False, _onlin
     online_setup.prepare(runtime, env, _online_resume)
     if state['source_mode'] == 'iso':
         env['UCRR_GAME_ISO'] = state['iso_path']
-    if skip_startup_enabled():
+    if skip_startup is None:
+        skip_startup = skip_startup_enabled()
+    if skip_startup:
         env['UCRR_SKIP_STARTUP'] = '1'
     # Only the saved launcher choice enables public logging, never inherited probes.
     session = diagnostics.Session(state_root(), 'game', diagnostics.GAME_LIMIT)
@@ -981,7 +1035,7 @@ def launch(data, language=None, *, interactive=False, prepare_only=False, _onlin
         if _online_resume:
             raise RuntimeError('Online setup requested another restart. Please reopen the launcher.')
         online_setup.activate(runtime)
-        return launch(data, language, interactive=interactive, _online_resume=True)
+        return launch(data, language, interactive=interactive, skip_startup=skip_startup, _online_resume=True)
     if code:
         report = data / 'last-error.txt'
         header = ('Version: ' + info['version'] + '\nExit code: ' + hex(code & 0xffffffff) +
@@ -995,19 +1049,51 @@ def launch(data, language=None, *, interactive=False, prepare_only=False, _onlin
         raise RuntimeError(message)
 
 
+def install_roll_call(iso, data, edition, cancel):
+    """Import only into the selected installation while its setup lock is held."""
+    if edition not in ('may', 'october') or (iso is not None and iso.suffix.lower() != '.iso'):
+        raise ValueError('Choose May or October and select the matching Roll Call prototype ISO.')
+    if cancel is not None:
+        check_cancel(cancel)
+    check_installation(data, cancel=cancel)
+    if iso is None:
+        candidates = [path for path, found in asset_images() if found == edition]
+        if len(candidates) != 1:
+            raise ValueError('Place one matching Roll Call ' + edition.title() +
+                             ' 2004 ISO in assets or select its file explicitly.')
+        iso = candidates[0]
+    iso = iso.absolute()
+    unlinked_path(iso, root=iso)
+    if not iso.is_file():
+        raise ValueError('Select an existing Roll Call prototype ISO.')
+    marker = data / 'xbe-runtime/roll-call' / edition / 'manifest.json'
+    unlinked_path(marker, root=data)
+    if iso.resolve().is_relative_to(marker.parent.resolve()):
+        raise ValueError('Keep the source ISO outside its converted map folder.')
+    if marker.exists() and (not marker.is_file() or marker.stat().st_nlink != 1):
+        raise ValueError('The Roll Call manifest must be a regular, unlinked file.')
+    import roll_call_dlc
+    roll_call_dlc.install(iso, data, edition, progress, cancel)
+    unlinked_path(marker, root=data)
+    if not marker.is_file() or not marker.stat().st_size:
+        raise ValueError('Roll Call map conversion did not create an installation manifest.')
+    progress('Roll Call ' + edition.title() + ' maps installed. Choose Roll Call DLC from the main menu.', 100)
+
+
 def main():
     class SetupParser(argparse.ArgumentParser):
         def error(self, message):
             raise ValueError(message)
 
     parser = SetupParser()
-    parser.add_argument('action', choices=['import', 'import-folder', 'use-iso', 'use-installation', 'verify', 'auto-setup', 'status', 'launch', 'textures', 'download-textures', 'voices', 'language', 'diagnostics', 'startup', 'check-updates', 'update'])
+    parser.add_argument('action', choices=['import', 'import-folder', 'use-iso', 'use-installation', 'verify', 'auto-setup', 'status', 'launch', 'textures', 'download-textures', 'voices', 'roll-call', 'language', 'diagnostics', 'startup', 'check-updates', 'update'])
     parser.add_argument('--launcher-pid', type=int)
     parser.add_argument('--logging', choices=['on', 'off'])
     parser.add_argument('--skip-startup', choices=['on', 'off'])
     parser.add_argument('--data', type=Path)
     parser.add_argument('--installation', type=Path)
     parser.add_argument('--iso', type=Path)
+    parser.add_argument('--edition', choices=('may', 'october'))
     parser.add_argument('--folder', type=Path)
     parser.add_argument('--pack', type=Path)
     parser.add_argument('--cancel', type=Path)
@@ -1021,6 +1107,8 @@ def main():
         args = parser.parse_args()
         action = args.action
         diagnostics.record('Action=' + action)
+        if args.edition is not None and action != 'roll-call':
+            raise ValueError('The edition option is only valid for Roll Call imports.')
         if action == 'check-updates':
             import release_update
             state = release_update.check(ROOT)
@@ -1029,9 +1117,10 @@ def main():
                 setup_feedback.notify(state['message'])
             return 0
         data = state_root() / 'GameData' if action in ('use-installation', 'startup') else selected_data(args.data)
-        if args.interactive and action in ('import', 'import-folder', 'use-iso', 'textures', 'download-textures', 'voices'):
+        if args.interactive and action in ('import', 'import-folder', 'use-iso', 'textures', 'download-textures', 'voices', 'roll-call'):
             setup_feedback.notify('Press OK to start ' + {'import': 'ISO import.', 'import-folder': 'extracted game folder import.', 'use-iso': 'direct ISO setup. Keep the ISO in place for future play.',
-                'textures': 'HD texture installation.', 'download-textures': 'HD texture download and installation from GitHub.', 'voices': 'Spanish voice installation.'}[action] +
+                'textures': 'HD texture installation.', 'download-textures': 'HD texture download and installation from GitHub.', 'voices': 'Spanish voice installation.',
+                'roll-call': 'Roll Call DLC (early preview). Some missions are incomplete and bugs remain.'}[action] +
                 '\n\nThis can take several minutes. Leave Steam running; another message will confirm success or explain any error.')
         read_only = (action == 'status' or (action == 'language' and args.language is None) or
                      (action == 'startup' and args.skip_startup is None))
@@ -1116,6 +1205,10 @@ def main():
                     raise ValueError('Select the HD texture ZIP download.')
                 from world_textures import install
                 install(args.pack, data, args.cancel)
+            elif action == 'roll-call':
+                if args.pack is not None or args.folder is not None or args.installation is not None:
+                    raise ValueError('Select a single Roll Call prototype ISO.')
+                install_roll_call(args.iso, data, args.edition, args.cancel)
             elif action == 'voices':
                 if args.iso is None or args.cancel is None or args.pack is not None:
                     raise ValueError('Select your European PS2 ISO (SLES-53991) to import Spanish voices.')
@@ -1139,6 +1232,7 @@ def main():
                 'verify': 'Game file verification completed successfully.',
                 'textures': 'HD textures installed successfully. Restore the normal play command in Steam.',
                 'download-textures': 'HD textures installed successfully. Enable them in Graphics after starting the game.',
+                'roll-call': 'Maps installed. Restore the normal play command in Steam and choose Roll Call DLC from the main menu.',
                 'voices': 'Spanish voices installed. Select Spanish, then restore the normal play command in Steam.',
                 'diagnostics': 'Diagnostic logging is ' + ('on' if diagnostics.enabled(ROOT) else 'off') + '. Applies to the next game session. Local logs: ' + str(ROOT / 'GameData/logs'),
                 'startup': startup_settings()['message'],
