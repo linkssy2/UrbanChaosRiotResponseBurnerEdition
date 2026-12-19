@@ -49,6 +49,28 @@ static void Filters() {
     uint64_t area=0;for(size_t i=3;i<hd.size();i+=4)area+=hd[i];
     CHECK(std::abs(double(area)-16*255*16)<16*255*.02);
     CHECK(hd[(18*36+18)*4+3]==0);CHECK(hd[(10*36+10)*4+3]>200);
+    // Every edge hit by the original full scan must be in the selected strip.
+    // Include a fractional cell, saddles, the border strips and empty glyphs.
+    for(unsigned y=0;y<9;++y)for(unsigned x=0;x<9;++x)
+        ring[(y*9+x)*4+3]=uint8_t(((x+y)&1)?255:0);
+    for(auto cell:{font_detail::Cell{0,0,9,9},font_detail::Cell{2.25f,3.5f,7.75f,8.25f}})
+      for(uint8_t peak:{0,255}) {
+        std::vector<size_t> rows;
+        const auto edges=font_detail::Contour(9,ring,cell,peak,.5f,rows);
+        CHECK(rows.front()==0&&rows.back()==edges.size()&&std::is_sorted(rows.begin(),rows.end()));
+        for(unsigned y=unsigned(cell.y0*4);y<unsigned(cell.y1*4);++y) {
+            const unsigned row=(y+2)/4-unsigned(cell.y0);
+            CHECK(row+1<rows.size());
+            for(unsigned s=0;s<8;++s) {
+                const float sy=(float(y)+(s+.5f)/8)*.25f;
+                for(size_t i=0;i<edges.size();++i) {
+                    const auto& e=edges[i];
+                    if(std::min(e.a.y,e.b.y)<=sy&&sy<std::max(e.a.y,e.b.y))
+                        CHECK(i>=rows[row]&&i<rows[row+1]);
+                }
+            }
+        }
+    }
     // Contour coverage below one original alpha step must retain white colour,
     // including pixels whose first filtered alpha rounded down to zero.
     for(unsigned alpha:{1u,2u,7u,127u,255u}) {
@@ -175,7 +197,10 @@ int main(int argc,char** argv) {
                 CHECK(image->width==256&&image->height==128);
                 equipment_images.insert(image);++equipment_entries;
             }
-            unique.insert(image);++total;if(t.mip_count>1)++full_chain;
+            // The renderer warms HUD slots by archive order, independent of
+            // which conversion worker finished first.
+            if(unique.insert(image).second&&is_hud)CHECK(uc_hd_ui::Hud(unique.size()-1)==image);
+            ++total;if(t.mip_count>1)++full_chain;
             const bool font=name.starts_with("fonts\\"),buttons=name=="font\\font_buttons.tga";
             const unsigned scale=font||buttons||is_hud||multiplayer||std::max(t.width,t.height)<256?4:2;
             CHECK(image->width>=t.width*scale&&image->height>=t.height*scale);

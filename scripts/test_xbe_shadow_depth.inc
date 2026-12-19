@@ -35,7 +35,7 @@ static void CheckShadowDepth(D3D12Backend& backend, const PsoKey& state) {
     depthOnly.ps = 0;
     ID3D12PipelineState* pipelines[] = {
         backend.EnsurePipeline(state, vs, backend.blobs_.at(state.ps).Get()),
-        backend.EnsurePipeline(depthOnly, vs, nullptr, true)
+        backend.EnsurePipeline(depthOnly, vs, nullptr)
     };
     CHECK(pipelines[0] && pipelines[1] && pipelines[0] != pipelines[1]);
     auto& cache=backend.shadow_depth_hash_;

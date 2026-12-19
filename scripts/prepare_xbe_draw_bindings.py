@@ -39,7 +39,14 @@ FIELDS = '''    DrawBinds binds_;
     D3D12_GPU_VIRTUAL_ADDRESS last_vsc_gpu_ = 0;
     const State* last_vsc_state_ = nullptr;
     uint64_t last_vsc_revision_ = 0;
-    DrawConstants last_dc_{};
+    static constexpr unsigned kDcBits = 5;
+    static constexpr size_t kDcPrefix = offsetof(DrawConstants, wv);
+    static_assert(offsetof(DrawConstants, surf) == 0); // Depth-only reuse compares the first field.
+    static_assert(kDcPrefix == 704 && sizeof(DrawConstants) == 2096);
+    std::array<std::array<uint8_t, kDcPrefix>, 1u << kDcBits> dc_prefixes_{};
+    DrawConstants full_dc_{};
+    std::array<D3D12_GPU_VIRTUAL_ADDRESS, (1u << kDcBits) + 1> dc_uploads_{};
+    const void* last_dc_ = nullptr;
     D3D12_GPU_VIRTUAL_ADDRESS last_dc_gpu_ = 0;
     void InvalidateDrawState(bool uploads = false);
 '''
@@ -142,12 +149,31 @@ METHOD_CHANGES = [
         ('''    std::memcpy(dc.cpu, &c, sizeof(c));
     cl_->SetGraphicsRootConstantBufferView(0, vc.gpu);
     cl_->SetGraphicsRootConstantBufferView(1, dc.gpu);''', '''    // Compare the final bytes, AFTER fog, texture, fixed-function lighting and extension fills.
-    if (!last_dc_gpu_ || std::memcmp(&last_dc_, &c, sizeof(c))) {
+    // A reset or extension invalidates every address, including nonconsecutive hits.
+    if (!last_dc_gpu_) dc_uploads_.fill(0);
+    unsigned slot = 0;
+    size_t bytes = sizeof(c);
+    void* cached = &full_dc_;
+    if (!sh.fixed_transform && !s.uc_coop_blur_view && !ext_) {
+        // Only fixed-function transforms/lights and co-op crop write the zeroed tail.
+        // Color and texture dimensions select a slot. Equality still requires every live byte.
+        auto pair = [](const float* p) { uint64_t v; std::memcpy(&v, p, sizeof(v)); return v; };
+        constexpr uint64_t mix = 0x9e3779b97f4a7c15ULL;
+        uint64_t key = pair(c.pc[0]) * mix + pair(c.texsize[0]);
+        key = (key * mix + pair(c.pc[0] + 2)) * mix + pair(c.texsize[1]);
+        slot = 1 + unsigned((key * mix) >> (64 - kDcBits));
+        cached = dc_prefixes_[slot - 1].data();
+        bytes = kDcPrefix;
+    }
+    auto& address = dc_uploads_[slot];
+    if (!address || std::memcmp(cached, &c, bytes)) {
         Alloc dc = Upload(sizeof(c), 256);
         std::memcpy(dc.cpu, &c, sizeof(c));
-        std::memcpy(&last_dc_, &c, sizeof(c));
-        last_dc_gpu_ = dc.gpu;
+        std::memcpy(cached, &c, bytes);
+        address = dc.gpu;
     }
+    last_dc_ = cached;
+    last_dc_gpu_ = address;
     if (ext_) InvalidateDrawState();
     if (last_vsc_gpu_ != binds_.vsc) cl_->SetGraphicsRootConstantBufferView(0, last_vsc_gpu_);
     if (last_dc_gpu_ != binds_.dc) cl_->SetGraphicsRootConstantBufferView(1, last_dc_gpu_);
@@ -214,6 +240,7 @@ def validate(source):
     assert 'if (ext_) InvalidateDrawState(true);' in draw and PSO in draw
     assert 'uint64_t vsc_revision)' in draw
     assert 'UploadConstants(s, sh, k, stages, size, c, analytic_fog, vsc_revision);' in draw
+    assert 'DrawConstants c{};' in draw
     upload = function(source, 'void D3D12Backend::UploadConstants(')
     assert 'vsc_revision && last_vsc_state_ == &s && last_vsc_revision_ == vsc_revision' in upload
     setters = r'cl_->(?:SetPipelineState|SetGraphicsRootConstantBufferView|SetGraphicsRootDescriptorTable|IASetPrimitiveTopology|RSSetViewports|RSSetScissorRects|OMSetBlendFactor|OMSetStencilRef|SetDescriptorHeaps|SetGraphicsRootSignature)\('

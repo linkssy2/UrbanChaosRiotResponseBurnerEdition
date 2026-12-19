@@ -317,7 +317,7 @@ def check_worker(tmp):
         (package / 'runtime/zlib1.dll').write_bytes(b'tampered')
         expect_error(lambda: worker.launch(data), ValueError)
         (package / 'runtime/zlib1.dll').write_bytes(b'fixture-only-zlib1.dll')
-        for missing in ('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'):
+        for missing in ('msvcp140.dll', 'msvcp140_atomic_wait.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'):
             broken = dict(runtime)
             del broken[missing]
             (package / 'tools/runtime-manifest.json').write_text(json.dumps({'version': packager.VERSION, 'files': broken}))

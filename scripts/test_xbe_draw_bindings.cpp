@@ -160,7 +160,10 @@ struct BackendFixture {
     void FillSurfaceConstants(const State&,GuestExtent size,DrawConstants& c){c.surf[0]=float(size.w);c.surf[1]=float(size.h);}
     void FillFogConstants(const State&,bool prog,DrawConstants& c){c.fog[0]=fog;c.fog[1]=float(prog);}
     void FillCombinerConstants(const State& s,DrawConstants& c){c.pc[0][0]=s.vsc[1][0];}
-    void FillTextureConstants(const State&,const DrawTextures&,DrawConstants& c){c.texsize[0][0]=texture;}
+    void FillTextureConstants(const State& s,const DrawTextures&,DrawConstants& c){
+        c.texsize[0][0]=texture;
+        c.coop_blur_crop[3]=float(s.uc_coop_blur_view);
+    }
     void FillTransformConstants(const State&,GuestExtent,DrawConstants& c){c.wvp[0]=transform;}
     void FillLightConstants(const State&,const FixedKey&,DrawConstants& c){c.lt[0][0][0]=light;}
     void AnalyticFogConstants(const State&,DrawConstants& c){c.ext[3]=analytic;}
@@ -385,7 +388,44 @@ void GeometrySnapshots(){
     NewList(b);b.Guest(s);assert(b.commands.snapshots.back()==original);
 }
 
+void DrawConstantReuse(){
+    before::D3D12Backend reference;
+    after::D3D12Backend cached;
+    State s=Upper();
+    auto draw=[&](float width){
+        reference.texture=cached.texture=width;
+        reference.Guest(s);cached.Guest(s);
+        assert(reference.commands.snapshots.back()==cached.commands.snapshots.back());
+        return cached.commands.cb[1];
+    };
+    const auto a=draw(64),b=draw(128);
+    assert(a!=b && draw(64)==a && draw(128)==b);
+    // Same lookup slot, different final bytes. An evicted upload remains immutable.
+    const auto original=cached.commands.snapshots.back();
+    reference.fog=cached.fog=2;
+    assert(draw(128)!=b);
+    reference.fog=cached.fog=1;
+    const auto restored=draw(128);
+    assert(restored!=b && cached.commands.snapshots.back()==original);
+    // Full lighting and co-op constants must never inherit a prefix-only match.
+    reference.shaders.fixed_transform=cached.shaders.fixed_transform=true;
+    const auto lit=draw(64);
+    reference.light=cached.light=8;
+    assert(draw(64)!=lit);
+    reference.shaders.fixed_transform=cached.shaders.fixed_transform=false;
+    s.uc_coop_blur_view=1;
+    const auto coop=draw(64);
+    assert(coop!=a);
+    s.uc_coop_blur_view=2;
+    assert(draw(64)!=coop);
+    s.uc_coop_blur_view=0;
+    assert(draw(64)==a);
+    NewList(reference);NewList(cached);
+    assert(draw(128)!=restored && draw(64)!=a);
+}
+
 int main(){
+    DrawConstantReuse();
     GeometrySnapshots();
     ReplayConstants();
     before::D3D12Backend baseline;after::D3D12Backend candidate;

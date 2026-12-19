@@ -96,6 +96,13 @@ def transform(source):
     for name in ('DrawDepthCopy', 'PrepareFogLookup', 'BeginSmoothFog',
                  'BindDepthColorAlias', 'Draw', 'Clear', 'Copy', 'Present', 'Capture'):
         body = function(release, f'D3D12Backend::{name}(')
+        if name == 'BeginSmoothFog':
+            # These two predicates protect scratch-image ownership during capture.
+            # No capture operations may remain in either branch.
+            for guard in ('if (!f.other.res && !ext_ && !cap_) {',
+                          'if (fog_reserve_ && !ext_ && !cap_) {'):
+                assert body.count(guard) == 1, guard
+                body = body.replace(guard, '')
         assert not re.search(r'\b(?:cap_|CapStep|CaptureDraw|CaptureShaders|CapSave|g_capture|g_perf|PerfScope|PerfStart|PerfAdd)\b', body), name
     assert 'void LogPerf()' not in release
     # Real render, pacing, occlusion, FPS, upload and format-lifetime paths remain.

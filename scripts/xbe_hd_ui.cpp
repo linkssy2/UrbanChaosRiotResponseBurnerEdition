@@ -7,12 +7,14 @@ extern "C" {
 #include "native/font.h"
 #include "native/texture_asset/texture_asset.h"
 }
+#include <atomic>
 #include <cstring>
 #include <fstream>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 
 namespace uc_hd_ui {
 namespace {
@@ -123,15 +125,20 @@ bool UiName(const std::string& name,bool hud_only) {
     if(hud_only)return name.starts_with("hud\\");
     return name.starts_with("frontend\\")||name.starts_with("font\\")||name.starts_with("fonts\\");
 }
-void Add(Store& out,const UCArchive* archive,size_t index,const std::string& name,const UCArchive* metrics,
-         const std::filesystem::path& artwork_directory) {
-    const auto* entry=uc_archive_entry(archive,index);
-    Bytes bytes;Texture texture;
-    if(entry->unpacked_bytes>kEntryLimit||uc_archive_read(archive,index,UC_AR_LOCAL_PAYLOAD,&bytes.value)!=UC_AR_OK||
-       uc_texture_decode(bytes.value.data,bytes.value.size,&texture.value)!=UC_TEXTURE_OK) {++out.stats.rejected;return;}
-    const auto& t=texture.value;
-    const uint32_t format=t.format==UC_TEXTURE_BC1_UNORM?12:t.format==UC_TEXTURE_BC3_UNORM?15:0;
-    if(!format||t.width>1024||t.height>1024||t.storage_bytes>kEntryLimit){++out.stats.rejected;return;}
+struct Job {
+    std::string name;
+    Texture texture;
+    uint32_t format=0;
+    uint64_t hash=0;
+    size_t found=kMissing;
+    Image image;
+    bool applied=false,contoured=false,ok=false;
+};
+// Workers read the last published inventory and own their decoded pixels.
+bool Convert(Job& job,const Store& out,const UCArchive* metrics,const std::filesystem::path& artwork_directory) {
+    const auto& t=job.texture.value;
+    const auto& name=job.name;
+    const auto format=job.format;
     const int font=FontIndex(name);
     const bool buttons=name=="font\\font_buttons.tga";
     constexpr std::string_view multiplayer_prefix="frontend\\frt_content\\level_image_mp0";
@@ -141,57 +148,66 @@ void Add(Store& out,const UCArchive* archive,size_t index,const std::string& nam
     const bool hud=name.starts_with("hud\\");
     const unsigned scale=(font>=0||buttons||hud||std::max(t.width,t.height)<256||
         multiplayer_preview||reconstruct::LetteringScale4(name.c_str(),t.width,t.height))?4:2;
-    const uint64_t hash=Hash(t.storage,t.storage_bytes);
     const auto* artwork=restored::Find(restored::kArtwork,name,t.width,t.height,format,{t.storage,t.storage_bytes});
-    size_t found=kMissing;
+    auto& found=job.found;
     for(size_t i=0;i<out.assets.size();++i) {
         const auto& a=out.assets[i];
-        if(a.width==t.width&&a.height==t.height&&a.format==format&&a.hash==hash&&
+        if(a.width==t.width&&a.height==t.height&&a.format==format&&a.hash==job.hash&&
            a.source.size()==t.storage_bytes&&!std::memcmp(a.source.data(),t.storage,t.storage_bytes)){found=i;break;}
     }
     const bool try_restored=artwork&&(found==kMissing||!out.assets[found].restored);
     if(found==kMissing||out.assets[found].image.width<t.width*scale||try_restored) {
-        size_t pixels=size_t(t.width)*t.height*4*scale*scale;
+        const size_t pixels=size_t(t.width)*t.height*4*scale*scale;
         const size_t previous=found==kMissing?0:out.assets[found].image.bgra.size();
         const size_t extra_source=found==kMissing?t.storage_bytes:0;
         if(out.stats.source_bytes+extra_source>kSourceLimit||
-           out.stats.source_bytes+extra_source+out.stats.pixel_bytes-previous+pixels>kMemoryLimit){++out.stats.rejected;return;}
+           out.stats.source_bytes+extra_source+out.stats.pixel_bytes-previous+pixels>kMemoryLimit)return false;
         std::vector<uint8_t> decoded;
-        if(!filter::DecodeNative(t.width,t.height,format,{t.mips[0].data,t.mips[0].slice_pitch},decoded)){++out.stats.rejected;return;}
-        Image image;bool applied=false;
+        if(!filter::DecodeNative(t.width,t.height,format,{t.mips[0].data,t.mips[0].slice_pitch},decoded))return false;
         const size_t restored_pixels=size_t(t.width)*t.height*4*16;
         if(try_restored&&out.stats.source_bytes+extra_source+out.stats.pixel_bytes-previous+restored_pixels<=kMemoryLimit) {
             const auto alpha=artwork->alpha==restored::AlphaPolicy::Source?
                 filter::Upscale(t.width,t.height,decoded,4):std::vector<uint8_t>{};
-            applied=restored::Load(*artwork,artwork_directory,alpha,image,decoded);
+            job.applied=restored::Load(*artwork,artwork_directory,alpha,job.image,decoded);
         }
         // A failed optional replacement cannot downgrade an existing alias.
-        if(applied||found==kMissing||out.assets[found].image.width<t.width*scale) {
-            if(applied)pixels=image.bgra.size();
-            else {
-                image={t.width*scale,t.height*scale,filter::Upscale(t.width,t.height,decoded,scale)};
-                if(image.bgra.size()!=pixels){++out.stats.rejected;return;}
-                reconstruct::Hud(name.c_str(),t.width,t.height,decoded,scale,image.bgra);
-                if(font>=0&&FontContours(metrics,kFonts[font],t.width,t.height,decoded,image.bgra))++out.stats.contoured_fonts;
-            }
-            const bool panel_2x=image.width==t.width*2;
-            if(found==kMissing) {
-                Asset a{t.width,t.height,format,hash,{t.storage,t.storage+t.storage_bytes},std::move(image),applied};
-                out.assets.push_back(std::move(a));found=out.assets.size()-1;
-                ++out.stats.images;out.stats.source_bytes+=t.storage_bytes;
-                if(panel_2x)++out.stats.panels_2x;
-            } else {
-                const bool was_panel_2x=out.assets[found].image.width==t.width*2;
-                out.assets[found].image=std::move(image);out.assets[found].restored=applied;
-                if(was_panel_2x&&!panel_2x)--out.stats.panels_2x;
-            }
-            out.stats.pixel_bytes+=pixels-previous;
-            if(applied)++out.stats.restored_images;
+        if(!job.applied&&(found==kMissing||out.assets[found].image.width<t.width*scale)) {
+            job.image={t.width*scale,t.height*scale,filter::Upscale(t.width,t.height,decoded,scale)};
+            if(job.image.bgra.size()!=pixels)return false;
+            reconstruct::Hud(name.c_str(),t.width,t.height,decoded,scale,job.image.bgra);
+            job.contoured=font>=0&&FontContours(metrics,kFonts[font],t.width,t.height,decoded,job.image.bgra);
         }
     }
+    return true;
+}
+void Publish(Store& out,Job& job) {
+    if(!job.ok){++out.stats.rejected;return;}
+    const auto& t=job.texture.value;
+    const auto& name=job.name;
+    const auto format=job.format;
+    auto found=job.found;
+    if(!job.image.bgra.empty()) {
+        const bool panel_2x=job.image.width==t.width*2;
+        const size_t pixels=job.image.bgra.size();
+        if(found==kMissing) {
+            Asset a{t.width,t.height,format,job.hash,{t.storage,t.storage+t.storage_bytes},std::move(job.image),job.applied};
+            out.assets.push_back(std::move(a));found=out.assets.size()-1;
+            ++out.stats.images;out.stats.source_bytes+=t.storage_bytes;
+            if(panel_2x)++out.stats.panels_2x;
+        } else {
+            auto& previous=out.assets[found];
+            if(previous.image.width==t.width*2&&!panel_2x)--out.stats.panels_2x;
+            out.stats.pixel_bytes-=previous.image.bgra.size();
+            previous.image=std::move(job.image);previous.restored=job.applied;
+        }
+        out.stats.pixel_bytes+=pixels;
+        if(job.applied)++out.stats.restored_images;
+        if(job.contoured)++out.stats.contoured_fonts;
+    }
+    const int font=FontIndex(name);
     if(font>=0&&out.fonts[font]==kMissing){out.fonts[font]=found;++out.stats.fonts;}
-    if(buttons)out.buttons=found;
-    if(hud&&found!=kMissing)out.assets[found].hud=true;
+    if(name=="font\\font_buttons.tga")out.buttons=found;
+    if(name.starts_with("hud\\"))out.assets[found].hud=true;
     for(unsigned i=0;i<std::size(kWeaponNames);++i) {
         if(name!=std::string("hud\\hud_weapons_o_")+kWeaponNames[i]+".tga=nomipmap")continue;
         if(found==kMissing||t.width!=64||t.height!=32||format!=15)break;
@@ -208,17 +224,60 @@ void Add(Store& out,const UCArchive* archive,size_t index,const std::string& nam
 void Prepare(Store& out,const std::filesystem::path& game) {
     auto metrics=Open(game,"dialoguefonts.lst");
     const auto artwork_directory=restored::Directory();
+    std::vector<std::unique_ptr<Job>> jobs;
+    size_t sources=0,pixels=0;
+    const unsigned lanes=std::clamp(std::thread::hardware_concurrency(),1u,4u);
+    auto finish=[&] {
+        if(jobs.empty())return;
+        std::atomic_size_t next{0};
+        auto convert=[&] {
+            for(;;) {
+                const auto i=next.fetch_add(1,std::memory_order_relaxed);
+                if(i>=jobs.size())return;
+                try {jobs[i]->ok=Convert(*jobs[i],out,metrics.get(),artwork_directory);}
+                catch(const std::exception&){} // Keep original artwork for this entry.
+            }
+        };
+        {
+            std::array<std::jthread,3> workers;
+            for(size_t i=1;i<lanes&&i<jobs.size();++i) {
+                try {workers[i-1]=std::jthread(convert);}
+                catch(const std::exception&){break;} // Caller drains the same queue.
+            }
+            convert();
+        }
+        for(auto& job:jobs)Publish(out,*job);
+        jobs.clear();sources=pixels=0;
+    };
     // Fixed known frontend, mission and equipment sources; only named UI is
     // decoded. New equipment archives must be audited before joining this list.
     for(const auto& source:detail::kSources) {
         auto archive=Open(game,source.file);if(!archive)continue;
         for(size_t i=0;i<uc_archive_count(archive.get());++i) {
-            const std::string name=Name(*uc_archive_entry(archive.get(),i));
+            const auto* entry=uc_archive_entry(archive.get(),i);
+            auto name=Name(*entry);
             if(!UiName(name,source.hud_only))continue;
-            try {Add(out,archive.get(),i,name,metrics.get(),artwork_directory);}
-            catch(const std::bad_alloc&){++out.stats.rejected;return;}
+            auto job=std::make_unique<Job>();
+            auto& t=job->texture.value;
+            if(entry->unpacked_bytes>kEntryLimit||uc_texture_load(archive.get(),i,UC_AR_LOCAL_PAYLOAD,&t)!=UC_TEXTURE_OK) {
+                ++out.stats.rejected;continue;
+            }
+            job->format=t.format==UC_TEXTURE_BC1_UNORM?12:t.format==UC_TEXTURE_BC3_UNORM?15:0;
+            if(!job->format||t.width>1024||t.height>1024||t.storage_bytes>kEntryLimit){++out.stats.rejected;continue;}
+            job->name=std::move(name);
+            job->hash=Hash(t.storage,t.storage_bytes);
+            // Keep aliases in archive order. Reserve the largest possible 4x
+            // replacement plus its original weapon icon before running a batch.
+            const size_t budget=size_t(t.width)*t.height*4*16+(t.width==64&&t.height==32?64*32*4:0);
+            if(jobs.size()>=32||pixels+budget>64*1024*1024||
+               out.stats.source_bytes+sources+t.storage_bytes>kSourceLimit||
+               out.stats.source_bytes+sources+t.storage_bytes+out.stats.pixel_bytes+pixels+budget>kMemoryLimit||
+               std::any_of(jobs.begin(),jobs.end(),[&](const auto& queued){return queued->hash==job->hash;}))finish();
+            sources+=t.storage_bytes;pixels+=budget;
+            jobs.push_back(std::move(job));
         }
     }
+    finish();
 }
 }
 

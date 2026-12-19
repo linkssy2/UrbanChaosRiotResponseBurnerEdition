@@ -7,6 +7,8 @@
 #include <dxgi1_4.h>
 #include <d3dcompiler.h>
 #include <wrl/client.h>
+#include <atomic>
+#include <thread>
 #include <cstdarg>
 #include <climits>
 #include <cstdio>
@@ -22,16 +24,27 @@ namespace app {
 static std::filesystem::path fixture_directory;
 std::filesystem::path ExeDir(){return fixture_directory;}
 }
-static unsigned compile_calls=0;
-static UINT last_flags=0,last_effect_flags=0;
+static const DWORD caller_thread=GetCurrentThreadId();
+static std::atomic<unsigned> compile_calls=0,worker_compiles=0,reflect_calls=0,worker_reflects=0;
+static std::atomic<UINT> last_flags=0,last_effect_flags=0;
 static std::vector<std::string> errors;
 static HRESULT CountedCompile(LPCVOID source,SIZE_T size,LPCSTR filename,const D3D_SHADER_MACRO* defines,
     ID3DInclude* include,LPCSTR entry,LPCSTR profile,UINT flags,UINT effect_flags,ID3DBlob** code,ID3DBlob** error){
     ++compile_calls;last_flags=flags;last_effect_flags=effect_flags;
+    if(GetCurrentThreadId()!=caller_thread)++worker_compiles;
     return D3DCompile(source,size,filename,defines,include,entry,profile,flags,effect_flags,code,error);
 }
+static std::atomic<bool> hold_reflection=false;
+static HRESULT CountedReflect(LPCVOID data,SIZE_T size,REFIID iid,void** result){
+    while(hold_reflection)Sleep(1);
+    ++reflect_calls;
+    if(GetCurrentThreadId()!=caller_thread)++worker_reflects;
+    return D3DReflect(data,size,iid,result);
+}
+#define D3DReflect CountedReflect
 #define D3DCompile CountedCompile
 #include "xbe_shader_cache.cpp"
+#undef D3DReflect
 static void Error(const char* format,...){
     char text[2048];va_list args;va_start(args,format);std::vsnprintf(text,sizeof(text),format,args);va_end(args);
     errors.emplace_back(text);
@@ -108,6 +121,96 @@ static void Pipeline(ID3DBlob* vs,ID3DBlob* ps){
     uc_xbe_shader_cache::FlushWrites();
 }
 
+static void RebuildChecks(const uc_xbe_shader_cache::Identity& identity,ID3DBlob* foreign_code){
+    namespace cache=uc_xbe_shader_cache;
+    auto foreign=identity;foreign.digest[0]^=1;
+    const auto root=app::fixture_directory/"batch";
+    cache::Store seed(root/"seed",foreign),local(root/"local",identity);
+    std::unordered_map<std::string,std::vector<uint8_t>> expected;
+    const auto flags=D3DCOMPILE_OPTIMIZATION_LEVEL1;
+    // Cross a batch boundary. Deliberately use a different valid payload for
+    // the foreign records so returning a stale blob cannot pass byte comparison.
+    for(unsigned i=0;i<36;++i){
+        auto src=i==35?std::string("invalid HLSL"):source+"\n// shader "+std::to_string(i);
+        std::string key;std::array<uint32_t,6> contract{};
+        CHECK(seed.Key(src,"second","vs_5_0",flags,0,key,contract));
+        CHECK(nv_shader_disk_save(seed.directory.c_str(),key.c_str(),contract.data(),
+                                  foreign_code->GetBufferPointer(),foreign_code->GetBufferSize()));
+        if(i==35)continue;
+        ComPtr<ID3DBlob> code;
+        CHECK(SUCCEEDED(D3DCompile(src.data(),src.size(),nullptr,nullptr,nullptr,"second","vs_5_0",flags,0,&code,nullptr)));
+        CHECK(Bytes(code.Get())!=Bytes(foreign_code));
+        expected.emplace(src,Bytes(code.Get()));
+    }
+    const cache::Store shipped(root/"seed",identity,false);
+    const unsigned before=compile_calls,workers=worker_compiles;
+    for(unsigned pass=0;pass<2;++pass){
+        cache::Store::WarmBudget budget;
+        auto remaining=expected;
+        auto sink=[&](const auto& src,const auto& entry,const auto& profile,ID3DBlob* code){
+            CHECK(GetCurrentThreadId()==caller_thread);
+            CHECK(entry=="second"&&profile=="vs_5_0");
+            auto it=remaining.find(src);
+            CHECK(it!=remaining.end()&&it->second==Bytes(code));
+            remaining.erase(it);
+        };
+        const unsigned reflections=reflect_calls;
+        shipped.Warm(sink,&local,&budget);
+        cache::FlushWrites();
+        local.Warm(sink,nullptr,&budget);
+        // Only the failing source retries on the second warm. No foreign
+        // bytecode can be published or written out as a successful rebuild.
+        CHECK(remaining.empty()&&compile_calls==before+36+pass&&reflect_calls==reflections+36);
+        ComPtr<ID3DBlob> failed;
+        CHECK(!local.Load("invalid HLSL","second","vs_5_0",flags,0,&failed));
+    }
+    CHECK(std::thread::hardware_concurrency()<2||worker_compiles>workers);
+}
+
+static void StartupChecks(ID3DBlob* compiled){
+    namespace cache=uc_xbe_shader_cache;
+    auto consume=[&]{
+        const DWORD renderer=GetCurrentThreadId();
+        unsigned count=0;
+        cache::Warm([&](const auto& src,const auto& entry,const auto& profile,ID3DBlob* code){
+            CHECK(GetCurrentThreadId()==renderer&&++count==1);
+            CHECK(src==source&&entry=="first"&&profile=="vs_5_0"&&Bytes(code)==Bytes(compiled));
+        });
+        CHECK(count==1);
+    };
+    const unsigned reflections=reflect_calls,workers=worker_reflects;
+    cache::StartWarm();cache::StartWarm();consume();
+    CHECK(reflect_calls==reflections+1&&worker_reflects==workers+1);
+    consume(); // Already consumed: the regular path must still work.
+    CHECK(reflect_calls==reflections+2&&worker_reflects==workers+1);
+    cache::StartWarm();cache::CancelWarm();cache::CancelWarm();
+    const unsigned stopped=reflect_calls;
+    consume();CHECK(reflect_calls==stopped+1);
+    cache::StartWarm();
+    std::jthread renderer(consume);renderer.join();
+    // Request shutdown while Warm is already waiting for the background reader.
+    hold_reflection=true;
+    cache::StartWarm();
+    auto stop=cache::startup->cancel.get_token();
+    std::jthread waiting([]{cache::Warm([](const auto&...){CHECK(false);});});
+    const auto deadline=GetTickCount64()+10000;
+    while(cache::startup.use_count()<2){CHECK(GetTickCount64()<deadline);Sleep(1);}
+    std::jthread closer(cache::CancelWarm);
+    while(!stop.stop_requested()){CHECK(GetTickCount64()<deadline);Sleep(1);}
+    hold_reflection=false;
+    closer.join();
+    waiting.join();
+    CHECK(!cache::startup);
+    // A changed runtime root cannot inherit staged objects from another root.
+    const auto local=cache::Active(),seed=cache::Seed();
+    cache::StartWarm();
+    cache::Active()=cache::Store(app::fixture_directory/"new-local",local.compiler);
+    cache::Seed()=cache::Store(app::fixture_directory/"new-seed",seed.compiler);
+    cache::Warm([](const auto&,const auto&,const auto&,ID3DBlob*){CHECK(false);});
+    cache::Active()=local;cache::Seed()=seed;
+    cache::CancelWarm();
+}
+
 static void SeedChecks(const uc_xbe_shader_cache::Identity& identity,ID3DBlob* compiled){
     namespace cache=uc_xbe_shader_cache;
     const auto original_local=cache::Active(),original_seed=cache::Seed();
@@ -131,7 +234,10 @@ static void SeedChecks(const uc_xbe_shader_cache::Identity& identity,ID3DBlob* c
     CHECK(nv_shader_disk_save(local.directory.c_str(),key.c_str(),contract.data(),"invalid DXBC",12));
     D3D12Backend damaged;CHECK(Bytes(damaged.Compile(source,"first","vs_5_0",hash))==Bytes(compiled)&&compile_calls==before);
     CHECK(nv_shader_disk_save(local.directory.c_str(),key.c_str(),contract.data(),compiled->GetBufferPointer(),compiled->GetBufferSize()));
-    warmed=0;cache::Warm([&](const auto&,const auto&,const auto&,ID3DBlob*){++warmed;});CHECK(warmed==1&&compile_calls==before);
+    const unsigned prior_reflect=reflect_calls;
+    warmed=0;cache::Warm([&](const auto&,const auto&,const auto&,ID3DBlob*){++warmed;});
+    CHECK(warmed==1&&compile_calls==before&&reflect_calls==prior_reflect+1);
+    StartupChecks(compiled);
 
     // Different compiler DLLs must rebuild the seed source with current flags before gameplay.
     cache::Active()=cache::Store(root/"foreign-local",identity);
@@ -147,8 +253,13 @@ static void SeedChecks(const uc_xbe_shader_cache::Identity& identity,ID3DBlob* c
     CHECK(nv_shader_disk_save(foreign_seed.directory.c_str(),key.c_str(),contract.data(),compiled->GetBufferPointer(),compiled->GetBufferSize()));
     // The shipped set must warm even when an old local cache fills the visitation budget.
     for(unsigned i=0;i<2048;++i){std::ofstream file(std::filesystem::path(local.directory)/("garbage-"+std::to_string(i)+".bin"));file<<"truncated";}
-    warmed=0;cache::Warm([&](const auto&,const auto&,const auto&,ID3DBlob* code){++warmed;CHECK(Bytes(code)==Bytes(compiled));});
-    CHECK(warmed==1&&compile_calls==before+1&&last_flags==D3DCOMPILE_OPTIMIZATION_LEVEL1&&last_effect_flags==0);
+    const unsigned workers=worker_compiles;
+    cache::StartWarm();
+    warmed=0;cache::Warm([&](const auto&,const auto&,const auto&,ID3DBlob* code){
+        CHECK(GetCurrentThreadId()==caller_thread);++warmed;CHECK(Bytes(code)==Bytes(compiled));
+    });
+    CHECK(warmed==1&&compile_calls==before+1&&worker_compiles==workers+1);
+    CHECK(last_flags==D3DCOMPILE_OPTIMIZATION_LEVEL1&&last_effect_flags==0);
     cache::FlushWrites();
     CHECK(cache::Load(source,"first","vs_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL1,0,&missing));CHECK(Bytes(missing.Get())==Bytes(compiled));
     warmed=0;cache::Warm([&](const auto&,const auto&,const auto&,ID3DBlob*){++warmed;});CHECK(warmed==1&&compile_calls==before+1);
@@ -165,6 +276,7 @@ static void SeedChecks(const uc_xbe_shader_cache::Identity& identity,ID3DBlob* c
     const auto absent=root/"absent";cache::Seed()=cache::Store(absent,identity,false);
     CHECK(cache::Seed().directory.empty()&&!std::filesystem::exists(absent));
     cache::Active()=original_local;cache::Seed()=original_seed;
+    RebuildChecks(identity,compiled);
 }
 
 int main(int argc,char** argv){
@@ -180,7 +292,7 @@ int main(int argc,char** argv){
         std::vector<Record> records;size_t files=0;
         for(const auto& item:std::filesystem::directory_iterator(argv[2]))if(item.path().extension()==".bin")++files;
         cache::Warm([&](const std::string& src,const std::string& entry,const std::string& profile,ID3DBlob* code){records.push_back({src,entry,profile,Bytes(code)});});
-        CHECK(files&&records.size()==files);cache::FlushWrites();const auto before=compile_calls;
+        CHECK(files&&records.size()==files);cache::FlushWrites();const unsigned before=compile_calls;
         for(const auto& record:records){
             uint64_t hash=0;D3D12Backend backend;
             CHECK(Bytes(backend.Compile(record.source,record.entry.c_str(),record.profile.c_str(),hash))==record.bytes);
@@ -260,7 +372,7 @@ int main(int argc,char** argv){
         std::fstream file(path,std::ios::binary|std::ios::in|std::ios::out);CHECK(file);
         file.seekp(sizeof(NvShaderDiskHeader)+std::string("UC-D3D12-DXBC-1:").size()+64);
         file.write(bad.data(),bad.size());file.close();
-        warmed=0;const auto before=compile_calls;
+        warmed=0;const unsigned before=compile_calls;
         store.Warm([&](const auto&,const auto&,const auto&,ID3DBlob*){++warmed;});
         CHECK(warmed==4&&compile_calls==before);fallback();
     }

@@ -91,7 +91,7 @@ def prepare(area):
         region = method[method.index('    // points: host pixels'):method.index('    if (ext_) InvalidateDrawState();')]
         body = ''.join('    ' + line if line.strip() else line for line in region.splitlines(keepends=True))
         source = once(source, region, '''    // The position-only shadow path consumes only surf from b1.
-    if (!depthOnly || !last_dc_gpu_ || std::memcmp(last_dc_.surf, c.surf, sizeof(c.surf))) {
+    if (!depthOnly || !last_dc_gpu_ || std::memcmp(last_dc_, c.surf, sizeof(c.surf))) {
 ''' + body + '    }\n')
         source = source.replace(signature, signature + ', bool depthOnly')
         args = 'UploadConstants(s, sh, k, stages, size, c, analytic_fog, vsc_revision'

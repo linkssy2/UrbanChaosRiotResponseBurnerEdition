@@ -9,7 +9,9 @@
 #include <d3dcompiler.h>
 #include <d3d11shader.h>
 #include <wrl/client.h>
+#include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -19,6 +21,7 @@
 #include <deque>
 #include <mutex>
 #include <condition_variable>
+#include <stop_token>
 #include <thread>
 #include <unordered_set>
 #include "app/app.h"
@@ -93,12 +96,45 @@ struct Store {
         else if(!std::filesystem::is_directory(path,error))return;
         if(!error)directory=path.string();
     }
-    struct WarmBudget {size_t visited=0,total=0;std::unordered_set<std::string> seen;};
+    struct WarmBudget {size_t visited=0,total=0;std::unordered_set<std::string> seen;std::stop_token stop;};
+    struct Rebuild {
+        std::string source,entry,profile,key;
+        std::array<uint32_t,6> contract;
+        ComPtr<ID3DBlob> code;
+    };
+    void RebuildBatch(std::vector<Rebuild>& jobs,const WarmSink& sink,std::stop_token stop) const {
+        if(jobs.empty()||stop.stop_requested())return;
+        const size_t lanes=std::min<size_t>({jobs.size(),4,std::max(1u,std::thread::hardware_concurrency())});
+        std::atomic<size_t> next{lanes};
+        auto compile=[&](size_t i){
+            for(;i<jobs.size()&&!stop.stop_requested();i=next.fetch_add(1,std::memory_order_relaxed)){
+                auto& job=jobs[i];
+                if(FAILED(D3DCompile(job.source.data(),job.source.size(),nullptr,nullptr,nullptr,
+                    job.entry.c_str(),job.profile.c_str(),job.contract[1],job.contract[2],&job.code,nullptr)))
+                    job.code.Reset();
+            }
+        };
+        {
+            std::array<std::jthread,3> workers;
+            for(size_t i=1;i<lanes;++i){
+                try{workers[i-1]=std::jthread(compile,i);}
+                catch(...){compile(i);} // A missing worker must not drop its first job.
+            }
+            compile(0);
+        }
+        // Workers only produce bytecode. Publish to the renderer on the caller after joining.
+        for(const auto& job:jobs)if(job.code&&!stop.stop_requested()){
+            try{Writer().Save(directory,job.key,job.contract,job.code.Get());}catch(...){}
+            sink(job.source,job.entry,job.profile,job.code.Get());
+        }
+        jobs.clear();
+    }
     void Warm(const WarmSink& sink,const Store* current=nullptr,WarmBudget* shared=nullptr) const {
         if(directory.empty()||!compiler.valid)return;
         WarmBudget local;auto& budget=shared?*shared:local;
+        std::vector<Rebuild> pending;
         for(const auto& item:std::filesystem::directory_iterator(directory)) {
-            if(++budget.visited>2048||budget.total>=64*1024*1024)break;
+            if(budget.stop.stop_requested()||++budget.visited>2048||budget.total>=64*1024*1024)break;
             if(item.is_symlink()||!item.is_regular_file()||item.path().extension()!=".bin")continue;
             std::ifstream file(item.path(),std::ios::binary);
             NvShaderDiskHeader h{};
@@ -127,31 +163,31 @@ struct Store {
             std::string entry,profile,source;
             if(!part(entry,128)||!part(profile,128)||!part(source,2*1024*1024)||at!=key.size())continue;
             std::string expected;std::array<uint32_t,6> contract{};
-            if(!Key(source,entry.c_str(),profile.c_str(),h.contract[1],h.contract[2],expected,contract))continue;
+            const auto& target=current&&!current->directory.empty()?*current:*this;
+            if(!target.Key(source,entry.c_str(),profile.c_str(),h.contract[1],h.contract[2],expected,contract))continue;
             auto original=expected;original.replace(std::strlen(prefix),64,key.substr(std::strlen(prefix),64));
             if(original!=key)continue;
             const bool matching=expected==key&&!std::memcmp(contract.data(),h.contract,sizeof(h.contract));
-            if(!matching&&!current)continue;
-            const size_t bytes=size_t(h.source_bytes)+h.code_bytes;
-            if(bytes>64*1024*1024-budget.total)continue;
+            if((!matching&&!current)||budget.seen.contains(expected))continue;
+            const size_t remaining=64*1024*1024-budget.total;
+            if(size_t(h.source_bytes)+h.code_bytes>remaining)continue;
             ComPtr<ID3DBlob> code;
-            // Validate the whole seed before using its source, even with a different compiler DLL.
-            if(!LoadKey(key,h.contract,&code))continue;
-            if(!budget.seen.insert(expected).second)continue;
+            // A valid local record proves its own exact key and compiler. Only open the
+            // seed payload on a local miss, and validate it before recompiling its source.
+            const bool cached=current&&current->LoadKey(expected,contract.data(),&code);
+            if(!cached&&!LoadKey(key,h.contract,&code))continue;
+            const size_t bytes=expected.size()+code->GetBufferSize();
+            if(bytes>remaining)continue;
+            budget.seen.insert(expected);
             budget.total+=bytes;
-            if(current){
-                ComPtr<ID3DBlob> local;
-                if(current->Load(source,entry.c_str(),profile.c_str(),h.contract[1],h.contract[2],&local))code=local;
-                else if(!matching){
-                    code.Reset();
-                    if(FAILED(D3DCompile(source.data(),source.size(),nullptr,nullptr,nullptr,entry.c_str(),
-                        profile.c_str(),h.contract[1],h.contract[2],&code,nullptr)))continue;
-                    if(current->Key(source,entry.c_str(),profile.c_str(),h.contract[1],h.contract[2],expected,contract))
-                        Writer().Save(current->directory,expected,contract,code.Get());
-                }
+            if(!cached&&!matching){
+                pending.push_back({std::move(source),std::move(entry),std::move(profile),std::move(expected),contract,{}});
+                if(pending.size()==32)current->RebuildBatch(pending,sink,budget.stop);
+                continue;
             }
             sink(source,entry,profile,code.Get());
         }
+        if(current)current->RebuildBatch(pending,sink,budget.stop);
     }
     bool Key(const std::string& source,const char* entry,const char* profile,
              uint32_t flags,uint32_t effect_flags,std::string& key,std::array<uint32_t,6>& contract) const {
@@ -201,6 +237,38 @@ Store& Seed() {
     static Store store(app::ExeDir()/"shader-seed",Active().compiler,false);
     return store;
 }
+
+struct StartupWarm {
+    struct Shader {std::string source,entry,profile;ComPtr<ID3DBlob> code;};
+    const Store local=Active(),seed=Seed();
+    std::vector<Shader> shaders;
+    bool ready=false;
+    std::once_flag joined;
+    std::jthread worker;
+    std::stop_source cancel=worker.get_stop_source();
+    void Join(){std::call_once(joined,[this]{worker.join();});}
+    StartupWarm():worker([this](std::stop_token stop){
+        try{
+            Store::WarmBudget budget;budget.stop=stop;
+            size_t remaining=64*1024*1024;
+            WarmSink collect=[&](const auto& src,const auto& entry,const auto& profile,ID3DBlob* code){
+                const size_t bytes=src.size()+entry.size()+profile.size()+code->GetBufferSize();
+                if(bytes>remaining)throw std::bad_alloc();
+                remaining-=bytes;
+                shaders.push_back({src,entry,profile,code});
+            };
+            seed.Warm(collect,&local,&budget);
+            if(!stop.stop_requested())local.Warm(collect,nullptr,&budget);
+            ready=!stop.stop_requested();
+        }catch(...){/* Retry the normal warm path on the render thread. */}
+    }){}
+    static bool Same(const Store& a,const Store& b){
+        return a.directory==b.directory&&a.compiler.valid==b.compiler.valid&&
+            a.compiler.contract==b.compiler.contract&&a.compiler.digest==b.compiler.digest;
+    }
+};
+std::mutex startup_mutex;
+std::shared_ptr<StartupWarm> startup;
 
 Store& Pipelines() {
     static Store store(app::ExeDir()/"shader-cache"/"d3d12-pipelines",Active().compiler);
@@ -268,7 +336,43 @@ bool Load(const std::string& source,const char* entry,const char* profile,
     try{if(Active().Load(source,entry,profile,flags,effect_flags,code))return true;}catch(...){}
     try{return Seed().Load(source,entry,profile,flags,effect_flags,code);}catch(...){return false;}
 }
+void StartWarm() noexcept {
+    try{
+        std::lock_guard lock(startup_mutex);
+        if(!startup)startup=std::make_shared<StartupWarm>();
+    }catch(...){/* Optional optimization. */}
+}
+void CancelWarm() noexcept {
+    std::shared_ptr<StartupWarm> staged;
+    {
+        std::lock_guard lock(startup_mutex);
+        staged=std::move(startup);
+    }
+    if(staged){
+        staged->cancel.request_stop();
+        staged->Join();
+    }
+}
 void Warm(const WarmSink& sink) noexcept {
+    std::shared_ptr<StartupWarm> staged;
+    {
+        std::lock_guard lock(startup_mutex);
+        staged=startup;
+    }
+    if(staged){
+        // Shutdown can still signal the worker while the renderer waits.
+        staged->Join();
+        std::lock_guard lock(startup_mutex);
+        if(startup!=staged)return;
+        startup.reset();
+    }
+    if(staged&&staged->ready&&StartupWarm::Same(staged->local,Active())&&StartupWarm::Same(staged->seed,Seed())){
+        for(const auto& shader:staged->shaders){
+            try{sink(shader.source,shader.entry,shader.profile,shader.code.Get());}catch(...){}
+        }
+        return;
+    }
+    staged.reset();
     Store::WarmBudget budget;
     // Visit the bounded shipped set first so a large old local cache cannot starve it.
     try{Seed().Warm(sink,&Active(),&budget);}catch(...){/* Missing or invalid seeds do not prevent startup. */}

@@ -1,6 +1,7 @@
 // Included by the standalone shader-cache test. No title data or game window.
 #include <chrono>
 #include <cstddef>
+#include "xbe_pipeline_warm.h"
 #define UC_BURNER_RELEASE
 namespace pipeline_test {
 static uint64_t hash_calls=0;
@@ -16,8 +17,8 @@ struct D3D12Backend {
     bool CreateRootSignature();
     void ExpandPoints(D3D12_GRAPHICS_PIPELINE_STATE_DESC&) { CHECK(false); }
     void FillPipelineDesc(const PsoKey&,ID3DBlob*,ID3DBlob*,D3D12_GRAPHICS_PIPELINE_STATE_DESC&) const;
-    ID3D12PipelineState* EnsurePipeline(const PsoKey&,ID3DBlob*,ID3DBlob*,bool=false);
-    void WarmPipelines(uint32_t);
+    ID3D12PipelineState* EnsurePipeline(const PsoKey&,ID3DBlob*,ID3DBlob*,uc_xbe_shader_cache::PipelineWarmBatch* = nullptr);
+    void WarmPipelines(uint32_t,uc_xbe_shader_cache::PipelineWarmBatch&);
 };
 /* FUNCTIONS */
 /* DEPTH_CHECK */
@@ -33,7 +34,9 @@ static int Run(const char* directory) {
         CHECK(SUCCEEDED(factory->EnumWarpAdapter(IID_PPV_ARGS(&adapter))));
     CHECK(SUCCEEDED(D3D12CreateDevice(adapter.Get(),D3D_FEATURE_LEVEL_11_0,IID_PPV_ARGS(&backend.dev_))));
     CHECK(backend.CreateRootSignature() && backend.root_);
-    backend.WarmPipelines(4);
+    cache::PipelineWarmBatch empty;
+    backend.WarmPipelines(4,empty);
+    empty.Finish(backend.psos_);
     CHECK(backend.psos_.empty());
     cache::Seed()=cache::Store(std::filesystem::path(directory),cache::CompilerIdentity(),false);
     cache::Warm([&](const std::string& src,const std::string& entry,const std::string& profile,ID3DBlob* code){
@@ -48,7 +51,10 @@ static int Run(const char* directory) {
     for (uint32_t n : {4u,1u,2u}) {
         backend.psos_.clear();
         const auto start=Clock::now();
-        backend.WarmPipelines(n);
+        cache::PipelineWarmBatch batch;
+        backend.WarmPipelines(n,batch);
+        CHECK(backend.psos_.empty());
+        batch.Finish(backend.psos_);
         const auto ready=Clock::now();
         const auto count=backend.psos_.size();
         size_t depthKeys=0;
@@ -78,6 +84,30 @@ static int Run(const char* directory) {
         }
         const auto done=Clock::now();
         CHECK(count==backend.psos_.size());
+        CHECK(batch.Size() && batch.Size()<=count);
+        // Each shared object must agree with every independently rebuilt
+        // descriptor, including its input layout and complete shader bytecode.
+        std::unordered_map<ID3D12PipelineState*,std::string> identities;
+        for (const auto& original : states) {
+            PsoKey state;
+            std::memset(&state,0,sizeof(state));
+            state=original;
+            if (state.samples>1) state.samples=n;
+            auto check=[&](const PsoKey& k) {
+                D3D12_INPUT_ELEMENT_DESC el[16]{};
+                D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
+                d.InputLayout={el,FillInputLayout(k,el)};
+                auto* vs=backend.blobs_.at(k.vs).Get();
+                auto* ps=k.ps?backend.blobs_.at(k.ps).Get():nullptr;
+                backend.FillPipelineDesc(k,vs,ps,d);
+                const auto id=cache::PipelineKey(d);
+                auto* actual=backend.EnsurePipeline(k,vs,ps);
+                CHECK(!id.empty() && actual && identities.try_emplace(actual,id).first->second==id);
+            };
+            check(state);
+            if (ShadowDepthKey(state)) { state.ps=0; check(state); }
+        }
+        CHECK(count==backend.psos_.size());
         CHECK(depthKeys==4 && (n!=4 || count==std::size(states)+depthKeys));
         std::printf("PASS %ux MSAA, %zu pipelines, %zu hits, %.3f ms warm, %.3f ms replay\n",
             n,count,std::size(states)+depthKeys,std::chrono::duration<double,std::milli>(ready-start).count(),
@@ -85,6 +115,26 @@ static int Run(const char* directory) {
         if (n==1) for (const auto& state : states)
             if (ShadowDepthKey(state)) CheckShadowDepth(backend,state);
     }
+    // Duplicate descriptors share work. Failed optional work must leave the
+    // ordinary path free to build the exact pipeline at first use.
+    backend.psos_.clear();
+    const auto& key=states[0];
+    auto* vs=backend.blobs_.at(key.vs).Get();
+    auto* ps=backend.blobs_.at(key.ps).Get();
+    cache::PipelineWarmBatch failed;
+    for(int i=0;i<2;++i) CHECK(!backend.EnsurePipeline(key,vs,ps,&failed));
+    CHECK(failed.Size()==1);
+    cache::PipelineWarmBatch aliases;
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+    uint32_t words[]={1,1,2};
+    for (size_t i=0;i<3;++i) {
+        desc.VS={words+i,sizeof(words[i])};
+        aliases.Add(i,desc);
+    }
+    CHECK(aliases.Size()==2);
+    failed.Start(nullptr);
+    failed.Finish(backend.psos_);
+    CHECK(backend.psos_.empty() && backend.EnsurePipeline(key,vs,ps));
     cache::FlushWrites();
     std::error_code error;
     std::filesystem::remove_all(app::fixture_directory,error);

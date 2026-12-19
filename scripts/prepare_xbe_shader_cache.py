@@ -50,6 +50,28 @@ def transform(source):
     return source
 
 
+def prepare_startup(area):
+    """Overlap the bounded shader scan with font loading and kernel startup."""
+    path = Path(area) / 'src/compat/main.cpp'
+    source = path.read_text()
+    include = '#include "xbe_shader_cache.h"'
+    fonts = '    TrialGraphicsFonts(game.dir);'
+    start = '    uc_xbe_shader_cache::StartWarm();'
+    cancel = '    uc_xbe_shader_cache::CancelWarm();'
+    boot = '    if (!kernel::Boot(std::move(game.xbe), IMAGE_XBE, game.dir.string(), (app::ExeDir() / hdd).string())) {'
+    shutdown = '    kernel::Shutdown(0);'
+    if start not in source:
+        anchor = '#include "xbe_graphics_settings.h"'
+        source = once(source, anchor, anchor + '\n' + include)
+        source = once(source, fonts, start + '\n' + fonts)
+        source = once(source, boot, boot + '\n    ' + cancel)
+        source = once(source, shutdown, cancel + '\n' + shutdown)
+    assert source.count(include) == source.count(start) == 1 and source.count(cancel) == 2
+    assert start + '\n' + fonts in source and boot + '\n    ' + cancel in source
+    assert cancel + '\n' + shutdown in source
+    path.write_text(source)
+
+
 def prepare(source, area):
     area = Path(area)
     local = Path(__file__).parent

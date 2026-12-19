@@ -27,7 +27,8 @@ from disc import Disc, XisoError, BLOCK, sha, supported_hash, progress, check_ca
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNTIME_NAME = 'UrbanChaosXbeTrial.exe'
-RUNTIME_FILES = (RUNTIME_NAME, 'zlib1.dll', 'libusb-1.0.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
+RUNTIME_FILES = (RUNTIME_NAME, 'zlib1.dll', 'libusb-1.0.dll', 'msvcp140.dll',
+                 'msvcp140_atomic_wait.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
 ARTWORK_LIMIT = 32 * 1024 * 1024
 SOURCE_FILES = frozenset(('Default.xbe', 'shield.lst', *spanish_text.FILES))
 
@@ -417,7 +418,7 @@ def import_iso(iso_path, data, cancel, *, direct=False, extracted=False):
             raise ValueError('Keep the source ISO outside the managed installed folder before selecting it.')
         source = iso_path.stat()
         marker = {'version': 1, 'disc_manifest': sha(ROOT / 'tools/disc-manifest.json'),
-                  'files': len(required), 'importer': 'burner-xbe-0.5',
+                  'files': len(required), 'importer': 'burner-xbe-0.5.1',
                   'source_mode': 'iso' if direct else 'extracted'}
         if direct:
             marker.update(iso_path=str(iso_path), iso_size=source.st_size,
@@ -934,7 +935,8 @@ def startup_settings(value=None):
             '. Applies next game session. When on, skips intro videos and Press Start to profile selection; mission videos are unchanged.'}
 
 
-def launch(data, language=None, *, interactive=False, prepare_only=False, skip_startup=None, _online_resume=False):
+def launch(data, language=None, *, interactive=False, prepare_only=False, skip_startup=None,
+           support_logging=False, _online_resume=False):
     """Keep new runtime settings/hdd separate; diagnostic environment never leaks in."""
     unlinked_path(data, root=data)
     state = auto_setup(data, ROOT / ('.cancel-auto-' + uuid.uuid4().hex), interactive=interactive)
@@ -1003,7 +1005,8 @@ def launch(data, language=None, *, interactive=False, prepare_only=False, skip_s
     if skip_startup:
         env['UCRR_SKIP_STARTUP'] = '1'
     # Only the saved launcher choice enables public logging, never inherited probes.
-    session = diagnostics.Session(state_root(), 'game', diagnostics.GAME_LIMIT)
+    session = diagnostics.Session(state_root(), 'game', diagnostics.GAME_LIMIT,
+                                  opt_in=support_logging if managed else None)
     if session.stream is not None:
         env['UCRR_SESSION_LOG'] = '1'
         session.append('Version: ' + info['version'] + '\nRuntime SHA256: ' + info['files'][RUNTIME_NAME] + '\n')
@@ -1021,13 +1024,17 @@ def launch(data, language=None, *, interactive=False, prepare_only=False, skip_s
                                     stdout=null, stderr=subprocess.PIPE,
                                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             tail = deque(maxlen=32)
-            while True:
-                chunk = proc.stderr.read1(4096)
-                if not chunk:
-                    break
-                tail.append(chunk)
-                session.append(chunk)
-            code = proc.wait()
+            with diagnostics.watch_game(session, proc, info['version'], info['files'][RUNTIME_NAME],
+                                        state['source_mode']) as watch:
+                while True:
+                    chunk = proc.stderr.read1(4096)
+                    if not chunk:
+                        break
+                    tail.append(chunk)
+                    session.append(chunk)
+                    if watch is not None:
+                        watch.feed(chunk)
+                code = proc.wait()
             session.append('\nExit code: ' + hex(code & 0xffffffff) + '\n')
     finally:
         session.close()
@@ -1035,12 +1042,21 @@ def launch(data, language=None, *, interactive=False, prepare_only=False, skip_s
         if _online_resume:
             raise RuntimeError('Online setup requested another restart. Please reopen the launcher.')
         online_setup.activate(runtime)
-        return launch(data, language, interactive=interactive, skip_startup=skip_startup, _online_resume=True)
+        return launch(data, language, interactive=interactive, skip_startup=skip_startup,
+                      support_logging=support_logging, _online_resume=True)
     if code:
         report = data / 'last-error.txt'
         header = ('Version: ' + info['version'] + '\nExit code: ' + hex(code & 0xffffffff) +
                   '\nRuntime SHA256: ' + info['files'][RUNTIME_NAME] + '\n')
         message = 'The game closed unexpectedly (code ' + hex(code & 0xffffffff) + ').'
+        if code == 0x55434701:
+            message = 'Graphics initialization failed. Check your graphics driver.'
+            if env.get('STEAM_COMPAT_DATA_PATH') and b'd3d12: DXGI factory failed' in b''.join(tail):
+                # The same HRESULT covers missing features and filtered GPUs.
+                message = ('Graphics initialization failed while Proton was creating the DXGI factory. '
+                           'Update SteamOS or your Linux Vulkan driver, then restart and retry. '
+                           'Check the Proton log for skipped adapters or missing Vulkan features.')
+                header += message + '\n'
         try:
             setup_feedback.write_report(report, header.encode('utf-8') + b''.join(tail))
             message += ' Error details were saved to ' + str(report)

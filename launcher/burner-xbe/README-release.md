@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.5
+# Urban Chaos: Riot Response - Burner Edition 0.5.1
 
 HD HUD is still a work in progress and has known prompt/display issues.
 Turn HD UI Off to use the original HUD, which works normally.
@@ -9,6 +9,13 @@ PC controls and menus. Original gameplay is statically recompiled from Xbox code
 XboxXBERecomp: https://github.com/TGP482/XboxXBERecomp
 
 ## This Update
+
+- Startup is faster with HD menus enabled. The game prepares artwork and
+  shaders in parallel and avoids building duplicate graphics pipelines.
+- The renderer reuses identical shader constants to reduce work on repeated
+  draws. Your graphics settings and installed texture packs stay in place.
+
+## Included in 0.5
 
 - **[Roll Call DLC](#roll-call-dlc) is an optional early preview.** Some
   missions are incomplete and bugs remain. Import either prototype from
@@ -175,10 +182,9 @@ The prototype ISOs are only needed for installation or reimport. For Linux, see
 
 ## Updating
 
-From 0.4, 0.4.1 or 0.4.2, install the **0.4.3 launcher compatibility update**
-first. Reopen the launcher and check again for **0.5**. From 0.3, take the
-0.3.1 update first, then follow the same steps. If you already have 0.4.3,
-check once for 0.5.
+From 0.5 or 0.4.3, check once for **0.5.1**. From 0.3.1 through 0.4.2,
+install the **0.4.3 launcher compatibility update** first, then reopen
+the launcher and check again. From 0.3, start with 0.3.1.
 For a new installation, download the current package directly.
 
 In the standalone launcher, use Manage > Check for updates. On Linux, the native
@@ -379,8 +385,19 @@ affect performance. Graphics > Dynamic lighting controls coverage:
 Existing custom lighting combinations remain intact until a preset is chosen.
 MSAA, internal render resolution and ragdoll retention remain separate settings.
 Performance varies by scene, hardware and settings; no fixed FPS gain is promised.
-Normal gameplay writes no diagnostic logs or captures. A failed run can leave a
-bounded last-error.txt beside the imported data to explain the failure.
+
+## If the game closes unexpectedly
+
+Check `GameData/last-error.txt` in the selected installation. Use **Setup >
+Manage > Game Files > Game Folder** to locate it. RecompLauncher normally
+uses `recompdata/GameData/last-error.txt`. The launcher can save this report
+even with diagnostic logging off. If the launcher also stops, it may have
+no chance to write one.
+
+Check the file's modification time against the crash. A successful launch
+can leave an older report in place. Include the version, exit code, runtime
+hash, mission and relevant error lines. Remove personal paths and account
+or network details before sharing.
 
 ## Optional Hd Game Textures
 Set up your Xbox game first and close the game. In Burner Edition Setup, choose
@@ -462,3 +479,21 @@ Turn logging off afterward; it can affect timing. Runtime logs are capped at
 64 MiB, setup logs at 8 MiB, with 30 files per category. Old logs are kept after
 disabling. A full/read-only disk can prevent recording. No heavy GPU captures,
 desktop typing or audio recordings are enabled.
+
+### If the game freezes or keeps loading
+
+Enable Diagnostic Logging before launching. In RecompLauncher, use Startup >
+Diagnostic logging and look in `recompdata/GameData/logs`. For the standalone
+launcher, use Open Logs under Manage > Support.
+
+If the game stops responding, leave it open for at least 35 seconds. Allow a
+little over two minutes if the game never starts drawing frames. The launcher
+can write a local `hang-*.log` while the game is still running. It checks for
+missing frame samples and a load that never opens the map's entity file,
+even if the loading screen keeps animating. A very slow load can also trigger a
+report. If progress returns, the report records that too. The monitor never
+closes the game or changes its settings.
+
+Keep the report and the `game-*.log` named inside it. Review the files before
+sharing. Hang reports are limited to 64 KiB each. If the game exits with an
+error, check `GameData/last-error.txt` in the selected installation as well.

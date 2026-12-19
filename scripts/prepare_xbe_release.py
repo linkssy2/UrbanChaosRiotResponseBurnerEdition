@@ -7,6 +7,69 @@ def once(source, old, new):
     return source.replace(old, new, 1)
 
 
+def prepare_support_progress(area):
+    """Apply after the ISO, render queue and D3D12 transforms on the shared runtime."""
+    compat = Path(area) / 'src/compat'
+    tag = '// UC_SUPPORT_PROGRESS'
+    header = '#ifdef UC_BURNER_RELEASE\n#include "xbe_support_progress.h"\n#endif\n'
+    (compat / 'xbe_support_progress.h').write_text(Path(__file__).with_name('xbe_support_progress.h').read_text())
+    for name in ('files.cpp', 'render_thread.cpp', 'd3d8.cpp', 'd3d12.cpp'):
+        path = compat / name
+        code = path.read_text()
+        if tag in code:
+            assert code.startswith(tag + '\n' + header)
+            continue
+        if name == 'files.cpp':
+            # Keep load milestones visible even after the ordinary file-open quota.
+            anchor = '    LOG_FIRST(400, "open %s", name.c_str());'
+            assert code.count(anchor) == 2
+            code = code.replace(anchor, '''#ifdef UC_BURNER_RELEASE
+    if (logx::SessionEnabled() && uc_progress::MapFile(name)) {
+        LOGI("open %s", name.c_str());
+    } else
+#endif
+''' + anchor)
+        elif name == 'render_thread.cpp':
+            anchor = '            done_cv_.wait(lock, [&] { return done_.load() >= id; });'
+            code = once(code, anchor, '''#ifdef UC_BURNER_RELEASE
+            if (logx::SessionEnabled()) {
+                while (!done_cv_.wait_for(lock, std::chrono::seconds(5), [&] { return done_.load() >= id; })) {
+                    lock.unlock();
+                    uc_progress::Report(unsigned(kind), id, done_.load());
+                    lock.lock();
+                }
+            } else
+#endif
+''' + anchor)
+        elif name == 'd3d8.cpp':
+            # A failed renderer cannot receive commands. Shut down before wrapping
+            # the half-initialized object in the render thread (issue 43, Proton).
+            code = '#include "kernel/kernel.h"\n' + code
+            code = once(code, '        if (!g_backend->Init(w, h)) LOGE("d3d: renderer init failed");',
+                        '''        if (!g_backend || !g_backend->Init(w, h)) {
+            LOGE("d3d: renderer init failed");
+            kernel::Shutdown(0x55434701);
+        }''')
+        else:
+            for call, label in (
+                ('CreateDXGIFactory2(0, IID_PPV_ARGS(&factory_))', 'DXGI factory'),
+                ('dev_->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue_))', 'command queue'),
+                ('sc1.As(&swap_)', 'swap-chain interface'),
+            ):
+                anchor = '    ' + ('if (FAILED(' + call + ')) return false;' if label == 'DXGI factory' else call + ';')
+                code = once(code, anchor, f'''    if (const HRESULT hr = {call}; FAILED(hr)) {{
+        LOGE("d3d12: {label} failed (0x%08X)", unsigned(hr));
+        return false;
+    }}''')
+            for anchor, stage in (
+                ('    fence_->SetEventOnCompletion(value, event_);\n    WaitForSingleObject(event_, INFINITE);', 'value'),
+                ('    HRESULT presented = swap_->Present(vsync ? 1 : 0, !vsync && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);', 'UINT64_MAX'),
+            ):
+                code = once(code, anchor, '#ifdef UC_BURNER_RELEASE\n    uc_progress::Mark(' + stage +
+                            ');\n#endif\n' + anchor + '\n#ifdef UC_BURNER_RELEASE\n    uc_progress::Mark(0);\n#endif')
+        path.write_text(tag + '\n' + header + code)
+
+
 def quiet_environment_probes(area):
     """Exclude optional diagnostic work, including its environment lookups."""
     area = Path(area)

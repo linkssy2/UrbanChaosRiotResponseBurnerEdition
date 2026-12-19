@@ -55,7 +55,9 @@ HASHED_SHADOW = once(SHADOW, 'const auto& pipelines, const PsoKey& k,',
 HASHED_SHADOW = once(HASHED_SHADOW, 'Hash(&depth, sizeof(depth))', 'cache.Get(depth)')
 HASHED_SELECT = once(SELECT, 'FindShadowDepth(psos_, k,', 'FindShadowDepth(psos_, k, shadow_depth_hash_,')
 
-WARM = '''void D3D12Backend::WarmPipelines(uint32_t samples) {
+BATCH = 'uc_xbe_shader_cache::PipelineWarmBatch'
+DECL = '    void WarmPipelines(uint32_t samples, ' + BATCH + '& batch);'
+WARM = '''void D3D12Backend::WarmPipelines(uint32_t samples, uc_xbe_shader_cache::PipelineWarmBatch& batch) {
     static constexpr PsoKey states[] = {
 #include "xbe_pipeline_seed.inc"
     };
@@ -68,12 +70,13 @@ WARM = '''void D3D12Backend::WarmPipelines(uint32_t samples) {
         std::memset(&key, 0, sizeof(key));
         std::memcpy(&key, &state, offsetof(PsoKey, samples));
         key.samples = state.samples == 1 ? 1 : samples;
-        EnsurePipeline(key, vs->second.Get(), ps->second.Get(), true);
+        EnsurePipeline(key, vs->second.Get(), ps->second.Get(), &batch);
         if (ShadowDepthKey(key)) {
             key.ps = 0;
-            EnsurePipeline(key, vs->second.Get(), nullptr, true);
+            EnsurePipeline(key, vs->second.Get(), nullptr, &batch);
         }
     }
+    batch.Start(dev_.Get());
 }'''
 
 
@@ -83,8 +86,7 @@ def shadow_draws(source):
         return source
     source = add_shadow_pipeline(source)
     source = once(source, 'struct PsoKey {', HASH_CACHE + '\n\nstruct PsoKey {')
-    anchor = '    void WarmPipelines(uint32_t samples);'
-    source = once(source, anchor, HASH_FIELDS + '\n' + anchor)
+    source = once(source, DECL, HASH_FIELDS + '\n' + DECL)
     source = once(source, '    sh.pkey = Hash(&pk, sizeof(pk));', PIXEL_HASH)
     source = once(source, '    uint64_t h = Hash(&k, sizeof(k));', '    uint64_t h = pipeline_hash_.Get(k);')
     source = once(source, SHADOW, HASHED_SHADOW)
@@ -109,7 +111,7 @@ def add_shadow_pipeline(source):
 def warm_passes(source):
     anchor = '        WarmPipelines(n < 32 && (msaa_support_ & (1u << n)) ? n : 1);'
     warm = '''        const uint32_t samples = n < 32 && (msaa_support_ & (1u << n)) ? n : 1;
-        WarmPipelines(samples);
+        WarmPipelines(samples, batch);
         EnsureQueries();
         // Full-screen passes have a separate pipeline cache from ordinary draws.
         if (TrialDistanceFog && FogPrecisionRequired(TrialSmoothFog, TrialFogDistanceMode)) {
@@ -130,19 +132,35 @@ def transform(source):
     if WARM in source:
         return warm_passes(shadow_draws(source))
     signature = 'ID3D12PipelineState* EnsurePipeline(const PsoKey& k, ID3DBlob* vs, ID3DBlob* ps);'
-    source = once(source, signature, 'void WarmPipelines(uint32_t samples);\n    ' +
-                  signature.replace('ps);', 'ps, bool warming = false);'))
+    header = '#include "xbe_shader_cache.h"'
+    source = once(source, header, header + '\n#include "xbe_pipeline_warm.h"')
+    source = once(source, '    ' + signature, DECL + '\n    ' +
+                  signature.replace('ps);', 'ps, ' + BATCH + '* warming = nullptr);'))
     init = '    trial_graphics::PublishMsaaSupport(msaa_support_);'
     source = once(source, init, init + '''
+    uc_xbe_shader_cache::PipelineWarmBatch batch;
     if (!ext_) {
         const uint32_t n = trial_graphics::MsaaSamples();
         WarmPipelines(n < 32 && (msaa_support_ & (1u << n)) ? n : 1);
     }''')
+    source = once(source, '    WarmHud();', '''    WarmHud();
+#ifndef UC_BURNER_RELEASE // UC_RELEASE_GPU
+    // The only remaining startup cost here is the wait and publishing results.
+    const auto warm_start = PerfStart();
+#endif // UC_RELEASE_GPU
+    batch.Finish(psos_);
+#ifndef UC_BURNER_RELEASE // UC_RELEASE_GPU
+    g_perf.psos += batch.Size();
+    if (batch.Size()) PerfAdd(g_perf.pipeline, warm_start);
+#endif // UC_RELEASE_GPU''')
     old = function(source, 'ID3D12PipelineState* D3D12Backend::EnsurePipeline(')
-    body = once(old, 'ID3DBlob* ps) {', 'ID3DBlob* ps, bool warming) {')
-    # Failed optional work must never poison the ordinary draw cache.
-    error = 'LOGE("d3d12: pipeline creation failed");'
-    body = once(body, error, '{\n        if (warming) return nullptr;\n        ' + error + '\n    }')
+    body = once(old, 'ID3DBlob* ps) {', 'ID3DBlob* ps, ' + BATCH + '* warming) {')
+    anchor = '    ComPtr<ID3D12PipelineState> pso;'
+    body = once(body, anchor, '''    if (warming) {
+        warming->Add(h, d);
+        return nullptr;
+    }
+''' + anchor)
     return warm_passes(shadow_draws(once(source, old, WARM + '\n\n' + body)))
 
 
@@ -160,6 +178,7 @@ def prepare(area):
     source = transform(path.read_text())
     assert transform(source) == source
     path.write_text(source)
+    (compat/'xbe_pipeline_warm.h').write_text((local/'xbe_pipeline_warm.h').read_text())
     (compat/'xbe_pipeline_seed.inc').write_text((local/'xbe_pipeline_seed.inc').read_text())
 
     # The offline test uses the same hash, root signature and descriptor builder.

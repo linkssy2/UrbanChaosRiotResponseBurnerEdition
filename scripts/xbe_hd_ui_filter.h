@@ -124,12 +124,13 @@ struct Edge { Point a, b; };
 // cell's peak retains intentionally faint glyphs. Saddles use the bilinear
 // asymptotic decision; holes follow this coverage contour, not a guessed font.
 inline std::vector<Edge> Contour(uint32_t width, std::span<const uint8_t> pixels,
-                                 Cell cell, uint8_t peak, float level=.5f) {
+                                 Cell cell, uint8_t peak, float level, std::vector<size_t>& rows) {
     std::vector<Edge> edges;
-    if (!peak) return edges;
     const float iso = float(peak) * std::max(level,.000001f);
     const int left=int(std::floor(cell.x0)),top=int(std::floor(cell.y0));
     const int right=int(std::ceil(cell.x1)),bottom=int(std::ceil(cell.y1));
+    rows.assign(bottom-top+2,0);
+    if (!peak) return edges;
     auto alpha = [&](int x, int y) -> float {
         if (x < left || x >= right || y < top || y >= bottom) return 0;
         return pixels[(size_t(y) * width + unsigned(x)) * 4 + 3];
@@ -159,6 +160,7 @@ inline std::vector<Edge> Contour(uint32_t width, std::span<const uint8_t> pixels
                 else {add(3,0);add(1,2);}break;
             }
         }
+        rows[y-top+2]=edges.size();
     }
     return edges;
 }
@@ -169,7 +171,8 @@ inline uint64_t DrawCell(uint32_t width, std::span<const uint8_t> source,
     for(unsigned y=unsigned(std::floor(cell.y0));y<unsigned(std::ceil(cell.y1));++y)
       for(unsigned x=unsigned(std::floor(cell.x0));x<unsigned(std::ceil(cell.x1));++x)
         peak=std::max(peak,source[(size_t(y)*width+x)*4+3]);
-    const auto edges=Contour(width,source,cell,peak,level);
+    std::vector<size_t> rows;
+    const auto edges=Contour(width,source,cell,peak,level,rows);
     const unsigned first=unsigned(cell.x0*4),last=unsigned(cell.x1*4),out_width=width*4;
     std::vector<float> coverage(last-first), crossings;
     // Eight exact horizontal interval integrations per output row. This samples
@@ -177,11 +180,15 @@ inline uint64_t DrawCell(uint32_t width, std::span<const uint8_t> source,
     constexpr unsigned samples=8;
     uint64_t area=0;
     for(unsigned y=unsigned(cell.y0*4);y<unsigned(cell.y1*4);++y) {
+        // Marching squares span adjacent pixel centres. All eight samples of
+        // this 4x row are in one such strip, including the half-pixel borders.
+        const unsigned row=(y+2)/4-unsigned(cell.y0);
         std::fill(coverage.begin(),coverage.end(),0.f);
         for(unsigned s=0;s<samples;++s) {
             const float sy=(float(y)+(s+.5f)/samples)*.25f;
             crossings.clear();
-            for(const auto& e:edges) {
+            for(size_t i=rows[row];i<rows[row+1];++i) {
+                const auto& e=edges[i];
                 if ((e.a.y<=sy && sy<e.b.y) || (e.b.y<=sy && sy<e.a.y))
                     crossings.push_back(4*(e.a.x+(sy-e.a.y)*(e.b.x-e.a.x)/(e.b.y-e.a.y)));
             }

@@ -598,6 +598,8 @@ int main(){uint32_t r=0;if(uc_ds_ref(r,false)!=0||uc_ds_ref(r,true)!=1||uc_ds_re
  prepare_texture_pages(AREA)
  from prepare_xbe_pipeline_seed import prepare as prepare_pipeline_seed
  prepare_pipeline_seed(AREA)
+ from prepare_xbe_shader_cache import prepare_startup
+ prepare_startup(AREA)
  from prepare_xbe_fixed_state import prepare as prepare_fixed_state
  prepare_fixed_state(AREA)
  from prepare_xbe_uv_scan import prepare as prepare_uv_scan
@@ -640,6 +642,8 @@ int main(){uint32_t r=0;if(uc_ds_ref(r,false)!=0||uc_ds_ref(r,true)!=1||uc_ds_re
  prepare_cheats(AREA)
  from prepare_xbe_cheat_policy import prepare as prepare_cheat_policy
  prepare_cheat_policy(AREA)
+ from prepare_xbe_release import prepare_support_progress
+ prepare_support_progress(AREA)
  zlib_dll=Path(os.environ.get('UCRR_ZLIB_DLL','C:/Users/Administrator/.cache/codex-runtimes/codex-primary-runtime/dependencies/native/git/mingw64/bin/zlib1.dll'))
  assert zlib_dll.is_file(),f'Missing zlib dependency: {zlib_dll}'
  (AREA/'CMakeLists.txt').write_text('''cmake_minimum_required(VERSION 3.25)

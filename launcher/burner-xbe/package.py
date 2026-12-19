@@ -11,10 +11,11 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-VERSION = '0.5'
+VERSION = '0.5.1'
 SDK = REPO / 'build/upstream-review-xboxxbe-20261014'
 RUNTIME_NAME = 'UrbanChaosXbeTrial.exe'
-RUNTIME_FILES = (RUNTIME_NAME, 'zlib1.dll', 'libusb-1.0.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
+CRT_FILES = ('msvcp140.dll', 'msvcp140_atomic_wait.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
+RUNTIME_FILES = (RUNTIME_NAME, 'zlib1.dll', 'libusb-1.0.dll', *CRT_FILES)
 VS = Path('C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools')
 CRT = VS / 'VC/Redist/MSVC/14.44.35112/x64/Microsoft.VC143.CRT'
 PYTHON_FILES = ('python.exe', 'python312.dll', 'python3.dll', 'python312.zip',
@@ -294,7 +295,7 @@ def sources(runtime):
         'licenses/Microsoft-Visual-Studio-Redist.txt': VS / 'Licenses/1033/Redist.txt',
         'licenses/Microsoft-Visual-Cpp-Redistribution.txt': HERE / 'Microsoft-Visual-Cpp-Redistribution.txt',
     }
-    for name in ('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'):
+    for name in CRT_FILES:
         result['runtime/' + name] = CRT / name
     for name in PYTHON_FILES:
         result['tools/python/' + name] = REPO / '.tools/python' / name

@@ -177,9 +177,11 @@ int main() {
     interrupt = false;
     // A frame limiter or VSync can hold each present longer than 1/120 s.
     // Model the 59,300 archive callbacks seen during one loading card.
-    for (unsigned cap : {30u, 60u, 90u}) {
+    // Also cover presents that use up the entire 200 ms update period.
+    float start = 0.f;
+    for (unsigned cap : {30u, 60u, 90u, 5u, 4u, 1u}) {
         presentDelay = 1.f / cap;
-        const float start = float(cap);
+        start += 30.f;
         Seed(candidate, start);
         Call(candidate, start + .21f); // original 200 ms update
         assert(candidate.presents == 1);
@@ -191,8 +193,50 @@ int main() {
             time += .000001 + (previous != candidate.presents ? presentDelay : 0.f);
         }
         assert(candidate.presents > 1 && candidate.presents <= 10);
-        assert(time < start + .65f);
+        assert(time < start + (cap >= 30u ? .65f : .31f + 10.f * presentDelay));
         std::printf("%u Hz: 59300 callbacks, %u presents\n", cap, candidate.presents);
+    }
+
+    // After a single slow full draw, still service input immediately, resume
+    // the pending full update at 120 Hz and leave the preview clock alone.
+    Seed(candidate, 200.f);
+    presentDelay = .25f;
+    Call(candidate, 200.21f);
+    const auto serviced = candidate.services;
+    const float returned = now;
+    presentDelay = 0.f;
+    Call(candidate, returned);
+    assert(candidate.services == serviced + 1 && candidate.presents == 1);
+    Call(candidate, returned + .008f);
+    assert(candidate.presents == 1 && X86_MEMF32(clockStamp) == 200.21f);
+    Call(candidate, returned + .009f);
+    assert(candidate.presents == 2 && X86_MEMF32(clockStamp) == returned + .009f);
+    Call(candidate, returned + .019f);
+    assert(candidate.presents == 3 && X86_MEMF32(clockStamp) == returned + .009f);
+
+    // Non-archive calls, flags, transitions and a replaced stamp must still
+    // take the guest path even immediately after a slow presentation.
+    for (unsigned test = 0; test < 7; ++test) {
+        const float t = 210.f + test;
+        Seed(candidate, t);
+        presentDelay = .25f;
+        Call(candidate, t + .21f);
+        presentDelay = 0.f;
+        uint32_t caller = archive, flags = 0;
+        switch (test) {
+        case 0: caller = 0x5AD37; break;
+        case 1: caller = transition; break;
+        case 2: flags = 1; break;
+        case 3: flags = 2; break;
+        case 4: flags = 4; break;
+        case 5: X86_MEM32(loader + 8) = 2; break;
+        case 6: X86_MEMF32(clockStamp) = t; break;
+        }
+        reference = candidate;
+        Call(reference, now, caller, flags);
+        Call(candidate, now, caller, flags);
+        SameState();
+        assert(candidate.presents == reference.presents && candidate.icons == reference.icons);
     }
     std::puts("Loading progress timing, fade, icon phase and fallback checks passed");
 }

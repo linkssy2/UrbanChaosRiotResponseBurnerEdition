@@ -43,6 +43,29 @@ class RecompLauncherTests(unittest.TestCase):
                 self.assertEqual(kwargs['env']['RECOMPLAUNCHER_DATA'],str(data_root))
                 self.assertEqual(Path(kwargs['env']['UCRR_GAME_ASSETS']).resolve(),(data/'installed/game_files').resolve())
                 self.assertNotIn('UCRR_SKIP_STARTUP',kwargs['env'])
+                self.assertNotIn('UCRR_SESSION_LOG',kwargs['env'])
+                # This setting belongs to this managed launch, independent of standalone state.
+                process.return_value.poll.return_value=None
+                with patch.dict(os.environ,{'UCRR_SESSION_LOG':'1'}):
+                    for options in (['--diagnostics'],['--skip-startup','--diagnostics'],[]):
+                        process.return_value.stderr=io.BytesIO(b'[0.001 4] Presentation sample: 60.0 FPS\n')
+                        self.assertEqual(entry.main(['play',*options]),0)
+                        env=process.call_args.kwargs['env']
+                        self.assertEqual(env.get('UCRR_SESSION_LOG'),'1' if '--diagnostics' in options else None)
+                        self.assertEqual(env.get('UCRR_SKIP_STARTUP'),'1' if '--skip-startup' in options else None)
+                logs=list((data/'logs').glob('game-*.log'))
+                self.assertEqual(len(logs),2)
+                self.assertTrue(all('Presentation sample: 60.0 FPS' in p.read_text() for p in logs))
+                self.assertFalse(list((data/'logs').glob('hang-*.log')))
+                self.assertFalse((data/'.diagnostic-logging').exists())
+                self.assertFalse((root/'GameData/logs').exists())
+                # A stale marker must not override an explicit managed Off choice.
+                worker.diagnostics.configure(data_root,'on')
+                self.assertEqual(entry.main(['play']),0)
+                self.assertNotIn('UCRR_SESSION_LOG',process.call_args.kwargs['env'])
+                self.assertCountEqual((data/'logs').glob('game-*.log'),logs)
+                self.assertTrue(worker.diagnostics.enabled(data_root))
+                worker.diagnostics.configure(data_root,'off')
                 # RecompLauncher remembers the command-line choice independently of local markers.
                 worker.startup_settings('on')
                 self.assertEqual((data/'.skip-startup').read_bytes(),b'1\n')
@@ -90,11 +113,12 @@ class RecompLauncherTests(unittest.TestCase):
         self.assertEqual(sights['defaults'],{'iron_sights':'false'})
         self.assertEqual({c['label']:c['set'] for c in sights['choices']},
                          {'On':{'iron_sights':'true'},'Off':{'iron_sights':'false'}})
-        startup, = [s for s in manifest['settings'] if s['id']=='skip_startup']
-        self.assertEqual(startup['in'],'args')
-        self.assertEqual(startup['choices'],[{'label':'Off','args':[]},{'label':'On','args':['--skip-startup']}])
+        for key,flag in [('skip_startup','--skip-startup'),('diagnostics','--diagnostics')]:
+            option, = [s for s in manifest['settings'] if s['id']==key]
+            self.assertEqual(option['in'],'args')
+            self.assertEqual(option['choices'],[{'label':'Off','args':[]},{'label':'On','args':[flag]}])
         for setting in manifest['settings']:
-            if setting is startup:continue
+            if setting.get('in')=='args':continue
             for choice in setting['choices']:
                 import tomllib
                 parsed=tomllib.loads('\n'.join(k+' = '+v for k,v in choice['set'].items()))

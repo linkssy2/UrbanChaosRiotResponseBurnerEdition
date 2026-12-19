@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.5
+# Urban Chaos: Riot Response - Burner Edition 0.5.1
 ## Experimental Linux / Proton Package
 
 RecompLauncher can run the bundled Windows setup/play entry point through its
@@ -12,19 +12,22 @@ Windows and Linux/Proton use the same runtime, installation recipes and optional
 HD texture pack. These setup changes have automated checks; live Linux testing
 of this build remains pending.
 
-## What's new in 0.5
+## What's new in 0.5.1
+
+Both builds prepare HD menus and shaders in parallel, avoid duplicate
+graphics pipelines and reuse identical shader constants. The Proton
+package uses the same game executable as Windows.
 
 **[Roll Call DLC](#roll-call-dlc) is an optional early preview.** Some
-missions are incomplete and bugs remain. Both packages fix a loading
-slowdown with frame caps and add **Manage > Settings > Skip intro videos**.
+missions are incomplete and bugs remain. The loading fix and **Manage > Settings >
+Skip intro videos** from 0.5 are included.
 See the [shared release guide](README.md#this-update) for details.
 
 ## Updating
 
-From 0.4, 0.4.1 or 0.4.2, install the **0.4.3 launcher compatibility update**
-first. Reopen the launcher and check again for **0.5**. From 0.3, take the
-0.3.1 update first, then follow the same steps. If you already have 0.4.3,
-check once for 0.5.
+From 0.5 or 0.4.3, check once for **0.5.1**. From 0.3.1 through 0.4.2,
+install the **0.4.3 launcher compatibility update** first, then reopen
+the launcher and check again. From 0.3, start with 0.3.1.
 For a new installation, download the current package directly.
 
 Use the standalone launcher's update action or `./burner.sh update`.
@@ -143,6 +146,22 @@ The terminal alternative is ./burner.sh diagnostics on (or off).
 Game logs are capped at 64 MiB; setup/terminal Proton logs at 8 MiB each, retaining
 30 files per category. Turn logging off afterward; logging can affect timing.
 It does not enable heavy GPU captures, input/audio recordings or memory dumps.
+
+### Steam Deck freezes and loading screens
+
+Turn on diagnostic logging before launching, using the steps above. In
+RecompLauncher, use Startup > Diagnostic logging. If the game freezes, wait at
+least 35 seconds before pressing Stop in Steam. If startup never reaches the
+first frame sample, wait a little over two minutes. Stopping the entire
+shortcut also stops the launcher that writes the report.
+
+Check `GameData/logs` beside `burner.sh` or `recompdata/GameData/logs` for
+RecompLauncher. Save the newest `hang-*.log` and the `game-*.log` named in it.
+The report can appear while the game is still open. It records missing frame
+samples or a loading screen that keeps animating without opening the map's
+entity file. A slow load can trigger a report too. If progress returns, the
+launcher records recovery. It never terminates the game. Each hang report is
+limited to 64 KiB. Review files before sharing them.
 Steam/Proton failures before the Python worker starts cannot be logged by it.
 The advanced wrapper additionally records output from its Proton worker launch.
 A read-only/full disk can prevent logging. Existing logs remain after disabling.
@@ -358,10 +377,31 @@ ISO used directly. Our package does not install Proton, Wine or graphics drivers
 The recommended route uses the bundled worker; the Windows .NET Setup window is
 not needed under Proton.
 
-Setup errors appear in a dialog and, when writable, last-setup-error.txt beside
-tools and runtime. Game failures may also write last-error.txt inside the
-selected GameData folder. Include the exact error, version, Linux distribution,
-GPU/driver, Proton version and failing step in a report.
+Setup errors appear in a dialog and, when writable, `last-setup-error.txt`
+beside tools and runtime. For a game crash, check `GameData/last-error.txt`
+in the selected installation, normally inside the extracted package.
+RecompLauncher normally uses `recompdata/GameData/last-error.txt`.
+This report can appear even with logging off. If the launcher also stops,
+it may have no chance to write one. Check the modification time, since a
+successful launch can leave an older report in place.
+
+### Graphics initialization failed
+
+If the exit code is `0x55434701` and the report says `DXGI factory failed`,
+Proton could not start the graphics backend. Update SteamOS on Steam Deck or
+your GPU's Vulkan driver on desktop Linux. Restart and try the same shortcut.
+Keep your existing saves and installation.
+
+If the problem continues, enable the Proton log described below. Look for
+`Found device`, `Skipping:` and `No adapters found`. For example, a driver
+may advertise Vulkan 1.3 yet lack `VK_KHR_maintenance5`, which some DXVK
+builds require. If only `llvmpipe` appears, Proton is seeing a software
+renderer. Check that your GPU and its Vulkan driver are available to Steam.
+The launcher preserves your Proton graphics settings and supplies no drivers.
+
+Include the exit code, runtime hash, version, Linux distribution, GPU/driver,
+Proton version and failing step. Remove personal paths and account or
+network details before sharing error lines.
 
 If no dialog appears, or video is black while audio/FPS remain, enable a Proton
 log temporarily:
