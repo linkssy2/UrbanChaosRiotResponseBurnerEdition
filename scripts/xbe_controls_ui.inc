@@ -210,8 +210,10 @@ void ControlsUi(const ImGuiViewport* view,bool paused){
         const bool conflict=controls_conflict_action>=0;
         canvas.Center(conflict?"This input is already assigned":"Apply your changes?",35,155,570,22,white,true);
         if(conflict){
-            char label[160];std::snprintf(label,sizeof(label),trial_language::Ui("Also used by %s."),trial_language::Ui(ControlsName(controls_conflict_action)));
-            canvas.Center(label,45,197,550,14,white);
+            std::string label=trial_language::Ui("Also used by %s.");
+            const auto slot=label.find("%s");
+            if(slot!=std::string::npos)label.replace(slot,2,trial_language::Ui(ControlsName(controls_conflict_action)));
+            canvas.Center(label.c_str(),45,197,550,14,white);
             canvas.Center("Replace clears its other bindings; shared inputs perform both actions.",45,222,550,12,muted);
         }else canvas.Center("Save your controls before going back.",50,204,540,14,white);
         const char* normal[]={"Apply","Discard","Keep editing"};const char* clashes[]={"Replace","Keep shared","Cancel"};

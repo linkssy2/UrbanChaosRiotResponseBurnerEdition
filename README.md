@@ -1,16 +1,25 @@
-# Urban Chaos Riot Response – Burner Edition 0.5.1
+# Urban Chaos Riot Response – Burner Edition 0.5.2
 
-[Download for Windows or Linux/Proton](https://github.com/linkssy2/UrbanChaosRiotResponseBurnerEdition/releases/tag/v0.5.1)
-and supply your own original Xbox game files. This update addresses slow loading,
-improves shader preparation and adds opt-in freeze reporting.
+[Download for Windows or Linux/Proton](https://github.com/linkssy2/UrbanChaosRiotResponseBurnerEdition/releases/tag/v0.5.2)
+and supply your own original Xbox game files. Linux runs the Windows game through Proton.
 
-**Updating an existing install?** Choose **Manage > Check for updates**.
-Linux users can run `./burner.sh update`. Versions 0.5 and 0.4.3 update
-directly. From 0.3.1 through 0.4.2, install the 0.4.3 compatibility update
-first, reopen the launcher and check again. From 0.3, begin with 0.3.1.
+## Custom translations
 
-**Roll Call DLC is an optional early preview.** Some missions are incomplete
-and progression bugs remain. The prototypes require your own PS2 disc images.
-See the [release notes](RELEASE_NOTES.md) for checksums, Steam Deck testing
-limits and freeze reporting. See [BUILDING.md](docs/BUILDING.md) for source
-setup. A clean rebuild of this public snapshot remains unverified.
+After setup, open **Manage > Settings > Open Translations Folder**. Copy the whole
+language folder into it, choose **Rescan**, select your language and press **Play**.
+The [translation guide](launcher/burner-xbe/README-release.md#custom-game-translations)
+explains both supported formats, custom PC menu labels and RecompLauncher setup.
+Supply your own community pack. The full Brazilian Portuguese translation is not included.
+
+## Updates
+
+Choose **Manage > Updates > Check for updates** or run `./burner.sh update` on Linux.
+Versions 0.5.1, 0.5 and 0.4.3 update directly. From 0.3.1 through 0.4.2, install
+the 0.4.3 compatibility update first, reopen the launcher and check again.
+From 0.3, begin with 0.3.1. RecompLauncher installations use its own updater.
+
+**Roll Call DLC remains an optional early preview.** The prototypes require your
+own PS2 disc images. Some missions, events and effects are incomplete.
+
+See the [release notes and SHA-256 checksums](RELEASE_NOTES.md) and
+[source build requirements](RELEASE-SOURCE.md).

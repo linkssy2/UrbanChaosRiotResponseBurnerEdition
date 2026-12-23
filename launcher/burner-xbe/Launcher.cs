@@ -32,6 +32,8 @@ class BurnerLauncher : Form {
     readonly TableLayoutPanel[] manageSections;
     readonly Button[] manageNavigation;
     readonly ComboBox language=new ComboBox();
+    readonly List<int> languageIds=new List<int>{0,1,2,3,4};
+    readonly Button translations, rescan;
     readonly Button play, select, downloadTextures, textures, voices, rollCallMay, rollCallOctober, verify, folder, saves, cancel, diagnostics, updates, skipStartup;
     readonly Button mayAssets, octoberAssets;
     readonly Label mayStatus=TextLabel("MAY 19, 2004"), octoberStatus=TextLabel("OCTOBER 14, 2004");
@@ -58,8 +60,8 @@ class BurnerLauncher : Form {
     static string Field(Dictionary<string,object> row,string key,string fallback="") {
         object value;return row.TryGetValue(key,out value)?Convert.ToString(value):fallback;
     }
-    static async Task<Tuple<int,string,string>> ReadWorker(string action) {
-        using(var p=Process.Start(Worker(action))){var output=p.StandardOutput.ReadToEndAsync();var error=p.StandardError.ReadToEndAsync();
+    static async Task<Tuple<int,string,string>> ReadWorker(string action,string extra="") {
+        using(var p=Process.Start(Worker(action,extra))){var output=p.StandardOutput.ReadToEndAsync();var error=p.StandardError.ReadToEndAsync();
             await Task.Run(()=>p.WaitForExit());return Tuple.Create(p.ExitCode,await output,await error);}
     }
     static TableLayoutPanel Page(){var page=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=0,AutoScroll=true,Margin=Padding.Empty,Padding=new Padding(0,4,6,4)};page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));return page;}
@@ -137,19 +139,26 @@ class BurnerLauncher : Form {
         string[] sectionNames={"SETTINGS","GAME FILES","ADD-ONS","DLC / PROTOTYPES","UPDATES","SUPPORT"};
         for(int i=0;i<manageSections.Length;i++){var section=manageSections[i];section.AccessibleName=sectionNames[i];sections.Controls.Add(section);manageNavigation[i]=MakeButton(sectionNames[i],(s,e)=>ShowManageSection(section));manageNavigation[i].Font=new Font("Segoe UI",9,FontStyle.Bold);Add(navigation,manageNavigation[i],44);}
         manage.RowCount++;manage.RowStyles.Add(new RowStyle(SizeType.Percent,100));manage.Controls.Add(manager,0,manage.RowCount-1);
+        manageSettings.Padding=new Padding(0,4,6+SystemInformation.VerticalScrollBarWidth,4);
         Add(manageSettings,TextLabel("LANGUAGE",10),26);
         language.DropDownStyle=ComboBoxStyle.DropDownList;language.Dock=DockStyle.Fill;language.AccessibleName="Game language";language.Font=new Font("Segoe UI",11);language.BackColor=Color.FromArgb(24,42,43);language.ForeColor=ForeColor;language.FlatStyle=FlatStyle.Flat;
         language.Items.AddRange(new object[]{"English","Français","Italiano","Deutsch","Español (ZARF beta)"});language.SelectedIndex=0;Add(manageSettings,language,36);
         language.SelectionChangeCommitted+=(s,e)=>{if(language.SelectedIndex==4&&!spanishAvailable){status.Text="Set up your Xbox game first. Spanish text is included; optional voices come from your European PS2 ISO.";language.SelectedIndex=0;}else status.Text="Language will be saved when you press PLAY.";};
-        Add(manageSettings,TextLabel("Saved when you press Play. Spanish text is included; voices are an optional add-on.",9),56);
+        Add(manageSettings,TextLabel("Play saves your choice. Spanish text is included. Spanish voices are optional.",9),42);
+        var packs=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};
+        packs.RowStyles.Add(new RowStyle(SizeType.Percent,100));packs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,68));packs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,32));
+        translations=MakeButton("OPEN TRANSLATIONS FOLDER",async(s,e)=>await ManageTranslations(true));
+        rescan=MakeButton("RESCAN",async(s,e)=>await ManageTranslations(false));rescan.AccessibleName="Rescan translations";
+        translations.Margin=new Padding(0,3,4,3);packs.Controls.Add(translations,0,0);packs.Controls.Add(rescan,1,0);Add(manageSettings,packs,50);
+        Add(manageSettings,TextLabel("Copy a custom language folder such as pt-br here, then choose Rescan.",9),42);
         skipStartup=MakeButton("SKIP INTRO VIDEOS: OFF",async(s,e)=>await Operation("startup"," --skip-startup "+(skipStartupEnabled?"off":"on")));Add(manageSettings,skipStartup,48);
-        Add(manageSettings,TextLabel("Go straight to profile selection on your next launch. This also skips Press Start. Mission videos still play.",9),72);
+        Add(manageSettings,TextLabel("Skip intro videos and Press Start to go straight to profile selection. Mission videos still play.",9),58);
         Add(manageFiles,TextLabel("GAME FILES",12),34);
         Add(manageFiles,TextLabel("Choose your game source, check its files, or open your game and save folders.",9),40);
         Add(manageFiles,MakeButton("SELECT GAME / REPAIR",(s,e)=>ShowPage(source)),48);
         verify=MakeButton("VERIFY FILES",async(s,e)=>await Operation("verify",""));Add(manageFiles,verify,48);
         folder=MakeButton("GAME FOLDER",(s,e)=>OpenFolder(data));saves=MakeButton("SAVES",(s,e)=>OpenFolder(Path.Combine(data,"xbe-runtime","hdd")));Add(manageFiles,folder,48);Add(manageFiles,saves,48);
-        manageAddons.Padding=new Padding(0,4,6+SystemInformation.VerticalScrollBarWidth,4);
+        manageAddons.Padding=manageSettings.Padding;
         Add(manageAddons,TextLabel("OPTIONAL ADD-ONS",12),34);
         downloadTextures=MakeButton("DOWNLOAD HD TEXTURE PACK",async(s,e)=>await Operation("download-textures",""));Add(manageAddons,downloadTextures,48);
         Add(manageAddons,TextLabel("Download and install from official GitHub releases. Then enable HD game textures in Graphics.",9),62);
@@ -182,7 +191,7 @@ class BurnerLauncher : Form {
         var feedback=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Margin=new Padding(0,10,0,4)};feedback.RowStyles.Add(new RowStyle(SizeType.Absolute,20));feedback.RowStyles.Add(new RowStyle(SizeType.Percent,100));feedback.RowStyles.Add(new RowStyle(SizeType.Absolute,8));
         feedback.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         var statusTitle=TextLabel("STATUS",8);statusTitle.ForeColor=Color.FromArgb(172,183,144);feedback.Controls.Add(statusTitle,0,0);status.Text="Checking game data...";status.Dock=DockStyle.Fill;status.Font=new Font("Segoe UI",9);status.Margin=Padding.Empty;feedback.Controls.Add(status,0,1);progress.Dock=DockStyle.Fill;progress.Visible=false;progress.Margin=Padding.Empty;feedback.Controls.Add(progress,0,2);layout.Controls.Add(feedback,0,2);
-        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,122));footer.Controls.Add(TextLabel("v0.5.1  /  WINDOWS + PROTON\nOriginal disc files are not included.",9),0,0);
+        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,122));footer.Controls.Add(TextLabel("v0.5.2  /  WINDOWS + PROTON\nOriginal disc files are not included.",9),0,0);
         cancel=MakeButton("QUIT",(s,e)=>{if(busy&&!running&&cancelPath!=null){File.WriteAllText(cancelPath,"");status.Text="Cancelling safely...";cancel.Enabled=false;}else if(!busy)Close();});footer.Controls.Add(cancel,1,0);layout.Controls.Add(footer,0,3);
         ApplyStatus(new Dictionary<string,object>{{"ready",false}});ShowPage(home);
 #if !LAUNCHER_PREVIEW
@@ -211,11 +220,46 @@ class BurnerLauncher : Form {
         description.Text=ready?(Field(row,"source_mode")=="iso"?"Your Xbox ISO is connected. Keep it in place for play and updates.":"Your installed game is ready. No ISO is needed to play."):"Choose your Xbox ISO, extracted game files, or an existing installation. You can also place one ISO/XISO in the assets folder for automatic setup.";
         status.Text=Field(row,"message",ready?"Ready to play.":"Select Game to get started.");SetEnabled();
     }
-    void SetEnabled(){pages.Enabled=!busy;play.Enabled=!busy&&ready;downloadTextures.Enabled=textures.Enabled=voices.Enabled=rollCallMay.Enabled=rollCallOctober.Enabled=verify.Enabled=language.Enabled=!busy&&ready;folder.Enabled=saves.Enabled=!busy&&Directory.Exists(data);cancel.Text=busy&&!running?"CANCEL":"QUIT";cancel.Enabled=!busy||(!running&&cancelPath!=null);progress.Visible=busy&&!running;}
+    void SetEnabled(){pages.Enabled=!busy;play.Enabled=!busy&&ready;downloadTextures.Enabled=textures.Enabled=voices.Enabled=rollCallMay.Enabled=rollCallOctober.Enabled=verify.Enabled=language.Enabled=translations.Enabled=rescan.Enabled=!busy&&ready;folder.Enabled=saves.Enabled=!busy&&Directory.Exists(data);cancel.Text=busy&&!running?"CANCEL":"QUIT";cancel.Enabled=!busy||(!running&&cancelPath!=null);progress.Visible=busy&&!running;}
+    void ApplyLanguages(Dictionary<string,object> row,bool keepSelection){
+        int selected;
+        if(keepSelection)selected=languageIds[language.SelectedIndex];
+        else Int32.TryParse(Field(row,"language"),out selected);
+        spanishAvailable=Field(row,"spanish_available")=="True";
+        // Custom IDs stay fixed even when adding or removing folders changes the list order.
+        while(languageIds.Count>5){language.Items.RemoveAt(languageIds.Count-1);languageIds.RemoveAt(languageIds.Count-1);}
+        object packs;
+        if(row.TryGetValue("custom_languages",out packs)&&packs is Dictionary<string,object>){
+            foreach(var entry in (Dictionary<string,object>)packs){
+                int id;
+                if(!Int32.TryParse(Convert.ToString(entry.Value),out id)||id<5||languageIds.Contains(id))continue;
+                languageIds.Add(id);
+                language.Items.Add(String.Equals(entry.Key,"pt-br",StringComparison.OrdinalIgnoreCase)?"Português (Brasil)":entry.Key);
+            }
+        }
+        int index=languageIds.IndexOf(selected);
+        language.SelectedIndex=Math.Max(0,index);
+        if(keepSelection)status.Text=languageIds.Count==5?"No custom languages found.":"Languages refreshed. Press Play to save your choice.";
+        if(index<0)status.Text="The selected language is unavailable. Choose another language before playing.";
+        object errors;
+        if(row.TryGetValue("translation_errors",out errors)&&errors is System.Collections.IList&&((System.Collections.IList)errors).Count>0)
+            status.Text=Convert.ToString(((System.Collections.IList)errors)[0]);
+    }
+    async Task ManageTranslations(bool open){
+        if(busy||!ready)return;
+        busy=true;SetEnabled();status.Text=open?"Opening translations folder...":"Checking translations...";
+        try{
+            var result=await ReadWorker("language",open?" --open-folder":"");
+            var row=Row(result.Item2);
+            if(result.Item1!=0){status.Text=Field(row,"message","Could not check translations. "+result.Item3);return;}
+            if(open){status.Text="Copy your language folder here, then choose Rescan.";OpenFolder(Field(row,"translations_path"));}
+            else ApplyLanguages(row,true);
+        }catch(Exception ex){status.Text=ex.Message;}finally{busy=false;SetEnabled();}
+    }
     async Task RefreshReady(bool refreshLanguage=true){
         var result=await ReadWorker("status");if(result.Item1!=0&&result.Item1!=2)throw new InvalidOperationException(Field(Row(result.Item2),"message","Unable to check installation. "+result.Item3));
         ApplyStatus(Row(result.Item2));
-        if(ready&&refreshLanguage){var resultLanguage=await ReadWorker("language");if(resultLanguage.Item1==0){var row=Row(resultLanguage.Item2);int selected;if(Int32.TryParse(Field(row,"language"),out selected)&&selected>=0&&selected<language.Items.Count)language.SelectedIndex=selected;spanishAvailable=Field(row,"spanish_available")=="True";}}
+        if(ready&&refreshLanguage){var resultLanguage=await ReadWorker("language");var row=Row(resultLanguage.Item2);if(resultLanguage.Item1==0)ApplyLanguages(row,false);else status.Text=Field(row,"message","Could not check languages. "+resultLanguage.Item3);}
     }
     async Task<int> RunWorker(string action,string extra){
         using(var p=Process.Start(Worker(action,extra))){var errors=p.StandardError.ReadToEndAsync();string line;
@@ -255,8 +299,8 @@ class BurnerLauncher : Form {
     }
     Task ImportRollCall(string edition,string iso){return Operation("roll-call"," --edition "+edition+(iso==null?"":" --iso "+Quote(iso)));}
     void OpenFolder(string path){if(Directory.Exists(path))Process.Start(new ProcessStartInfo("explorer.exe",Quote(path)){UseShellExecute=true});else status.Text="This folder has not been created yet.";}
-    async Task Play(){if(busy||!ready)return;busy=true;running=true;SetEnabled();status.Text="Preparing game and bundled languages...";
-        try{int code=await RunWorker("launch"," --language "+language.SelectedIndex);string message=status.Text;await RefreshReady();if(code!=0)status.Text=message;}
+    async Task Play(){if(busy||!ready)return;busy=true;running=true;SetEnabled();status.Text="Preparing game and languages...";
+        try{int code=await RunWorker("launch"," --language "+languageIds[language.SelectedIndex]);string message=status.Text;await RefreshReady();if(code!=0)status.Text=message;}
         catch(Exception ex){status.Text=ex.Message;}finally{busy=false;running=false;SetEnabled();}}
     protected override void Dispose(bool disposing){if(disposing&&cover!=null)cover.Dispose();base.Dispose(disposing);}
     [STAThread] static int Main(string[] args){

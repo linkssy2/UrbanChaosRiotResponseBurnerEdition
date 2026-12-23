@@ -9,6 +9,7 @@
 #include <vector>
 #include "kernel/kernel.h"
 #include "xbe_language.h"
+#include "xbe_spanish_ui.h"
 
 namespace kernel {
 static std::array<uint8_t,0x800000> memory{};
@@ -109,6 +110,68 @@ static void CheckBank(unsigned language){
     ctx=Context();ctx.esi=0x32000;W32(ctx.esp+0x28,language);W32(ctx.esi+0x10,5);
     OriginalMovieMask(ctx,g_base);assert(R32(0x32060)==1u+(1u<<(language+1)));
 }
+static void CheckCustom(){
+    namespace fs=std::filesystem;
+    const fs::path root="translations",raw=root/"PT-br",built=root/"fr-ca/.generated";
+    const auto index=root/".custom-languages.txt";
+    auto write=[](const fs::path& path,const std::string& text){
+        std::ofstream out(path,std::ios::binary);out<<text;assert(out.good());
+    };
+    assert(trial_custom::Read().empty());
+    assert(trial_custom::Id("PT-br")==1133320416&&trial_custom::Id("fr-ca")==1171357212);
+    for(auto name:{"ES-zArF","es-voices","pt.br","../pt-br","pt/br","foo:bar","xx\\yy","a","NUL","COM9","PRN","LPT2","aux","con","3two"})
+        assert(!trial_custom::Id(name));
+    fs::create_directories(raw);fs::create_directories(built);
+    std::string manifest="\xef\xbb\xbf";
+    for(const auto* name:trial_custom::Archives){
+        manifest+=std::string(name)+" 201\r\n";
+        for(const auto& dir:{raw,built})write(dir/name,std::string(201,'x'));
+    }
+    write(built/"manifest.txt",manifest);
+    write(raw/"manifest.txt",manifest);
+    assert(trial_custom::Read().empty()); // Unindexed files are never mounted.
+    for(const auto* bad:{"4 PT-br raw\n","1133320416 PT-br other\n","1133320416 PT-br raw extra\n",
+        "1133320416 PT-br raw\n1133320416 pt-br raw\n","1090004405 es-zarf raw\n","1133320416 ../PT-br raw\n"}){
+        write(index,bad);assert(trial_custom::Read().empty());
+    }
+    write(index,std::string(8193,' '));assert(trial_custom::Read().empty());
+    write(index,"1133320416 PT-br raw\r\n1171357212 fr-ca built\n");
+    auto bad_raw=[]{
+        const auto packs=trial_custom::Read();
+        assert(packs.size()==1&&packs[0].id==1171357212&&packs[0].built);
+    };
+    for(const auto& bad:{manifest+"extra",manifest.substr(0,manifest.find("99-01.ent")),
+        manifest.substr(0,manifest.find("99-01.ent"))+"1-01.ent 201\n",
+        manifest.substr(0,manifest.find("99-01.ent"))+"98-01.ent 201\n",
+        manifest.substr(0,manifest.find("99-01.ent"))+"../99-01.ent 201\n",
+        manifest.substr(0,manifest.find("99-01.ent"))+"99-01.ent +201\n"}){
+        write(raw/"manifest.txt",bad);bad_raw();
+    }
+    write(raw/"manifest.txt",manifest+"\r\n \t\n");write(raw/"1-01.ent","wrong");bad_raw();
+    fs::remove(raw/"1-01.ent");bad_raw();
+    fs::create_hard_link(raw/"2-01.ent",raw/"1-01.ent");bad_raw();
+    fs::remove(raw/"1-01.ent");write(raw/"1-01.ent",std::string(201,'x'));
+    write(root/".custom-ui-1133320416.txt","CREATE PROFILE\tCRIAR PERFIL\nPROFILE NAME\tNOME DO PERFIL\nNick Mason\tNot a label\n");
+    const auto& choices=trial_language::Choices();
+    assert(choices.size()==7&&choices[5].id==1133320416&&choices[5].label=="Portugu\xc3\xaas (Brasil)");
+    assert(choices[6].id==1171357212&&choices[6].label=="fr-ca");
+    TrialLanguage=1;trial_language::Initialize();
+    std::string status;
+    for(const auto id:{1133320416u,1171357212u}){
+        Seed();
+        assert(trial_language::Apply(id,status)&&trial_language::PendingRestart()&&app::saved_language==id);
+        trial_language::Initialize();
+        assert(trial_language::Snapshot()==id&&trial_language::Active()==id&&!trial_language::PendingRestart());
+        assert(!std::strcmp(trial_language::Ui("CREATE PROFILE"),id==1133320416?"CRIAR PERFIL":"CREATE PROFILE"));
+        assert(!std::strcmp(trial_language::Ui("PROFILE NAME"),id==1133320416?"NOME DO PERFIL":"PROFILE NAME"));
+        assert(!std::strcmp(trial_language::Ui("Nick Mason"),"Nick Mason"));
+        assert(fs::path(trial_language::Override("1-01.ENT"))==(id==1133320416?raw:built)/"1-01.ent");
+        for(auto bad:{"../1-01.ent","movies/1-01.ent","1.saf","default.xbe"})assert(trial_language::Override(bad).empty());
+        CheckKernel(1);auto ctx=Context();SelectedLanguage(ctx,g_base);assert(R32(object+0x28)==0);CheckAbi(ctx);CheckBank(0);
+    }
+    write(built/"1-01.ent","replaced");assert(trial_language::Override("1-01.ent").empty());
+    std::puts("custom languages: worker index, raw/generated packs, rejected links and malformed files, frozen selection, original English bank and audio passed");
+}
 int main(){
     // Optional packs are admitted only when every declared file is present.
     const auto temporary=std::filesystem::current_path()/"spanish-pack-fixture";
@@ -130,7 +193,9 @@ int main(){
     assert(trial_spanish::ReadVoiceFiles(temporary).size()==28);
     {std::ofstream manifest(temporary/"manifest.txt",std::ios::app);manifest<<"trailing";}
     assert(trial_spanish::ReadVoiceFiles(temporary).empty());
-    std::filesystem::remove_all(temporary);
+    const auto initial=std::filesystem::current_path();
+    std::filesystem::current_path(temporary);
+    CheckCustom();
     const uint32_t ids[]={1,4,6,3};
     for(unsigned language=0;language<4;++language){
         Seed();TrialLanguage=language;trial_language::Initialize();
@@ -158,7 +223,7 @@ int main(){
         Seed();fixture_region=0x00800300;fixture_language=id;
         auto ctx=Context();OriginalLanguage(ctx,g_base);assert(R32(object+0x28)==0);
     }
-    for(uint32_t invalid:{4u,5u,0xffffffffu}){
+    for(uint32_t invalid:{4u,5u,0x40000001u,0xffffffffu}){
         TrialLanguage=invalid;trial_language::Initialize();assert(TrialLanguage==0&&trial_language::Active()==0);
         std::string message;const unsigned saves=app::saves;
         assert(!trial_language::Apply(invalid,message)&&!message.empty()&&app::saves==saves&&TrialLanguage==0);
@@ -177,5 +242,7 @@ int main(){
         TrialLanguageStartup(ctx,bad==4?nullptr:g_base);
         assert(!std::memcmp(&ctx,&before,sizeof(ctx))&&R32(object+0x28)==cached);
     }
+    std::filesystem::current_path(initial);
+    std::filesystem::remove_all(temporary);
     std::puts("language: NTSC negative witness, original PAL mapping, startup cache guard, all4 text/phoneme blocks and movie masks, consistent frozen EEPROM and Apply rollback passed");
 }

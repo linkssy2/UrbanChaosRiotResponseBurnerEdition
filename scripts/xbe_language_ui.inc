@@ -47,11 +47,18 @@ void LanguageUi(const ImGuiViewport* view,bool paused){
             if(focus==0)delta=left?-1:right||accept?1:0;
             else if(left||right)focus=1+(focus-1+(left?2:1))%3;
         }
-        const int change=SettingRow(canvas,"Original game language",trial_language::Names[language_draft],0,focus,delta);
-        if(change)language_draft=(language_draft+trial_language::Count+(change>0?1:-1))%trial_language::Count;
-        canvas.Text(language_draft==4?(trial_language::SpanishAvailable()?(trial_language::SpanishVoicesAvailable()?"Spanish text and installed Spanish voices.":"Community Spanish text by ZARF (beta). English voices."):"Prepare the bundled Spanish text in Setup, then restart the game."):"Uses the original language files supplied by your game.",61,144,14,white,518);
+        const auto& choices=trial_language::Choices();
+        size_t selected=0;
+        for(size_t i=0;i<choices.size();++i)if(choices[i].id==language_draft){selected=i;break;}
+        const int change=SettingRow(canvas,"Game language",choices[selected].label.c_str(),0,focus,delta);
+        if(change)language_draft=choices[(selected+(change>0?1:choices.size()-1))%choices.size()].id;
+        const char* info="Uses the original language files supplied by your game.";
+        if(language_draft==4)info=trial_language::SpanishAvailable()?(trial_language::SpanishVoicesAvailable()?"Spanish text and installed Spanish voices.":"Community Spanish text by ZARF (beta). English voices."):"Prepare the bundled Spanish text in Setup, then restart the game.";
+        if(language_draft>=trial_language::Count)info="Custom text with English voices. Missing labels use English.";
+        canvas.Text(info,61,144,14,white,518);
         canvas.Text("Restart the game after applying a different language.",61,174,14,white,518);
-        canvas.Text("Spanish includes PC menus. Import voices from your European PS2 ISO in Setup.",61,214,12,muted,518);
+        canvas.Text(language_draft==4?"Spanish includes PC menus. Import voices from your European PS2 ISO in Setup.":
+                    "Put custom packs in xbe-runtime/translations and restart from the launcher.",61,214,12,muted,518);
         const char* labels[]={"Apply","Discard changes","Back"};
         auto activate=[&](unsigned i){if(i==0)LanguageApply();else if(i==1){LanguageReadDraft();message="Changes discarded.";}else LanguageBack();};
         RowStrip(canvas,labels,nullptr,3,398,focus?focus-1:3,[&](unsigned i){focus=i+1;},activate);

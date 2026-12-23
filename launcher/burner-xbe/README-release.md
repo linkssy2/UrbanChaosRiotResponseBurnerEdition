@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.5.1
+# Urban Chaos: Riot Response - Burner Edition 0.5.2
 
 HD HUD is still a work in progress and has known prompt/display issues.
 Turn HD UI Off to use the original HUD, which works normally.
@@ -9,6 +9,15 @@ PC controls and menus. Original gameplay is statically recompiled from Xbox code
 XboxXBERecomp: https://github.com/TGP482/XboxXBERecomp
 
 ## This Update
+
+- Install [custom translations](#custom-game-translations) in their own folders.
+  Choose **Manage > Settings > Open Translations Folder**, copy in your pack,
+  choose **Rescan**, select the language and press **Play**.
+- RecompLauncher users can select a pack in **Options > Language** and restart.
+  A Brazilian Portuguese pack appears as **Português (Brasil)** when installed.
+  This package does not include a full Portuguese translation.
+
+## Included in 0.5.1
 
 - Startup is faster with HD menus enabled. The game prepares artwork and
   shaders in parallel and avoids building duplicate graphics pipelines.
@@ -182,7 +191,7 @@ The prototype ISOs are only needed for installation or reimport. For Linux, see
 
 ## Updating
 
-From 0.5 or 0.4.3, check once for **0.5.1**. From 0.3.1 through 0.4.2,
+From 0.5.1, 0.5 or 0.4.3, check once for **0.5.2**. From 0.3.1 through 0.4.2,
 install the **0.4.3 launcher compatibility update** first, then reopen
 the launcher and check again. From 0.3, start with 0.3.1.
 For a new installation, download the current package directly.
@@ -319,6 +328,53 @@ present in this disc's text/voice banks, regardless of some ISO filenames.
 The bundled community translation adds Spanish game text, PC settings and
 control descriptions. Select Spanish in Setup > MANAGE > Settings > Language or in
 Options > Language (see below).
+
+## Custom game translations
+
+1. Finish game setup and close the game. In **Manage > Settings**, choose
+   **Open Translations Folder**. This opens `GameData/xbe-runtime/translations`
+   for the selected installation. In RecompLauncher, use the game's
+   `recompdata/GameData/xbe-runtime/translations` directory.
+2. Copy the whole language folder from a trusted translator. For example,
+   `pt-br/manifest.txt` and its 27 `.ent` files go together. You can also use
+   a text-only pack with `pt-br/text.json`. Keep each language in its own
+   folder. Leave `es-zarf`, `es-voices` and the release's `runtime/spanish` intact.
+3. Choose **Rescan**, select **Português (Brasil)** or the folder name and
+   press **Play**. In RecompLauncher, start the game, open **Options > Language**,
+   choose the language, apply and restart. Use the same menu to switch back.
+
+Custom packs replace the English game text. Voices stay in English. PC menus
+automatically reuse matching translations from `99-01.ent`. The first launch
+builds any text-only packs from the installed game.
+Updates keep local packs in GameData. Copy them separately when moving computers.
+If a pack is missing or damaged, check the message after **Rescan**. You can
+move its folder out of `translations` while the game is closed.
+
+### For translators
+
+Use a folder name of 2 to 32 ASCII characters, starting with a letter and
+containing only letters, numbers, hyphens or underscores. Use one format per
+folder. The launcher reads `manifest.txt` first if both formats are present.
+
+- For a local archive pack, list the same 27 level filenames as in
+  `es-zarf/manifest.txt`, once each. Use one line per file with the lowercase
+  name, a space and that file's actual size in bytes. Save as plain UTF-8.
+- For a shareable text-only pack, use the format-1 structure in
+  `runtime/spanish/text.json` as a reference. Keep the original file names,
+  order, `source_size` and `source_sha256`. Each entry in `changes` contains
+  the original lookup offset and its translated string. Use an empty list
+  for unchanged levels. Preserve control codes and use characters supported
+  by the game's Latin-1 text bank. Save the JSON as UTF-8. You may omit
+  `size` and `sha256` together. The launcher calculates the output hashes
+  and stores the result in `.generated`. Edit your own `text.json` to update it.
+
+To add or override PC menu translations in either format, place an optional
+UTF-8 `pc.json` beside `manifest.txt` or `text.json`. Map each exact English
+label to its translation, for example `{"PROFILE NAME":"NOME DO PERFIL"}`.
+Find the English keys in `scripts/spanish_pc.json` in the source repository.
+
+Share only text changes you have permission to distribute. Keep original
+and rebuilt game archives local.
 
 ## Local Co-Op And Health Packs
 Connect one controller, start normally, then choose Co-op on the main menu.

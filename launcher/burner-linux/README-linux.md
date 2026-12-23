@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.5.1
+# Urban Chaos: Riot Response - Burner Edition 0.5.2
 ## Experimental Linux / Proton Package
 
 RecompLauncher can run the bundled Windows setup/play entry point through its
@@ -12,7 +12,14 @@ Windows and Linux/Proton use the same runtime, installation recipes and optional
 HD texture pack. These setup changes have automated checks; live Linux testing
 of this build remains pending.
 
-## What's new in 0.5.1
+## What's new in 0.5.2
+
+Install [custom translations](#custom-game-translations) in their own folders.
+Select a pack in Setup or **Options > Language**. You can also use the Linux
+wrapper, for example `./burner.sh language pt-br` after installing a Brazilian
+Portuguese pack. Supply your own community pack.
+
+## Included in 0.5.1
 
 Both builds prepare HD menus and shaders in parallel, avoid duplicate
 graphics pipelines and reuse identical shader constants. The Proton
@@ -25,7 +32,7 @@ See the [shared release guide](README.md#this-update) for details.
 
 ## Updating
 
-From 0.5 or 0.4.3, check once for **0.5.1**. From 0.3.1 through 0.4.2,
+From 0.5.1, 0.5 or 0.4.3, check once for **0.5.2**. From 0.3.1 through 0.4.2,
 install the **0.4.3 launcher compatibility update** first, then reopen
 the launcher and check again. From 0.3, start with 0.3.1.
 For a new installation, download the current package directly.
@@ -289,6 +296,28 @@ textures > Apply. The separate 0.09 HD pack adds 565 mappings, for 1,803 total.
 Download or install the pack to receive those additions; updating the game alone keeps
 your existing pack. The 0.06 pack remains compatible. HD HUD artwork stays in
 the main package. Expanded texture coverage still needs in-game visual testing.
+
+## Custom game translations
+
+Close the game. In **Manage > Settings**, choose **Open Translations Folder**
+or open `GameData/xbe-runtime/translations` in your selected installation.
+RecompLauncher keeps this under the game's `recompdata` directory.
+Copy a trusted language folder such as `pt-br` there. It can contain
+`manifest.txt` with all 27 matching `.ent` files, or a text-only `text.json`.
+Keep `es-zarf` and `es-voices` intact.
+
+Choose **Rescan**, select **Português (Brasil)** and press **Play**. You can
+also run `./burner.sh language pt-br` or select the pack in **Options > Language**,
+apply and restart. Use the exact filename case. Voices stay in English.
+PC menus automatically reuse matching translations from `99-01.ent`.
+
+To add or override PC menu translations, place an optional UTF-8 `pc.json`
+beside `manifest.txt` or `text.json`. Map each exact English label to its
+translation, for example `{"PROFILE NAME":"NOME DO PERFIL"}`. Find the
+English keys in `scripts/spanish_pc.json` in the source repository.
+
+Updates preserve packs on this machine. See the
+[translation format and installation instructions](README.md#custom-game-translations).
 
 ## Language And Optional Spanish Voices
 Bundled Spanish text is included; no translation download is needed. Set language

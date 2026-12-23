@@ -63,10 +63,12 @@ class LauncherChecks {
                 var manage=(Control)Field(form,"manage");Check(manage.Visible,"Manage navigation did not open");
                 string[] names={"Settings","Game files","Add-ons","DLC / Prototypes","Updates","Support"};
                 var sections=(TableLayoutPanel[])Field(form,"manageSections");Check(sections.Length==names.Length,"Manage navigation lost a section");
-                string[][] grouped={new[]{"language","skipStartup"},new[]{"verify","folder","saves"},new[]{"downloadTextures","textures","voices"},new[]{"rollCallMay","rollCallOctober","mayAssets","octoberAssets"},new[]{"updates"},new[]{"diagnostics"}};
+                string[][] grouped={new[]{"language","translations","rescan","skipStartup"},new[]{"verify","folder","saves"},new[]{"downloadTextures","textures","voices"},new[]{"rollCallMay","rollCallOctober","mayAssets","octoberAssets"},new[]{"updates"},new[]{"diagnostics"}};
                 for(int i=0;i<names.Length;i++){
                     ButtonNamed(manage,names[i]).PerformClick();
                     if(names[i]=="Settings"){
+                        Check(ButtonNamed(manage,"OPEN TRANSLATIONS FOLDER").Enabled&&ButtonNamed(manage,"RESCAN").AccessibleName=="Rescan translations",
+                              "Translation controls unavailable or inaccessible");
                         var startup=(Button)Field(form,"skipStartup");
                         Check(startup.Visible&&startup.Enabled&&startup.Text=="SKIP INTRO VIDEOS: OFF"&&startup.AccessibleName==startup.Text,
                               "Intro setting must be accessible in Manage settings");
@@ -122,9 +124,18 @@ class LauncherChecks {
                 Check(args[3]=="--edition"&&(assets||(args.Length==9&&args[5]=="--iso"&&args[6]=="Roll Call disc.iso"&&args[7]=="--cancel")),"Roll Call ISO arguments or cancellation missing");
                 Console.WriteLine(new JavaScriptSerializer().Serialize(new Dictionary<string,object>{{"message","Converted "+args[4]+(assets?" from assets":"")}}));return 0;
             }
+            if(args[2]=="launch"){
+                Check(args.Length==5&&args[3]=="--language","Launch did not forward the language ID");
+                File.WriteAllText(Path.Combine(root,"launched-language"),args[4]);
+            }
             if(args[2]=="language"){
+                if(args.Length==4&&args[3]=="--open-folder"){
+                    Console.WriteLine("{\"message\":\"Translation folder is unavailable.\"}");return 1;
+                }
                 File.WriteAllText(Path.Combine(root,"language-check-started"),"");
                 var timer=Stopwatch.StartNew();while(!File.Exists(Path.Combine(root,"language-check-release"))){if(timer.ElapsedMilliseconds>10000)return 2;Thread.Sleep(5);}
+                string fixture=Path.Combine(root,"language-fixture");
+                if(File.Exists(fixture)){Console.WriteLine(File.ReadAllText(fixture));return 0;}
             }
             Console.WriteLine(new JavaScriptSerializer().Serialize(new Dictionary<string,object>{{"ready",true},{"data",root},{"language",0},{"spanish_available",true},{"skip_startup",File.Exists(startup)&&File.ReadAllText(startup)=="on"},{"message","Verified"}}));return 0;
         }
@@ -138,6 +149,7 @@ class LauncherChecks {
             var play=(Button)Field(form,"play");var select=(Button)Field(form,"select");
             var downloadTextures=(Button)Field(form,"downloadTextures");
             Check(select.Visible&&!play.Visible&&!((Button)Field(form,"textures")).Enabled&&!downloadTextures.Enabled,"Unprepared source exposed Play or add-ons");
+            Check(!((Button)Field(form,"translations")).Enabled&&!((Button)Field(form,"rescan")).Enabled,"Unprepared installation exposed translation actions");
             Check(!((Button)Field(form,"rollCallMay")).Enabled&&!((Button)Field(form,"rollCallOctober")).Enabled,"Roll Call requires a game installation");
             Check(downloadTextures.Text=="DOWNLOAD HD TEXTURE PACK"&&downloadTextures.AccessibleName==downloadTextures.Text,"Texture download label or accessible name missing");
             Check(((Button)Field(form,"diagnostics")).Text.EndsWith("OFF"),"Diagnostics must default off");
@@ -202,7 +214,26 @@ class LauncherChecks {
                 Check(!(bool)Field(form,"busy")&&play.Enabled&&manage.Enabled&&((Control)Field(form,"manageFiles")).Visible&&Field(form,"cancelPath")==null,"Failed setup did not restore its recovery controls");
                 File.Delete(Path.Combine(root,"fail-verify"));
                 ButtonNamed(manage,"Settings").PerformClick();
-                var language=(ComboBox)Field(form,"language");language.SelectedIndex=4;
+                var language=(ComboBox)Field(form,"language");
+                string fixture=Path.Combine(root,"language-fixture"),launched=Path.Combine(root,"launched-language");
+                Check(language.Items.Count==5&&File.ReadAllText(launched)=="0","Original languages changed with no custom packs");
+                var rescan=(Button)Field(form,"rescan");
+                File.WriteAllText(fixture,"{\"language\":0,\"spanish_available\":true,\"custom_languages\":{\"pt-br\":1543892381,\"pl-PL\":32039}}");
+                rescan.PerformClick();Until(()=>!(bool)Field(form,"busy"));
+                Check(language.Items.Count==7&&language.SelectedIndex==0&&language.Items.Contains("Português (Brasil)")&&language.Items.Contains("pl-PL"),"Custom languages unavailable");
+                language.SelectedItem="Português (Brasil)";
+                File.WriteAllText(fixture,"{\"language\":0,\"spanish_available\":true,\"custom_languages\":{\"PT-BR\":1543892381},\"translation_errors\":[\"pl-PL is incomplete\"]}");
+                rescan.PerformClick();Until(()=>!(bool)Field(form,"busy"));
+                Check(language.Items.Count==6&&language.Text=="Português (Brasil)"&&((Label)Field(form,"status")).Text=="pl-PL is incomplete","Rescan lost a pending custom language or hid its warning");
+                ((Button)Field(form,"translations")).PerformClick();Until(()=>!(bool)Field(form,"busy"));
+                Check(language.SelectedIndex==5&&((Label)Field(form,"status")).Text=="Translation folder is unavailable.","Open folder ignored its worker error or changed the pending language");
+                File.WriteAllText(fixture,"{\"language\":32039,\"spanish_available\":true,\"custom_languages\":{\"pt-br\":1543892381,\"pl-PL\":32039}}");
+                ButtonNamed(manage,"BACK").PerformClick();play.PerformClick();Until(()=>!(bool)Field(form,"busy"));
+                Check(File.ReadAllText(launched)=="1543892381"&&language.Text=="pl-PL","Play did not round trip stable custom language IDs");
+                Show(form,"manage");ButtonNamed(manage,"Settings").PerformClick();
+                File.Delete(fixture);rescan.PerformClick();Until(()=>!(bool)Field(form,"busy"));
+                Check(language.Items.Count==5&&language.SelectedIndex==0&&((Label)Field(form,"status")).Text.Contains("unavailable"),"Removing a language left a stale choice");
+                language.SelectedIndex=4;
                 File.Delete(started);
                 ButtonNamed(manage,"DLC / Prototypes").PerformClick();
                 var may=(Button)Field(form,"mayAssets");var october=(Button)Field(form,"octoberAssets");
@@ -234,6 +265,7 @@ class LauncherChecks {
                 ButtonNamed(manage,"BACK").PerformClick();
                 Check(!skipStartup.Visible,"Startup setting remained visible after leaving Manage");
             }finally{
+                File.Delete(Path.Combine(root,"language-fixture"));File.Delete(Path.Combine(root,"launched-language"));
                 File.WriteAllText(release,"");File.Delete(Path.Combine(python,"python.exe"));Directory.Delete(python);Directory.Delete(tools);File.Delete(started);File.Delete(release);File.Delete(Path.Combine(root,"startup-choice"));File.Delete(Path.Combine(root,"fail-verify"));File.Delete(Path.Combine(root,"texture-action"));
             }
             }catch(Exception error){failure=error;Console.Error.WriteLine("Launcher check failed before cleanup: "+error);}

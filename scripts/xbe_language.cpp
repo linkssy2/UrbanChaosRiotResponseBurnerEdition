@@ -4,7 +4,7 @@
 #include "kernel/kernel.h"
 #include "scripts/xbe_input_memory.h"
 #include "xbe_language.h"
-#include "xbe_spanish.h"
+#include "xbe_custom_language.h"
 
 uint32_t TrialLanguage=0;
 namespace trial_language {
@@ -12,24 +12,41 @@ static std::atomic<uint32_t> active{0};
 bool SpanishAvailable(){return trial_spanish::Available();}
 bool SpanishVoicesAvailable(){return trial_spanish::VoicesAvailable();}
 uint32_t Active(){return active.load();}
+const std::vector<Choice>& Choices(){
+    static const auto choices=[]{
+        std::vector<Choice> rows;
+        for(uint32_t i=0;i<Count;++i)rows.push_back({i,Names[i]});
+        for(const auto& pack:trial_custom::Packs())
+            rows.push_back({pack.id,trial_custom::Lower(pack.folder)=="pt-br"?"Portugu\xc3\xaas (Brasil)":pack.folder});
+        return rows;
+    }();
+    return choices;
+}
+std::string Override(std::string name){return trial_custom::Override(Active(),std::move(name));}
+static bool Available(uint32_t language){
+    if(language<Count)return language!=4||SpanishAvailable();
+    for(const auto& pack:trial_custom::Packs())if(language==pack.id)return true;
+    return false;
+}
 uint32_t XboxLanguage(){
     // Original16C50 maps Xbox1/4/6/3 to title0/1/2/3 respectively.
-    static constexpr uint32_t ids[Count]={1,4,6,3,1};
-    return ids[Active()];
+    static constexpr uint32_t ids[]={1,4,6,3};
+    const auto language=Active();
+    return language<4?ids[language]:1;
 }
 uint32_t Snapshot(){
     std::lock_guard lock(app::UiLock());
-    return TrialLanguage<Count?TrialLanguage:0;
+    return Available(TrialLanguage)?TrialLanguage:0;
 }
 void Initialize(){
     std::lock_guard lock(app::UiLock());
-    if(TrialLanguage>=Count||(TrialLanguage==4&&!SpanishAvailable()))TrialLanguage=0;
+    if(!Available(TrialLanguage))TrialLanguage=0;
     active=TrialLanguage;
 }
 bool PendingRestart(){return Snapshot()!=Active();}
 bool Apply(uint32_t language,std::string& message){
     std::lock_guard lock(app::UiLock());
-    if(language>=Count||(language==4&&!SpanishAvailable())){message=language==4?"Prepare the bundled Spanish text in Setup, then restart the game.":"That language is not available.";return false;}
+    if(!Available(language)){message=language==4?"Prepare the bundled Spanish text in Setup, then restart the game.":"That language is not available.";return false;}
     const uint32_t previous=TrialLanguage;
     if(language!=previous){
         TrialLanguage=language;
@@ -53,6 +70,7 @@ void TrialLanguageStartup(const X86Context& ctx,uint8_t* base){
     // Retail16C00 admits non-English only on PAL. This PC setting supplies the
     // same cached title index at its one constructor boundary, leaving video
     // standard, authored bank/voice selection and the original cached path intact.
-    const uint32_t value=trial_language::Active()==4?0:trial_language::Active();
+    // Spanish and custom packs replace the English text bank, retaining its audio.
+    const uint32_t language=trial_language::Active(),value=language<4?language:0;
     std::memcpy(base+ctx.ecx+0x28,&value,4);
 }

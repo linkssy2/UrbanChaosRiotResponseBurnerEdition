@@ -63,11 +63,14 @@ class ReleaseUpdateTests(unittest.TestCase):
                      'GameData/hd.pack', 'GameData/spanish.bin', '.proton/user.reg', 'personal-note.txt',
                      'GameData/xbe-runtime/world-textures/manifest.txt',
                      'GameData/xbe-runtime/world-textures/custom.uctex',
+                     'GameData/xbe-runtime/translations/pt-br/manifest.txt',
+                     'GameData/xbe-runtime/translations/pt-br/1-01.ent',
+                     'GameData/xbe-runtime/translations/pt-br/text.json',
                      'assets/My Xbox Disc.iso', 'assets/second.XISO', 'windows/assets/private.iso'):
             file = self.root / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(b'preserve exactly')
-        (self.root / 'GameData/xbe-runtime/settings.toml').write_bytes(b'[Graphics]\nhd_ui = false\n')
+        (self.root / 'GameData/xbe-runtime/settings.toml').write_bytes(b'language = 1133320416\n[Graphics]\nhd_ui = false\n')
 
     def snapshot(self):
         return {p.relative_to(self.root).as_posix(): p.read_bytes() for p in self.root.rglob('*')
@@ -109,6 +112,9 @@ class ReleaseUpdateTests(unittest.TestCase):
             self.assertEqual(artwork[name], hashlib.sha256(content).hexdigest())
             self.assertIn('runtime/' + name, transaction['files'])
         for name in ('GameData/xbe-runtime/settings.toml',
+                     'GameData/xbe-runtime/translations/pt-br/manifest.txt',
+                     'GameData/xbe-runtime/translations/pt-br/1-01.ent',
+                     'GameData/xbe-runtime/translations/pt-br/text.json',
                      'GameData/xbe-runtime/world-textures/manifest.txt',
                      'GameData/xbe-runtime/world-textures/custom.uctex'):
             self.assertNotIn(name, transaction['files'])

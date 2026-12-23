@@ -9,6 +9,7 @@
 #include <map>
 #include "kernel/kernel.h"
 #include "kernel/exports.h"
+#include "../common/xbe_custom_language.h"
 #define CHECK(x) do{if(!(x)){std::fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x);std::exit(1);}}while(0)
 alignas(64) static uint8_t memory[0x100000];
 uint8_t* kernel::g_base=memory;
@@ -16,7 +17,10 @@ static kernel::KernelFn exports[400];
 static std::map<uint32_t,kernel::ObjectRef> handles;
 static uint32_t next_handle=0x1000,language=0;
 void logx::Write(Level,const char*,...){}
-namespace trial_language {uint32_t Active(){return language;}}
+namespace trial_language {
+uint32_t Active(){return language;}
+std::string Override(std::string name){return trial_custom::Override(Active(),std::move(name));}
+}
 namespace kernel {
 void RegisterExport(uint32_t n,const char*,KernelFn fn){CHECK(n<400);exports[n]=fn;}
 Thread* Current(){return nullptr;}
@@ -126,6 +130,17 @@ int main(){
     Write(root/"translations/es-voices/1.saf","Voice stream");voice_manifest+="1.saf 12\n";
     Write(root/"translations/es-voices/movies/test.xmv","Voice movie");voice_manifest+="movies/test.xmv 11\n";
     Write(root/"translations/es-voices/manifest.txt",voice_manifest);
+    Write(root/"translations/.custom-languages.txt","1133320416 pt-br raw\n1171357212 fr-ca built\n");
+    std::string custom_manifest;
+    for(const auto* file:trial_custom::Archives){
+        Write(root/"translations/pt-br"/file,std::string(251,'P'));
+        Write(root/"translations/fr-ca/.generated"/file,std::string(251,'F'));
+        custom_manifest+=std::string(file)+" 251\n";
+    }
+    Write(root/"translations/pt-br/manifest.txt",custom_manifest);
+    Write(root/"translations/fr-ca/.generated/manifest.txt",custom_manifest);
+    Write(root/"translations/pt-br/original.bin","must be ignored");
+    Write(root/"translations/pt-br/1.saf","must be ignored");
     Iso(root/"game.iso");auto disc=std::make_unique<Disc>();std::string error;CHECK(disc->Open(root/"game.iso",error));
     MountDisc(std::move(disc));MountDefaults(assets.string(),(root/"data").string());
     CreateSymbolicLink("\\??\\E:","\\Device\\Harddisk0\\Partition1");
@@ -191,6 +206,10 @@ int main(){
     Write(assets/"unlisted.lst","Must not shadow disc");CHECK(!ReadGameFile("D:\\unlisted.lst",content));
     language=4;Read("D:\\1-01.ent",std::string(200,'V'));Listing("1-01.ent",200);ReadOnly("D:\\1-01.ent");
     Read("D:\\1.saf","Voice stream");Read("D:\\Movies\\test.xmv","Voice movie");
+    language=1133320416;Read("D:\\1-01.ENT",std::string(251,'P'));Listing("1-01.ent",251);ReadOnly("D:\\1-01.ent");
+    CHECK(!ReadGameFile("D:\\1.saf",content)&&!ReadGameFile("D:\\Movies\\test.xmv",content));
+    Read("D:\\original.bin","Disc original");
+    language=1171357212;Read("D:\\1-01.ent",std::string(251,'F'),true);
     language=0;Read("D:\\1-01.ent",std::string(200,'E'));
     Write(root/"data/E/save.bin","Save data");Read("E:\\save.bin","Save data");
     auto save=Open("E:\\save.bin");CHECK(!FileFromHandle(save)->read_only);
@@ -205,6 +224,9 @@ int main(){
     MountDisc(nullptr);Read("D:\\original.bin","Stale local original");
     Read("D:\\coopinjection.lst","Prepared coopinjection.lst");
     language=4;Read("D:\\1-01.ent",std::string(200,'V'));
+    language=1133320416;Read("D:\\1-01.ent",std::string(251,'P'));Listing("1-01.ent",251);ReadOnly("D:\\1-01.ent");
+    language=1171357212;Read("D:\\1-01.ent",std::string(251,'F'));ReadOnly("D:\\1-01.ent");
+    language=0;Read("D:\\1-01.ent",std::string(200,'L'));
     CHECK(handles.empty());fs::current_path(initial);
     // Only this newly-created private fixture directory can be removed.
     CHECK(fs::weakly_canonical(root).parent_path()==fs::weakly_canonical(fs::temp_directory_path()));

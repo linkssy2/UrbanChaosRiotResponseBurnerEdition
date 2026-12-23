@@ -3,6 +3,7 @@ from pathlib import Path
 import copy
 import hashlib
 import json
+import shutil
 import stat
 import struct
 import sys
@@ -13,6 +14,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import spanish_text as spanish
+import custom_translations as custom
+import import_game as worker
 
 
 def digest(data):
@@ -43,8 +46,9 @@ def expected_bank():
             (english[:-5] + bytes(width - 11) + b'VOICE') * 3)
 
 
-def archive(name):
-    text = zlib.compress(text_bank())
+def archive(name, bank=None):
+    bank = text_bank() if bank is None else bank
+    text = zlib.compress(bank)
     untouched = zlib.compress(b'unrelated texture bytes')
     names = [name.replace('.ent', '.exttxt').encode('ascii') + b'\0', b'unchanged.dds\0']
     end = 0xC8 + sum(2 + len(n) + 16 for n in names)
@@ -52,7 +56,7 @@ def archive(name):
     struct.pack_into('<II', result, 0xC0, end - 0xC4, 2)
     cursor = None
     for n, offset, size, packed in (
-            (names[0], end, len(text_bank()), len(text)),
+            (names[0], end, len(bank), len(text)),
             (names[1], end + len(text), 23, len(untouched))):
         result.extend(struct.pack('<H', len(n)) + n)
         if cursor is None:
@@ -76,6 +80,33 @@ def fails(operation):
 
 with tempfile.TemporaryDirectory(prefix='spanish-text-test-') as directory:
     root = Path(directory)
+    def menu_file(name, rows):
+        keys, lookups, strings = bytearray(), bytearray(), bytearray()
+        for key, label in rows:
+            keys.extend(struct.pack('<40s9xB2xI', key, 1, len(lookups)))
+            lookups.extend(struct.pack('<III', len(strings), 0, 0))
+            strings.extend(label + b'\0')
+        header = struct.pack('<HH5I', 1, 32, len(keys), len(lookups), len(strings), 0, len(rows))
+        path = root / name
+        path.write_bytes(archive('99-01.ent', header + keys + lookups + strings)[0])
+        return path
+
+    original_menu = menu_file('original.ent', [
+        (b'newfrontend-createprofile-1', b'Create Profile'), (b'newfrontend-pause', b'Pause'),
+        (b'newfrontend-a', b'Back'), (b'newfrontend-b', b'Back'), (b'newfrontend-c', b'Continue'),
+        (b'newfrontend-d', b'Start'), (b'newfrontend-e', b'Quit'), (b'hud-mode', b'Mode')])
+    translated_menu = menu_file('custom.ent', [
+        (b'newfrontend-e', b'Quit'), (b'newfrontend-d', b'Iniciar %s'),
+        (b'newfrontend-c', b'\x80Continuar'), (b'newfrontend-b', b'Retornar'),
+        (b'newfrontend-a', b'Voltar'), (b'hud-mode', b'Modo'),
+        (b'newfrontend-createprofile-1', b'Criar Usu\xe1rio')])
+    assert spanish.frontend_labels(original_menu, translated_menu, root=root) == {
+        'CREATE PROFILE': 'CRIAR USUÁRIO', 'Create Profile': 'Criar Usuário',
+        'Create profile': 'Criar usuário'}
+    assert not spanish.frontend_labels(original_menu, root / 'missing.ent', root=root)
+    translated_menu.write_bytes(b'damaged')
+    assert not spanish.frontend_labels(original_menu, translated_menu, root=root)
+
     source = root / 'original'
     source.mkdir()
     records, targets, originals = [], {}, {}
@@ -158,6 +189,86 @@ with tempfile.TemporaryDirectory(prefix='spanish-text-test-') as directory:
     damaged = bytearray(text_bank())
     struct.pack_into('<I', damaged, 24 + 52, 0xFFFFFFFC)
     fails(lambda: spanish._translate(bytes(damaged), []))
+
+    # Issue 44. Existing 27-archive packs and editable text-only packs coexist.
+    data = root / 'GameData'
+    translations = custom.directory(data, create=True)
+    shutil.copytree(source, data / 'installed/game_files')
+    pt = translations / 'pt-br'
+    shutil.copytree(output, pt)
+    raw = pt / 'manifest.txt'
+    raw.write_bytes(b'\xef\xbb\xbf' + raw.read_text().replace('\n', '\r\n').encode('ascii'))
+    original_manifest = raw.read_bytes()
+    index = translations / '.custom-languages.txt'
+    config = translations.parent / 'settings.toml'
+    config.write_text('fps_cap = 120\n')
+    for reserved in ('es-zarf', 'es-voices', '.previous-es-zarf-old'):
+        (translations / reserved).mkdir()
+    with patch.object(worker, 'spanish_bundle', return_value=None):
+        pt_id = 1133320416
+        assert worker.language_settings(data)['custom_languages'] == {'pt-br': pt_id}
+        assert not index.exists()
+        assert worker.language_settings(data, 'PT-BR')['language'] == pt_id
+        assert index.read_bytes() == b'1133320416 pt-br raw\n'
+        pc = pt / 'pc.json'
+        ui = translations / '.custom-ui-1133320416.txt'
+        for bad in ('{"key":null}', '{"key":"x\\ny"}', '{"k":"a","k":"b"}', '{"Also used by %s.":"broken"}'):
+            pc.write_text(bad)
+            fails(lambda: worker.language_settings(data, pt_id))
+            assert pc.read_text() == bad
+        pc.write_text('{"PROFILE NAME":"NOME DO PERFIL"}', encoding='utf-8')
+        worker.language_settings(data, pt_id)
+        assert ui.read_bytes() == b'PROFILE NAME\tNOME DO PERFIL\n'
+        pc.unlink()
+        worker.language_settings(data, pt_id)
+        assert not ui.read_bytes()
+        saved = config.read_bytes()
+        assert b'fps_cap = 120' in saved
+        other = translations / 'fr-ca'
+        other.mkdir()
+        local = other / 'text.json'
+        editable = copy.deepcopy(bundle)
+        for record in editable['files']:
+            del record['size'], record['sha256']
+            record['changes'] = [[56, 'Miss\u00e3o conclu\u00edda']]
+        local.write_text(json.dumps(editable), encoding='utf-8')
+        assert worker.language_settings(data)['language'] == pt_id
+        assert not (other / '.generated').exists()
+        state = worker.language_settings(data, 1171357212)
+        assert state['custom_languages'] == {'fr-ca': 1171357212, 'pt-br': pt_id}
+        generated = other / '.generated/1-01.ent'
+        assert b'Miss\xe3o conclu\xedda' in spanish._entry(generated.read_bytes(), '1-01.exttxt')[1]
+        with patch.object(spanish, 'build', side_effect=AssertionError('unexpected rebuild')):
+            assert not custom.discover(data, prepare=True)[1]
+        generated.write_bytes(b'corrupt')
+        assert not custom.discover(data, prepare=True)[1]
+        assert b'Miss\xe3o conclu\xedda' in spanish._entry(generated.read_bytes(), '1-01.exttxt')[1]
+        local.write_text(json.dumps(bundle), encoding='utf-8')
+        assert not custom.discover(data, prepare=True)[1]
+        assert generated.read_bytes() == targets['1-01.ent']
+        assert worker.language_settings(data, 'pt-br')['language'] == pt_id
+        assert config.read_bytes() == saved
+        for bad in (b'../outside.ent 250\n', original_manifest + b'1-01.ent 250\n',
+                    original_manifest.replace(b'\r\n', b'\r\n\r\n', 1),
+                    original_manifest.replace(b'1-01.ent ', b'1-01.ent 9', 1), b'x' * 8193):
+            raw.write_bytes(bad)
+            fails(lambda: worker.language_settings(data, pt_id))
+            assert worker.language_settings(data)['language'] == 0
+            assert config.read_bytes() == saved and b'pt-br' not in index.read_bytes()
+        raw.write_bytes(original_manifest)
+        (pt / '1-01.ent').write_bytes(bytes(len(targets['1-01.ent'])))
+        fails(lambda: worker.language_settings(data, pt_id))
+        (pt / '1-01.ent').write_bytes(targets['1-01.ent'])
+        with patch.object(custom, 'language_id', return_value=pt_id):
+            assert not custom.discover(data)[0]
+        assert worker.language_settings(data)['language'] == pt_id
+        local.write_text('{}', encoding='ascii')
+        assert worker.language_settings(data, 0)['translation_errors']
+        assert local.read_bytes() == b'{}' and generated.read_bytes() == targets['1-01.ent']
+        assert raw.read_bytes() == original_manifest
+        assert all((pt / n).read_bytes() == contents for n, contents in targets.items())
+        assert all((data / 'installed/game_files' / n).read_bytes() == v for n, v in originals.items())
+    print('PASS custom raw and JSON packs, stable IDs, validation, cache repair, fallback and preservation')
 
 print('Spanish bundle: 27 reconstructed archives, untouched voices/languages/resources, '
       'source preservation, existing output protection, cancellation and corruption checks passed')

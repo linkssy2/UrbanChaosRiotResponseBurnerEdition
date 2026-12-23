@@ -20,6 +20,7 @@ if __name__ == '__main__':
         raise SystemExit(0)
 import shader_seed
 import spanish_text
+import custom_translations
 import diagnostics
 import setup_feedback
 
@@ -418,7 +419,7 @@ def import_iso(iso_path, data, cancel, *, direct=False, extracted=False):
             raise ValueError('Keep the source ISO outside the managed installed folder before selecting it.')
         source = iso_path.stat()
         marker = {'version': 1, 'disc_manifest': sha(ROOT / 'tools/disc-manifest.json'),
-                  'files': len(required), 'importer': 'burner-xbe-0.5.1',
+                  'files': len(required), 'importer': 'burner-xbe-0.5.2',
                   'source_mode': 'iso' if direct else 'extracted'}
         if direct:
             marker.update(iso_path=str(iso_path), iso_size=source.st_size,
@@ -842,7 +843,7 @@ def ensure_coop_assets(data, info=None, cancel=None):
     _ensure_coop_assets(data / 'installed/game_files', data, info, cancel)
 
 
-def language_settings(data, selected=None):
+def language_settings(data, selected=None, *, packs=None):
     """Read/write only the portable language key; preserve every other setting."""
     runtime=Path(data)/'xbe-runtime'
     config=runtime/'settings.toml'
@@ -850,7 +851,12 @@ def language_settings(data, selected=None):
     text=config.read_text(encoding='utf-8') if config.exists() else ''
     settings=tomllib.loads(text)
     current=settings.get('language',0)
-    if type(current) is not int or current not in range(5): current=0
+    if packs is None:
+        packs = custom_translations.discover(data, prepare=selected is not None)
+    custom, errors = packs
+    def supported(value):
+        return type(value) is int and (value in range(5) or value in custom.values())
+    if not supported(current): current=0
     bundled = spanish_bundle()
     pack=runtime/'translations/es-zarf'
     available=False
@@ -869,7 +875,12 @@ def language_settings(data, selected=None):
     if bundled is not None:
         available = ready(data)
     if selected is not None:
-        if type(selected) is not int or selected not in range(5):raise ValueError('Invalid language selection.')
+        if isinstance(selected, str):
+            selected = (int(selected) if re.fullmatch('[0-9]{1,10}', selected) else
+                        next((key for name, key in custom.items() if name.lower() == selected.lower()), None))
+        if not supported(selected):
+            reason = ' ' + errors[0] if errors else ''
+            raise ValueError('Invalid or unavailable language. Check your translations folder.' + reason)
         if selected==4 and not available:raise ValueError('Import your supported Xbox ISO before selecting Spanish.')
         if selected==4 and bundled is not None:ensure_spanish(data)
         # Insert a root key before any TOML table; never change a similarly named table key.
@@ -888,7 +899,12 @@ def language_settings(data, selected=None):
         finally:
             if temp.exists():temp.unlink()
         current=selected
-    return {'language':current,'spanish_available':available}
+    result = {'language':current,'spanish_available':available}
+    if custom:
+        result['custom_languages'] = custom
+    if errors:
+        result['translation_errors'] = errors
+    return result
 
 
 def startup_path():
@@ -985,8 +1001,10 @@ def launch(data, language=None, *, interactive=False, prepare_only=False, skip_s
     # Retire only the managed seed; never erase the player's learned shader cache.
     for path in obsolete_seed:
         path.unlink()
-    if language is not None:language_settings(data,language)
-    if (runtime / 'translations/es-voices').exists() and language_settings(data)['language'] == 4:
+    packs = custom_translations.discover(data, prepare=True)
+    if language is not None or (runtime / 'translations/es-voices').exists():
+        language = language_settings(data, language, packs=packs)['language']
+    if (runtime / 'translations/es-voices').exists() and language == 4:
         from spanish_voice_setup import validate
         bundle = spanish_bundle(info)
         if bundle is not None:
@@ -1113,7 +1131,8 @@ def main():
     parser.add_argument('--folder', type=Path)
     parser.add_argument('--pack', type=Path)
     parser.add_argument('--cancel', type=Path)
-    parser.add_argument('--language', type=int, choices=range(5))
+    parser.add_argument('--language', help='Built-in number or installed translation folder name')
+    parser.add_argument('--open-folder', action='store_true')
     parser.add_argument('--interactive', action='store_true',
                         help='Show setup results and errors when launched through Steam')
     interactive = '--interactive' in sys.argv[1:]
@@ -1123,6 +1142,8 @@ def main():
         args = parser.parse_args()
         action = args.action
         diagnostics.record('Action=' + action)
+        if args.open_folder and (action != 'language' or args.language is not None):
+            raise ValueError('Opening the translations folder requires a language query.')
         if args.edition is not None and action != 'roll-call':
             raise ValueError('The edition option is only valid for Roll Call imports.')
         if action == 'check-updates':
@@ -1138,7 +1159,7 @@ def main():
                 'textures': 'HD texture installation.', 'download-textures': 'HD texture download and installation from GitHub.', 'voices': 'Spanish voice installation.',
                 'roll-call': 'Roll Call DLC (early preview). Some missions are incomplete and bugs remain.'}[action] +
                 '\n\nThis can take several minutes. Leave Steam running; another message will confirm success or explain any error.')
-        read_only = (action == 'status' or (action == 'language' and args.language is None) or
+        read_only = (action == 'status' or (action == 'language' and args.language is None and not args.open_folder) or
                      (action == 'startup' and args.skip_startup is None))
         with ExitStack() as locks:
             if not read_only:
@@ -1237,7 +1258,10 @@ def main():
                     setup_feedback.notify(state['message'])
                 return 0 if state['ready'] else 2
             elif action == 'language':
-                print(json.dumps(language_settings(data, args.language)))
+                result = language_settings(data, args.language)
+                if args.open_folder:
+                    result['translations_path'] = str(custom_translations.directory(data, create=True))
+                print(json.dumps(result))
             else:
                 launch(data, args.language, interactive=args.interactive)
         if args.interactive and action != 'launch':

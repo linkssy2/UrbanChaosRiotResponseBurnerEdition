@@ -33,6 +33,9 @@ with tempfile.TemporaryDirectory() as folder:
         return code,json.loads(output.getvalue())
     assert command()==(0,{'language':3,'spanish_available':False})
     assert config.read_bytes()==before
+    assert not (config.parent/'translations').exists()
+    result, opened = command('--open-folder')
+    assert result == 0 and Path(opened['translations_path']).samefile(config.parent/'translations')
     assert command('--language','2')==(0,{'language':2,'spanish_available':False})
     assert setup.language_settings(data)['language']==2
     before=config.read_bytes()

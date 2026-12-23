@@ -1,40 +1,28 @@
-# Urban Chaos Riot Response – Burner Edition 0.5.1
+# Urban Chaos Riot Response – Burner Edition 0.5.2
 
-This update fixes a loading slowdown, improves shader preparation and includes a missing Windows runtime component. Windows and Linux/Proton share the same game executable. FFmpeg is unchanged.
+You can now install community translations in separate folders, switch languages in the game and keep your packs through launcher updates. Windows and Linux/Proton share the same game executable.
+
+## Install a translation
+
+1. Finish game setup and close the game. Choose **Manage > Settings > Open Translations Folder**.
+2. Copy the entire language folder into that directory. For Brazilian Portuguese, use a `pt-br` folder containing either `manifest.txt` with all 27 matching `.ent` files or a supported `text.json` pack.
+3. Choose **Rescan**, select **Português (Brasil)** and press **Play**. Linux users can also run `./burner.sh language pt-br` from the package folder.
+
+With RecompLauncher, put the folder under `recompdata/GameData/xbe-runtime/translations`. Start the game, choose **Options > Language**, apply the change and restart.
+
+Supply your own translation pack. The full Brazilian Portuguese translation is not bundled. Custom packs keep English voices. PC menus reuse matching translated labels from `99-01.ent` and accept additional labels in `pc.json`. See **Custom game translations** in `tools/README.md` for the file formats. The included Spanish text and optional Spanish voice setup remain available.
 
 ## Updating
 
-- **From 0.5 or 0.4.3**, choose **Manage > Check for updates**. Linux users can close the game and run `./burner.sh update` from the package folder.
-- **From 0.3.1 through 0.4.2**, install the 0.4.3 compatibility update first. Reopen the launcher and check again for 0.5.1. From 0.3, start with 0.3.1.
-- Each step downloads a complete package. Your installed game data, settings, saves and add-ons stay in place. RecompLauncher users should use its own updater.
+- From **0.5.1, 0.5 or 0.4.3**, choose **Manage > Updates > Check for updates** or run `./burner.sh update` on Linux. RecompLauncher installations use RecompLauncher's updater.
+- From **0.3.1 through 0.4.2**, install the 0.4.3 compatibility update first, then reopen the launcher and check again. From 0.3, start with 0.3.1.
+- For a new installation, extract the Windows ZIP or Linux/Proton tarball and supply your supported Xbox game files. Linux runs the Windows game through Proton.
 
-For a new installation, download the Windows ZIP or Linux/Proton tarball below and supply your own supported original Xbox game files. Linux runs the Windows game through Proton.
-
-## Changes
-
-- Fixed a loop that could redraw the loading screen on nearly every archive read, making progress very slow.
-- Shader preparation now overlaps image loading. Repeated draws reuse unchanged shader constants and skip duplicate pipeline preparation.
-- Included `msvcp140_atomic_wait.dll` alongside the game to prevent a startup failure on systems missing that Microsoft Visual C++ component.
-- The game stops before starting the render thread if graphics initialization fails. Proton users get driver guidance when DXGI initialization fails.
-- **Diagnostic Logging** now detects suspected freezes during loading or rendering and records recovery. Logging is off by default and reports stay local.
-
-**Roll Call DLC is still an optional early preview.** Some missions, events and effects are incomplete. Neither prototype is required to play the main game.
-
-## Steam Deck and Linux
-
-The reported mid-game freeze remains under investigation. Both packages ran for 30 minutes each in Westside Canals under Proton during development. Those tests used software rendering in WSL. We repeated clean imports and menu launches after adding the missing Microsoft component. Physical Steam Deck behavior remains unverified.
-
-- On Steam Deck, check **Steam > Settings > System > Software Updates** and restart after installing updates. See [Valve's troubleshooting guide](https://help.steampowered.com/en/faqs/view/7DD4-C618-182E-0E49). This release leaves system drivers unchanged.
-- On desktop Linux, check your distribution's graphics updates if Proton reports incompatible Vulkan support. If the game's D3D12 adapter line says `llvmpipe`, check that Steam can access your GPU. We observed low frame rates and growing memory use with Mesa 25.2.8 on that software rendering path.
-- If the game exits before gameplay, check your audio output. A stalled audio service caused a startup crash during WSL testing.
-
-## Reporting a freeze
-
-Enable **Diagnostic Logging** before launching. After a freeze, leave the game open for at least 35 seconds. If startup never shows a frame, wait just over two minutes. Look in `GameData/logs` for the newest `hang-*.log` and the game log it names. RecompLauncher uses `recompdata/GameData/logs`. Review files before sharing and turn logging off after the test.
+**Roll Call DLC remains an optional early preview.** Some missions, events and effects are incomplete. Neither prototype is required for the main game.
 
 ## SHA-256 checksums
 
 | Archive | SHA-256 |
 |---|---|
-| `UrbanChaos-BurnerEdition-0.5.1-Windows-x64.zip` | `77f4fb603ee87edbda2bb915e98eeafb2503fcebde2e99c56c3c5c25df932d91` |
-| `UrbanChaos-BurnerEdition-0.5.1-Linux-Proton.tar.gz` | `fd7c8ab31510868f0f5ec115964a4c5d7d0121901c538c5fc19b518c05059d2e` |
+| `UrbanChaos-BurnerEdition-0.5.2-Windows-x64.zip` | `49ffa033d4551398806de12820c0e4301d011c20ec8443936930d0a46352128a` |
+| `UrbanChaos-BurnerEdition-0.5.2-Linux-Proton.tar.gz` | `14a6ae7f816dc5283429072c0787388c099cb274c9c4439402afc70093e1945f` |

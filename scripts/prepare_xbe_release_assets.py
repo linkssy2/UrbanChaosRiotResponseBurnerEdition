@@ -149,13 +149,13 @@ def patch_files(source):
         '    const Disc::Entry* entry = nullptr;  // there: the file or folder, null when missing\n'
         '    bool read_only = false;             // local data mounted as read-only DVD content\n')
     disc='    if (best->first == kCdRom)\n        if (const Disc* disc = MountedDisc()) return {{}, true, disc->Find(parts)};\n'
-    language='''    if(best->first==kCdRom&&!parts.empty()&&parts.size()<=2&&trial_language::Active()==4){
-        const auto translated=trial_spanish::Override(parts.size()==1?parts[0]:parts[0]+"/"+parts[1]);
+    language='''    if(best->first==kCdRom&&!parts.empty()&&parts.size()<=2&&trial_language::Active()>=4){
+        const auto translated=trial_language::Override(parts.size()==1?parts[0]:parts[0]+"/"+parts[1]);
         if(!translated.empty())return {translated};
     }
 '''
     source=once(source,disc+language,
-        language.replace('return {translated};','return {translated,false,nullptr,MountedDisc()!=nullptr};')+
+        language.replace('return {translated};','return {translated,false,nullptr,true};')+
         '''    if (best->first == kCdRom) {
         if (const Disc* disc = MountedDisc()) {
             if(IsPreparedArchive(parts))return {MatchCase(best->second,parts).string(),false,nullptr,true};
@@ -229,7 +229,12 @@ def patch_files(source):
     const size_t local_index=disc_entry?0:i-f->disc_entries.size();
     std::string fname = disc_entry ? f->disc_entries[i]->name : f->entries[local_index].path().filename().string();''')
     source=once(source,'    if (f->entry) FillNetworkInfo(out + 8, *f->disc_entries[i]);\n    else FillNetworkInfo(out + 8, f->entries[i].path());',
-        '    if (disc_entry) FillNetworkInfo(out + 8, *f->disc_entries[i]);\n    else FillNetworkInfo(out + 8, f->entries[local_index].path());')
+        '''    if (disc_entry) FillNetworkInfo(out + 8, *f->disc_entries[i]);
+    else if (!f->entry && trial_language::Active() >= 4 && Upper(fname).ends_with(".ENT")) {
+        const auto overlay=Resolve(fname,h);
+        if(overlay.read_only)FillNetworkInfo(out + 8,overlay.host);
+        else FillNetworkInfo(out + 8,f->entries[local_index].path());
+    } else FillNetworkInfo(out + 8, f->entries[local_index].path());''')
     return source
 
 

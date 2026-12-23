@@ -140,12 +140,17 @@ bool MsaaSupported(uint32_t samples){return samples<32&&(sample_support&(1u<<sam
 namespace trial_language {
 bool SpanishAvailable(){return false;}
 bool SpanishVoicesAvailable(){return false;}
+static std::vector<Choice> choices;
+const std::vector<Choice>& Choices(){
+    if(choices.empty())for(uint32_t i=0;i<Count;++i)choices.push_back({i,Names[i]});
+    return choices;
+}
 static uint32_t selected=0,active=0;static unsigned saves=0;
 uint32_t Active(){return active;}
 uint32_t Snapshot(){return selected;}
 bool PendingRestart(){return selected!=active;}
 bool Apply(uint32_t value,std::string& status){
-    CHECK(value<Count);if(fail_apply){status="Could not save language.";return false;}
+    CHECK(value<Count||value==1133320416);if(fail_apply){status="Could not save language.";return false;}
     selected=value;++saves;status.clear();return true;
 }
 }
@@ -1874,6 +1879,13 @@ static void CheckLanguage(const TrialFrontendFrame& options){
     auto paused=options;paused.source.source_kind|=0x80000000u;++paused.source.epoch;
     Publish(paused);Click(paused.source.count+1);CHECK(PanelOpen()&&settings_page==2&&trial_language::PendingRestart());
     change();change();change();CHECK(language_draft==0);Click(1);CHECK(!trial_language::PendingRestart());
+    trial_language::choices.push_back({1133320416,"Portugu\xc3\xaas (Brasil)"});
+    Click(3);CHECK(!PanelOpen());open();
+    pad(4);CHECK(language_draft==1133320416&&LanguageDirty());
+    CHECK(std::find(menu_text.begin(),menu_text.end(),"Portugu\xc3\xaas (Brasil)")!=menu_text.end());
+    Click(1);CHECK(!LanguageDirty()&&trial_language::Snapshot()==1133320416&&trial_language::PendingRestart());
+    change();CHECK(language_draft==0&&LanguageDirty());Click(1);CHECK(!trial_language::PendingRestart());
+    trial_language::choices.pop_back();
     change();RightClick();CHECK(confirm_back);Click(0);CHECK(!PanelOpen()&&trial_language::Snapshot()==1);
     EmptyAction();
 }

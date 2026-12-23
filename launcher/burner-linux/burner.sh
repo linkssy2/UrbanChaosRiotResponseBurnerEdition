@@ -27,7 +27,7 @@ tools/README-linux.md. This wrapper does not set up the Steam Linux Runtime cont
   ./burner.sh check-updates
   ./burner.sh update
   ./burner.sh recover-update
-  ./burner.sh language [english|french|italian|german|spanish]
+  ./burner.sh language [english|french|italian|german|spanish|folder-name]
 
 Place one supported Xbox ISO/XISO in assets/ for automatic first-time setup.
 Use-iso keeps that image required. Import copies it once; play and updates then
@@ -43,6 +43,8 @@ single installed Proton in the main Steam library is selected automatically.
 For a nonstandard Steam installation, also set BURNER_STEAM to its folder.
 Spanish voices require your European multilingual PS2 ISO (SLES-53991).
 Import your Xbox game first, then select Spanish after importing the voices.
+Place custom language folders in GameData/xbe-runtime/translations/.
+Run ./burner.sh language to list packs or ./burner.sh language pt-br to choose one.
 Startup on skips intro videos and Press Start to profile selection next launch.
 It defaults to off; mission videos are unchanged.
 This runs the Windows game through Proton; it is not a native Linux port.
@@ -75,7 +77,9 @@ if [[ $action == language && $# == 1 ]]; then
         italian|2) language=2 ;;
         german|3) language=3 ;;
         spanish|4) language=4 ;;
-        *) fail 'Choose english, french, italian, german or spanish.' ;;
+        *)
+            [[ $1 =~ ^[a-zA-Z][a-zA-Z0-9_-]{1,31}$ ]] || fail 'Choose a built-in language or a custom language folder name such as pt-br.'
+            language=$1 ;;
     esac
 fi
 

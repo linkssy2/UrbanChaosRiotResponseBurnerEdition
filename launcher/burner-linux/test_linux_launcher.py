@@ -91,6 +91,7 @@ esac
         self.assertIn('use-iso', result.stdout)
         self.assertIn('use-installation', result.stdout)
         self.assertIn('startup [on|off]', result.stdout)
+        self.assertIn('language pt-br', result.stdout)
         self.assertIn('is not required', result.stdout)
         self.assertFalse((self.root / '.proton').exists())
 
@@ -198,7 +199,8 @@ esac
 
     def test_language_dispatch(self):
         for value, expected in [(None, []), ('english', ['--language', '0']),
-                                ('SPANISH', ['--language', '4']), ('2', ['--language', '2'])]:
+                                ('SPANISH', ['--language', '4']), ('2', ['--language', '2']),
+                                ('pt-br', ['--language', 'pt-br']), ('cs_CZ', ['--language', 'cs_CZ'])]:
             with self.subTest(value=value):
                 if self.log.exists():
                     self.log.unlink()
@@ -234,7 +236,8 @@ esac
                      ('use-iso',), ('use-iso', 'missing.iso'), ('use-installation',),
                      ('use-installation', 'missing'), ('verify', 'extra'), ('auto-setup', 'extra'),
                      ('textures', 'one', 'two'), ('voices',), ('voices', 'missing.iso'),
-                     ('voices', 'one', 'two'), ('language', 'unknown'), ('play', 'extra'),
+                     ('voices', 'one', 'two'), ('language', '../unknown'), ('play', 'extra'),
+                     ('language', '--data'), ('language', 'x' * 33), ('language', 'pt br'),
                      ('startup', 'bad'), ('startup', 'on', 'off')]:
             with self.subTest(args=args):
                 result = self.run_script(*args)

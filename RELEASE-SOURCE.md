@@ -1,8 +1,13 @@
-# Burner Edition 0.5.1 source snapshot
+# Burner Edition 0.5.2 source snapshot
 
-This tag includes the maintained source changes for the 0.5.1 Windows and
-Linux/Proton packages. Both packages use the same Windows game executable.
+This tag includes the maintained source for the 0.5.2 Windows and Linux/Proton
+packages. Both use the same Windows game executable.
 
-Original game files, prototype disc images, profiles and account data are
-excluded. See the [release notes](RELEASE_NOTES.md) for downloads, setup
-and testing limits. A clean rebuild from this snapshot remains unverified.
+The source tree excludes original game files, prototype disc images, personal
+translation packs, profiles and account data. A build still requires locally
+generated title files and other inputs described in [BUILDING.md](docs/BUILDING.md).
+A clean rebuild from this public snapshot remains unverified.
+
+See the [translation guide](launcher/burner-xbe/README-release.md#custom-game-translations)
+for community pack formats and the [release notes](RELEASE_NOTES.md) for installation
+and checksums.
