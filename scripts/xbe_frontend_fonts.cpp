@@ -1,6 +1,7 @@
 #include "xbe_frontend_fonts.h"
 #include "xbe_frontend_text.h"
 #include "xbe_pc_prompts.h"
+#include "../common/xbe_coop_pause.h"
 #include "xbe_hd_ui.h"
 #include "xbe_graphics_settings.h"
 #include "imgui.h"
@@ -227,7 +228,11 @@ ImFont* TrialFrontendFontForUi(ImFont* original){
 }
 
 bool TrialMenuIconUV(unsigned code,float (&uv)[4]){
-    if(code>=0x101&&code<=0x105)code+=trial_controller::family.load()*0x100;
+    if(code>=0x101&&code<=0x105){
+        const int owner=trial_coop::PauseOwner();
+        const unsigned pad=owner>=0&&!trial_coop::Keyboard(owner)?unsigned(trial_coop::Port(owner)):trial_coop::LeadPad();
+        code+=trial_controller::FamilyFor(pad)*0x100;
+    }
     if(icons_ready)for(unsigned i=0;i<std::size(icon_codes);++i)if(icon_codes[i]==code){
         const bool original_button=i>=9&&i<14;
         const bool family_dpad=i>=14&&i<29&&(i-14)%5==2;

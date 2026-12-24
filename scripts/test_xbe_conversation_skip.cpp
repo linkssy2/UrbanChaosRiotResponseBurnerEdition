@@ -159,9 +159,34 @@ static void MixedReload(){
     TrialReloadPublish(false,true);TrialReloadPublish(true,true);
     W32(owner+0x368,1);X87_ST(0)=.75;TrialReloadQuery(ctx,g_base);assert(X87_ST(0)==.75);
     trial_coop::SetActive(true);W32(owner+0x368,0);keyboard_mode=false;
-    X87_ST(0)=.75;TrialReloadQuery(ctx,g_base);assert(X87_ST(0)==.75);
+    // A co-op assignment survives changes of the last input device.
+    X87_ST(0)=.75;TrialReloadQuery(ctx,g_base);assert(X87_ST(0)==1.);
     keyboard_mode=true;TrialReloadQuery(ctx,g_base);assert(X87_ST(0)==1.);
     trial_coop::SetActive(false);mixed_input=false;keyboard_mode=false;
     X87_ST(0)=.75;TrialReloadQuery(ctx,g_base);assert(X87_ST(0)==.75);keyboard_mode=true;
 }
-int main(){Queries();MixedQueries();Prompts();Reload();MixedReload();std::puts("PASS retail conversation skip delay/allow flag, F press-edge snapshot, repeated readers, release/repress, blocked holds, controller/original fallback, opt-in mixed skip/reload and co-op isolation, x87/stdcall stack, exact original HUD publication and teardown; no live claim");}
+static void TwoPadQueries(){
+    trial_coop::Reset();
+    assert(trial_coop::Request(trial_coop::Character::TZero,trial_coop::Character::Avenger,trial_coop::Layout{0,-1}));
+    trial_coop::SetActive(true);
+    for(unsigned slot:{0u,1u})for(bool keyboard:{false,true}){
+        Seed();keyboard_mode=keyboard;conversation_player=slot+1;original_a_edge=false;
+        TrialConversationPublish(true,true);assert(Leaf(true)==(slot==1));
+        X86Context ctx{};ctx.esi=owner;W32(owner+0x368,slot);x87_push(ctx,.75);
+        TrialReloadPublish(false,true);TrialReloadPublish(true,true);
+        TrialReloadQuery(ctx,g_base);assert(X87_ST(0)==(slot?1.:.75));
+    }
+    trial_coop::Reset();
+    assert(trial_coop::Request(trial_coop::Character::TZero,trial_coop::Character::TZero,true));
+    trial_coop::SetActive(true);mixed_input=true;
+    for(unsigned slot:{0u,1u})for(bool keyboard:{false,true})for(bool edge:{false,true}){
+        Seed();keyboard_mode=keyboard;conversation_player=slot+1;original_a_edge=edge;
+        TrialConversationPublish(!edge,true);
+        assert(Leaf(true)==edge);
+        X86Context ctx{};ctx.esi=owner;W32(owner+0x368,slot);x87_push(ctx,edge?1.:0.);
+        TrialReloadPublish(false,true);TrialReloadPublish(!edge,true);
+        TrialReloadQuery(ctx,g_base);assert(X87_ST(0)==(edge?1.:0.));
+    }
+    trial_coop::Reset();
+}
+int main(){Queries();MixedQueries();Prompts();Reload();MixedReload();TwoPadQueries();std::puts("PASS retail conversation skip delay/allow flag, F press-edge snapshot, repeated readers, release/repress, blocked holds, controller/original fallback, mixed and two-pad skip/reload isolation, x87/stdcall stack, exact original HUD publication and teardown; no live claim");}

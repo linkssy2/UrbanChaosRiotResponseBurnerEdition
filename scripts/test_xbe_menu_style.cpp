@@ -103,7 +103,7 @@ static float movie_progress=0;
 float TrialIntroProgress(){return movie_progress;}
 bool TrialIntroPlaying(){return movie_progress>0;}
 static int keyboard_mode=1;
-int xbox_KeyboardMode(){const int owner=trial_coop::PauseOwner();return owner<0?keyboard_mode:owner==0;}
+int xbox_KeyboardMode(){const int owner=trial_coop::PauseOwner();return owner<0?keyboard_mode:trial_coop::Keyboard(unsigned(owner));}
 void TrialGraphicsInputChanged(){++input_changes;}
 namespace app {
 void* Window(){return nullptr;}
@@ -1058,12 +1058,17 @@ static void CheckCoopSelector(){
         CHECK(!trial_coop::Requested()&&!trial_coop::Active()&&trial_coop::Available());
         Publish(main);Click(1);Settle();
         CHECK(!trial_coop::Requested()&&!trial_coop::Active());
-        CHECK(coop_open&&hits.size()==8&&preview_records.size()==2);
+        CHECK(coop_open&&hits.size()==14&&preview_records.size()==2);
+        CHECK(std::count(menu_text.begin(),menu_text.end(),trial_language::Ui("Input device"))==2);
+        for(unsigned base:{0u,6u}){
+            CHECK(hits[base+1].b.y<hits[base+2].a.y&&hits[base+4].b.y<hits[base+5].a.y);
+            CHECK(hits[base+2].b.x<=hits[base+3].a.x+.1f&&hits[base+3].b.x<=hits[base+4].a.x+.1f);
+        }
         CHECK(preview_records[0].character==0&&preview_records[1].character==0);
         CHECK(preview_records[0].maximum.x<preview_records[1].minimum.x);
         for(const auto& r:preview_records){
             CHECK(r.minimum.x>=0&&r.maximum.x<=size.width&&r.minimum.y>0&&r.maximum.y<size.height);
-            CHECK(r.maximum.y<340*size.height/480.f);
+            CHECK(r.maximum.y<hits[0].a.y);
         }
         // Mouse can choose either preview; keyboard and controller retain their own player.
         Move((hits[0].a.x+hits[1].b.x)*.5f,(hits[0].a.y+hits[0].b.y)*.5f);
@@ -1074,18 +1079,18 @@ static void CheckCoopSelector(){
         Click(1);CHECK(coop_menu.choice[0]==1&&coop_menu.choice[1]==0);
         const auto second_clock=coop_preview_started[1];
         Key(ImGuiKey_LeftArrow);CHECK(coop_menu.choice[0]==0&&coop_preview_started[1]==second_clock);
-        Click(4);CHECK(coop_menu.choice[1]==1&&coop_menu.choice[0]==0);
-        Click(5);CHECK(!coop_menu.ready[1]); // no controller, no accidental deployment
+        Click(7);CHECK(coop_menu.choice[1]==1&&coop_menu.choice[0]==0);
+        Click(11);CHECK(!coop_menu.ready[1]); // no controller, no accidental deployment
         TrialCoopMenuPad(true,0,0,0,0,0);Settle();
         TrialCoopMenuPad(true,8,0,0,0,0);DrawFrame();
         TrialCoopMenuPad(true,0,0,0,0,0);Settle();
         CHECK(coop_menu.choice[1]==2&&coop_menu.choice[0]==0);
         TrialCoopMenuPad(true,0,255,0,0,0);DrawFrame();
         TrialCoopMenuPad(true,0,0,0,0,0);Settle();CHECK(coop_menu.ready[1]);
-        Click(2);CHECK(coop_menu.ready[0]&&coop_menu.CanContinue(true));
-        TrialCoopMenuPad(false,0,0,0,0,0);Settle();CHECK(!coop_menu.CanContinue(false)&&!coop_menu.ready[1]);
-        TrialCoopMenuPad(true,0,0,0,0,0);Settle();Click(5);CHECK(coop_menu.ready[1]);
-        Click(7);const auto action=Take();CHECK(action.kind==UC_HF_ACTIVATE&&action.index==0&&!coop_open);
+        Click(5);CHECK(coop_menu.ready[0]&&coop_menu.CanContinue());
+        TrialCoopMenuPad(false,0,0,0,0,0);Settle();CHECK(!coop_menu.CanContinue()&&!coop_menu.ready[1]);
+        TrialCoopMenuPad(true,0,0,0,0,0);Settle();Click(11);CHECK(coop_menu.ready[1]);
+        Click(13);const auto action=Take();CHECK(action.kind==UC_HF_ACTIVATE&&action.index==0&&!coop_open);
         CHECK(trial_coop::Selected(0)==trial_coop::Character::TZero&&trial_coop::Selected(1)==trial_coop::Character::Banger);
         DrawFrame();CHECK(preview_records.empty());
         // A pending co-op deployment does not carry into Single Player.
@@ -1095,6 +1100,53 @@ static void CheckCoopSelector(){
         Publish(main);Click(1);Settle();
         CHECK(coop_menu.choice[0]==0&&coop_menu.choice[1]==0&&preview_records[0].elapsed<.1);
         RightClick();CHECK(!coop_open&&preview_records.empty());EmptyAction();
+        // Swap a single controller to Player 1 and prove keyboard arrows and
+        // Enter now control Player 2 without changing either character choice.
+        Publish(main);Click(1);Settle();
+        auto solo=[](unsigned buttons,unsigned confirm=0){
+            TrialCoopMenuPad(true,buttons,uint8_t(confirm),0,0,0);DrawFrame();
+        };
+        solo(0);Click(5);Click(11);CHECK(coop_menu.CanContinue());
+        Click(4);CHECK(coop_menu.layout.first==0&&coop_menu.layout.second==-1);
+        CHECK(!coop_menu.ready[0]&&!coop_menu.ready[1]);
+        Click(5);Click(11);CHECK(coop_menu.CanContinue());
+        Click(8,false);CHECK(coop_menu.layout.first==-1&&coop_menu.layout.second==0);
+        // The release frame must already show the swap on both cards.
+        for(const char* label:{"Keyboard and mouse","Controller 1"})
+            CHECK(std::count(menu_text.begin(),menu_text.end(),trial_language::Ui(label))==1);
+        CHECK(std::count(menu_text.begin(),menu_text.end(),trial_language::Ui("Cancel ready"))==0);
+        Click(3);CHECK(coop_menu.layout.first==0&&coop_menu.layout.second==-1);
+        Key(ImGuiKey_F1);CHECK(coop_menu.layout.first==-1);
+        Key(ImGuiKey_F2);CHECK(coop_menu.layout.first==0);
+        solo(0x100,255);solo(0x100,255);solo(0);
+        CHECK(coop_menu.layout.first==-1&&!coop_menu.ready[0]&&!coop_menu.ready[1]);
+        solo(0x100);solo(0);CHECK(coop_menu.layout.first==0);
+        Key(ImGuiKey_RightArrow);CHECK(coop_menu.choice[0]==0&&coop_menu.choice[1]==1);
+        solo(8);solo(0);solo(8);solo(0);CHECK(coop_menu.choice[0]==2&&coop_menu.choice[1]==1);
+        Key(ImGuiKey_Enter);CHECK(coop_menu.ready[1]&&!coop_menu.ready[0]);
+        solo(0,255);solo(0);CHECK(coop_menu.CanContinue()&&!trial_coop::Requested());
+        solo(0,255);CHECK(!coop_open&&trial_coop::Requested()&&trial_coop::Port(0)==0&&trial_coop::Keyboard(1));
+        CHECK(Take().kind==UC_HF_ACTIVATE);
+        Publish(main);Click(0);CHECK(Take().kind==UC_HF_ACTIVATE&&!trial_coop::Requested());
+        Publish(main);Click(1);Settle();
+        auto pads=[](unsigned a,unsigned b){
+            TrialCoopMenuPad(true,a&0x10f,(a&16)?255:0,(a&32)?255:0,0,0,0);
+            TrialCoopMenuPad(true,b&0x10f,(b&16)?255:0,(b&32)?255:0,0,0,1);
+            DrawFrame();
+        };
+        pads(16,16);pads(16,16);pads(0,0);
+        CHECK(!coop_menu.ready[0]&&!coop_menu.ready[1]);
+        pads(8,4);pads(8,4);pads(0,0);
+        CHECK(coop_menu.choice[0]==1&&coop_menu.choice[1]==trial_coop::CharacterCount-1);
+        pads(16,16);pads(0,0);CHECK(coop_menu.CanContinue()&&!trial_coop::Requested());
+        pads(32,0);pads(0,0);CHECK(!coop_menu.ready[0]&&coop_menu.ready[1]);
+        TrialCoopMenuPad(false,0,0,0,0,0,1);DrawFrame();
+        CHECK(!coop_menu.ready[0]&&!coop_menu.ready[1]);
+        pads(0,0);pads(0,0);pads(16,16);pads(0,0);pads(16,0);
+        CHECK(!coop_open&&trial_coop::Requested()&&trial_coop::TwoPads());
+        CHECK(Take().kind==UC_HF_ACTIVATE);
+        CHECK(unsigned(trial_coop::Selected(0))==1&&unsigned(trial_coop::Selected(1))==trial_coop::CharacterCount-1);
+        Publish(main);Click(0);CHECK(Take().kind==UC_HF_ACTIVATE&&!trial_coop::TwoPads());
     }
     trial_coop::Reset();trial_coop::SetAvailable(false);output=old_output;
 }
@@ -2565,15 +2617,17 @@ static void CheckViewControls(){
         }
     output={1920,1080};trial_language::active=0;
     // The owner opening pause owns the profile shown; mouse activity cannot switch it.
-    for(unsigned player:{0u,1u}){
+    for(bool pair:{false,true})for(unsigned player:{0u,1u}){
+        CHECK(trial_coop::Request(trial_coop::Character::TZero,trial_coop::Character::TZero,pair));
         trial_coop::SetActive(true);trial_coop::ResetPauseOwner();
         trial_coop::pause_state.Sample(false,false);trial_coop::pause_state.Sample(player==0,player==1);
         trial_coop::pause_state.Consume(true);trial_coop::pause_state.Enter();
         CHECK(trial_coop::PauseOwner()==int(player));
-        auto f=page(true);Publish(f);CHECK(controls_player==player&&controls_device==player);
-        change_device();CHECK(controls_player==player&&controls_device==player);
-        CHECK(shown(player?"Controller - Player 2":"Keyboard and mouse"));
-        if(player){
+        const bool pad=pair||player;
+        auto f=page(true);Publish(f);CHECK(controls_player==player&&controls_device==pad);
+        change_device();CHECK(controls_player==player&&controls_device==pad);
+        CHECK(shown(player?"Controller - Player 2":pair?"Controller - Player 1":"Keyboard and mouse"));
+        if(pad){
             Move(0,0);TrialFrontendPad(0,0,0,0,0);Settle();
             TrialFrontendPad(2,0,0,0,0);Settle();EmptyAction();
             TrialFrontendPad(0,0,0,0,0);Settle();

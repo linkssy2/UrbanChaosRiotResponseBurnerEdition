@@ -25,7 +25,7 @@ inline PauseState pause_state;
 inline int PauseOwner(){return Active()?pause_state.owner.load():-1;}
 inline void ResetPauseOwner(){pause_state.Reset();}
 inline bool PauseAllowsPlayer(unsigned player){const int owner=PauseOwner();return owner<0||int(player)==owner;}
-inline bool PauseBlocksKeyboard(){return PauseOwner()==1;}
+inline bool PauseBlocksKeyboard(){const int owner=PauseOwner();return owner>=0&&!Keyboard(owner);}
 // Win32 key/mouse/raw-input messages only; activation, size, paint and close
 // keep their normal handling even while the controller owns a paused menu.
 inline bool PauseBlocksMessage(uint32_t message){

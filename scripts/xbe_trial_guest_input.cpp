@@ -24,6 +24,7 @@ size_t g_xbox_total_ram=0x08000000;
 #include "hybrid_frontend_guest.h"
 #include "xbe_frontend.h"
 #include "xbe_coop_guest.h"
+#include "xbe_coop.h"
 static bool FrontendGuestOwns(uint32_t owner,uint32_t kind);
 #include "xbe_input_memory.h"
 #include "menu_pointer_guest.h"
@@ -41,7 +42,12 @@ extern void TrialMenuKeysReset();
 #include "xbe_graphics_menu_context.h"
 #include "xbe_frontend_guest.inc"
 #include "xbe_multiplayer_menu_guest.inc"
-static bool MouseObject(uint32_t object){return menu_pointer_readable(object,0x694)&&MEM32(object+0x368)==0;}
+static bool MouseObject(uint32_t object){
+    if(!menu_pointer_readable(object,0x694))return false;
+    const unsigned slot=MEM32(object+0x368);
+    if(!trial_coop::Active())return slot==0;
+    return trial_coop::Keyboard(slot)&&(!slot||object==TrialCoopPlayer(slot));
+}
 int TrialGuestHook(X86Context& ctx,uint8_t* base,unsigned op){
     regs=&ctx;ram=base;unsigned csr=_mm_getcsr();int result=0;
     switch(op){
@@ -56,7 +62,7 @@ int TrialGuestHook(X86Context& ctx,uint8_t* base,unsigned op){
     case 36:{
         spin_button=false;
         if(menu_pointer_readable(g_esi,0x80c)&&menu_pointer_readable(g_esp+8,8)&&
-           (MouseObject(g_esi)||g_esi==TrialCoopPlayer(1))){
+           (MEM32(g_esi+0x368)==0||g_esi==TrialCoopPlayer(1))){
             float x=0,y=0;const int sample=TrialSpinSample(&x,&y,MEM32(g_esi+0x368));
             if(sample){MEMF(g_esp+8)=x;MEMF(g_esp+12)=y;spin_button=sample==2;}
         }break;}
@@ -85,8 +91,8 @@ int TrialGuestHook(X86Context& ctx,uint8_t* base,unsigned op){
     case 26:{
         // D30BE receives EBX in ECX; BEF80 preserves that nonvolatile receiver.
         uint32_t object=g_ebx;
+        if(menu_pointer_readable(object,0x694)&&MEM32(object+0x368)==0)TrialGameplay();
         if(MouseObject(object)){
-            TrialGameplay();
             if(TrialMouseActive()){
                 long dx,dy;unsigned sensitivity;TrialMouseTake(&dx,&dy,&sensitivity);
                 float pitch=MEMF(object+0x688),yaw=MEMF(object+0x68c);

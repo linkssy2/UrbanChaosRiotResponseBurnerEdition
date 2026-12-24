@@ -170,6 +170,12 @@ int main(){
         Check(std::memcmp(&a,&b,sizeof a)==0);Check(std::memcmp(expected.data(),memory.data(),memory.size())==0);Check(events==publications&&changes==transitions);
     }
     Reset();Open();Check(MouseDelta(180,0));Check(GetSnapshot(0).selected==1);Input(0,false,true,true,0,0);Consume();Check(R32(P+0x500)==2);
+    Reset();trial_coop::Reset();
+    Check(trial_coop::Request(trial_coop::Character::TZero,trial_coop::Character::Avenger,trial_coop::Layout{0,-1}));
+    trial_coop::SetActive(true);Open(0,false);Open(1,true);
+    const int first_selection=GetSnapshot(0).selected;
+    Check(MouseDelta(180,0));Check(GetSnapshot(1).selected==1&&GetSnapshot(0).selected==first_selection);
+    Input(1,false,true,true,0,0);Consume(1);Check(R32(Q+0x500)==2);
     for(unsigned shield_gate:{0u,1u}){
         Reset();W32(P+0x4fc,0);W32(P+0x438,2);G<uint8_t>(P+0x498+0xf5)=uint8_t(shield_gate);
         auto shield_context=Context();GuestUpdate(shield_context,g_base);Queue(1);Consume();

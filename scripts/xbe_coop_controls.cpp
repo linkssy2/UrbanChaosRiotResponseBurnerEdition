@@ -25,7 +25,7 @@ bool Second(const uint8_t* base,uint32_t actor){
 }
 }
 unsigned TrialCoopControlValue(const uint8_t* base,uint32_t actor,unsigned setting,unsigned original){
-    return Second(base,actor)?trial_controls::SecondProfileValue(setting,original):original;
+    return !trial_coop::Keyboard(1)&&Second(base,actor)?trial_controls::SecondProfileValue(setting,original):original;
 }
 unsigned TrialCoopControlSlotValue(const uint8_t* base,unsigned slot,unsigned setting,unsigned original){
     return slot==1?TrialCoopControlValue(base,TrialCoopPlayer(1),setting,original):original;

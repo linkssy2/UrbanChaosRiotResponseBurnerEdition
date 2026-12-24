@@ -10,6 +10,8 @@
 #include <mutex>
 #include "cpu/x86_ops.h"
 #include "xbe_pc_prompts.h"
+#include "../common/xbe_coop.h"
+#include "../common/xbe_coop_pause.h"
 #define CHECK(x) do{if(!(x)){std::fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#x);std::exit(1);}}while(0)
 
 static std::recursive_mutex input_lock;
@@ -195,6 +197,29 @@ static void CoopSnapshotChecks(){
         CHECK(!TrialPromptSnapshot(2,p2,variant,2)&&!p2.held);
         CHECK(TrialPromptSnapshot(2,p1,variant,1)&&!p1.controller);
     }
+    // Both queued pad profiles survive a menu transition and incidental mouse activity.
+    CHECK(trial_coop::Request(trial_coop::Character::TZero,trial_coop::Character::TZero,true));
+    trial_coop::SetActive(true);
+    trial_controller::second_family=trial_controller::PS5;
+    trial_controls::second_controller.binding[0][0]=3;
+    for(bool mode:{false,true})for(bool menu:{false,true})for(unsigned variant=0;variant<4;++variant){
+        keyboard_mode=mode;menu_mode=menu;gameplay=!menu;
+        CHECK(TrialPromptSnapshot(1,p1,variant,1)&&p1.controller&&p1.bindings[0]==4);
+        CHECK(TrialPromptSnapshot(1,p2,variant,2)&&p2.controller&&p2.bindings[0]==3);
+        CHECK(p1.family==trial_controller::Xbox&&!std::strcmp(p1.labels[0],"Y"));
+        CHECK(p2.family==trial_controller::PS5&&!std::strcmp(p2.labels[0],"Square"));
+        CHECK(!TrialPromptSnapshot(2,p1,variant,1)&&!p1.held);
+        CHECK(!TrialPromptSnapshot(2,p2,variant,2)&&!p2.held);
+    }
+    trial_coop::Reset();
+    CHECK(trial_coop::Request(trial_coop::Character::TZero,trial_coop::Character::Avenger,trial_coop::Layout{1,-1}));
+    for(bool mode:{false,true}){
+        keyboard_mode=mode;
+        CHECK(TrialPromptSnapshot(1,p1,0,1)&&p1.controller&&p1.family==trial_controller::PS5&&p1.bindings[0]==4);
+        CHECK(TrialPromptSnapshot(1,p2,0,2)&&!p2.controller&&p2.bindings[0]=='R');
+        CHECK(TrialPromptSnapshot(1,p2,1,2)&&!p2.controller&&p2.bindings[0]=='F');
+    }
+    trial_coop::Reset();
     // The queued P2 HUD keeps its profile even if a menu opened before replay.
     gameplay=false;menu_mode=true;
     for(unsigned family=0;family<4;++family)for(unsigned source=0;source<=24;++source){
@@ -206,6 +231,7 @@ static void CoopSnapshotChecks(){
         CHECK(!std::strcmp(p2.labels[0],trial_controller::Label(source,family)));
     }
     CHECK(trial_controls::loads>0&&controller_bindings[0][0]==4);
+    trial_controller::second_family=trial_controller::Xbox;
     trial_controller::family=0;keyboard_mode=true;gameplay=true;menu_mode=false;controller_custom=0;
 }
 static void FamilyChecks(){
@@ -230,8 +256,11 @@ static void GateChecks(){
     constexpr uint32_t behavior=0x72000;
     // The original update executes before HUD drawing. It must use the
     // behavior's actual parent/input slot rather than a transient render scope.
-    for(unsigned scenario=0;scenario<12;++scenario)for(bool pc:{false,true}){
-        trial_coop::prompt_active=scenario!=0;keyboard_mode=pc;
+    for(unsigned scenario=0;scenario<15;++scenario)for(bool pc:{false,true}){
+        trial_coop::Reset();
+        if(scenario==12)CHECK(trial_coop::Request(trial_coop::Character::TZero,trial_coop::Character::TZero,true));
+        if(scenario>=13)CHECK(trial_coop::Request(trial_coop::Character::TZero,trial_coop::Character::Avenger,trial_coop::Layout{0,-1}));
+        trial_coop::SetActive(scenario!=0);keyboard_mode=pc;
         for(unsigned slot=0;slot<2;++slot){
             const uint32_t owner=prompt_players[slot];
             X86_MEM32(owner)=0x46fbe8;X86_MEM32(owner+0x54)=100+slot;
@@ -239,7 +268,7 @@ static void GateChecks(){
         }
         X86_MEM32(behavior)=0x46caa8;X86_MEM32(behavior+0x58)=100;
         X86_MEM32(behavior+0x5c)=0;X86_MEM32(behavior+0x98)=0;
-        if(scenario==2){X86_MEM32(behavior+0x58)=101;X86_MEM32(behavior+0x98)=1;}
+        if(scenario==2||scenario==13){X86_MEM32(behavior+0x58)=101;X86_MEM32(behavior+0x98)=1;}
         if(scenario==3)X86_MEM32(behavior)=0;
         if(scenario==4)X86_MEM32(behavior+0x5c)=1;
         if(scenario==5)X86_MEM32(behavior+0x58)=101;
@@ -249,7 +278,7 @@ static void GateChecks(){
         if(scenario==9)X86_MEM32(prompt_players[0]+0x5c)=1;
         if(scenario==10)X86_MEM32(prompt_players[0]+0x368)=1;
         if(scenario==11)X86_MEM32(behavior+0x58)=UINT32_MAX;
-        const bool keyboard_override=scenario==0?pc:scenario==1;
+        const bool keyboard_override=scenario==0?pc:scenario==1||scenario==13;
         for(unsigned available:{0u,1u,2u})for(uint32_t target:{UINT32_MAX,0u,42u}){
             X86Context ref{},got{};ref.esi=got.esi=behavior;ref.eax=got.eax=0xaabbccdd;
             ref.ebx=got.ebx=123;ref.edi=got.edi=456;ref.esp=got.esp=0x74000;
@@ -262,12 +291,12 @@ static void GateChecks(){
             CHECK((got.eax&255)==unsigned(available&&(target==UINT32_MAX||keyboard_override)));
             expected.eax=(expected.eax&0xffffff00u)|(got.eax&255);
             CHECK(std::memcmp(&got,&expected,sizeof(got))==0&&mem==before);
-            if(scenario==2)CHECK(std::memcmp(&ref,&got,sizeof(got))==0);
+            if(scenario==2||scenario==12)CHECK(std::memcmp(&ref,&got,sizeof(got))==0);
         }
     }
-    trial_coop::prompt_active=true;
+    trial_coop::Reset();trial_coop::SetActive(true);
     for(uint32_t address:{0u,0xfffffff0u}){X86Context c{};c.esi=address;CHECK(!TrialPromptOrdersKeyboard(c,base));}
-    trial_coop::prompt_active=false;keyboard_mode=true;
+    trial_coop::Reset();keyboard_mode=true;
 }
 static void ArtworkChecks(){
     auto source=Read(/* PATH_SOURCE */),reference=Read(/* PATH_PIXELS */);auto before=source;

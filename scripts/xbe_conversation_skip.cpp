@@ -28,9 +28,11 @@ void TrialConversationPublish(bool down,bool enabled){
 }
 
 bool TrialConversationQuery(X86Context& ctx,uint8_t* base){
+    // Both players use the original controller edge, regardless of pointer activity.
+    if(trial_coop::Active()&&trial_coop::TwoPads())return false;
     const unsigned player=TrialCoopInteractionPlayer(base,ctx.esi);
     const bool mixed=!trial_coop::Active()&&trial_controls::MixedInput();
-    if(player==2||(player!=1&&!xbox_KeyboardMode()&&!mixed)||!ConversationOwner(base,ctx.esi)||
+    if((player?!trial_coop::Keyboard(player-1):!xbox_KeyboardMode()&&!mixed)||!ConversationOwner(base,ctx.esi)||
        !TrialGuestReadable(ctx.esp,4))return false;
     const uint32_t caller=ConversationWord(base,ctx.esp);
     if((caller!=0x17c0d4&&caller!=0x17c26e&&caller!=0x17c315)||
@@ -73,7 +75,9 @@ void TrialReloadPublish(bool down,bool enabled){
 }
 void TrialReloadQuery(X86Context& ctx,uint8_t* base){
     // Only the original ManualReload query; automatic empty-magazine reload is unchanged.
-    const bool mixed=!trial_coop::Active()&&trial_controls::MixedInput();
-    if((xbox_KeyboardMode()||mixed)&&TrialGuestReadable(ctx.esi,0x36c)&&ConversationWord(base,ctx.esi+0x368)==0)
+    if(trial_coop::Active()&&trial_coop::TwoPads())return;
+    if(!TrialGuestReadable(ctx.esi,0x36c))return;
+    const unsigned slot=ConversationWord(base,ctx.esi+0x368);
+    if(trial_coop::Active()?trial_coop::Keyboard(slot):slot==0&&(xbox_KeyboardMode()||trial_controls::MixedInput()))
         X87_ST(0)=pressed_reload.load(std::memory_order_relaxed)?1.:0.;
 }

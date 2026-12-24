@@ -4,6 +4,7 @@
 #include "cpu/x86_ops.h"
 #include "kernel/memory.h"
 #include "xbe_input_memory.h"
+#include "xbe_coop.h"
 
 extern int TrialFirearmDirection();
 namespace trial_firearm_cycle {
@@ -18,7 +19,9 @@ struct Scope {
         if(!TrialGuestReadable(ctx.esp,8)||ctx.ecx<0x498)return;
         const uint32_t caller=Read(base,ctx.esp),player=ctx.ecx-0x498;
         if((caller!=0xC4DCD&&caller!=0xC4E03)||Read(base,ctx.esp+4)!=0||
-           !TrialGuestReadable(player,0x694)||Read(base,player+0x368)!=0||TrialFirearmDirection()!=-1)return;
+           !TrialGuestReadable(player,0x694)||TrialFirearmDirection()!=-1)return;
+        const unsigned slot=Read(base,player+0x368);
+        if(trial_coop::Active()?!trial_coop::Keyboard(slot):slot!=0)return;
         inventory=ctx.ecx;
     }
     ~Scope(){inventory=previous;}

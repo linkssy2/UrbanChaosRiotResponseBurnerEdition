@@ -6,8 +6,7 @@ struct X86Context;
 // The Orders update runs outside HUD rendering; qualify its behavior owner.
 bool TrialPromptOrdersKeyboard(const X86Context&,const uint8_t*);
 
-// Original HUD-layer ownership, not screen coordinates. 0 = automatic,
-// 1 = co-op keyboard/mouse player, 2 = co-op controller player.
+// The original HUD layer identifies the owner. 0 = automatic, 1 = P1, 2 = P2.
 struct TrialPromptPlayerScope {
     unsigned previous;
     TrialPromptPlayerScope();

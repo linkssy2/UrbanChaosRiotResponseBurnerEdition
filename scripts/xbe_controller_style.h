@@ -7,6 +7,8 @@ namespace trial_controller {
 enum Family : unsigned { Xbox, PS4, PS5, Nintendo };
 // SDL owns detection; rendering only reads this small, independent snapshot.
 inline std::atomic<unsigned> family{Xbox};
+inline std::atomic<unsigned> second_family{Xbox};
+inline unsigned FamilyFor(unsigned physical){return (physical==1?second_family:family).load();}
 inline const char* Label(unsigned source,unsigned style) {
     static const char* xbox[]={"Unbound","A","B","X","Y","RB","LB","LT","RT","Start","Back","LS click","RS click","D-pad Up","D-pad Down","D-pad Left","D-pad Right","LS Left","LS Right","LS Up","LS Down","RS Left","RS Right","RS Up","RS Down"};
     static const char* ps[]={"Unbound","Cross","Circle","Square","Triangle","R1","L1","L2","R2","Options","Share","L3","R3"};
@@ -18,8 +20,8 @@ inline const char* Label(unsigned source,unsigned style) {
     return ps[source];
 }
 inline const char* Label(unsigned source){return Label(source,family.load());}
-inline const char* CancelHint(){
-    switch(family.load()){
+inline const char* CancelHint(unsigned style=family.load()){
+    switch(style){
     case PS4:return "Release first. Escape or Options + Share cancels.";
     case PS5:return "Release first. Escape or Options + Create cancels.";
     case Nintendo:return "Release first. Escape or + and - cancels.";

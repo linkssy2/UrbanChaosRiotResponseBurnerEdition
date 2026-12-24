@@ -20,9 +20,13 @@ static float spin_x=0,spin_y=0;static uint64_t spin_tick=0;
 static int last_pad[4]{};
 static bool focused(){return focus;}static bool TrialGraphicsOpen(){return ui;}
 static int xbox_KeyboardMode(){return keyboard;}static uint64_t GetTickCount64(){return now;}
-namespace trial_coop {bool Active(){return coop;}}
+namespace trial_coop {
+bool pair=false,swapped=false;
+bool Active(){return coop;}
+bool Keyboard(unsigned player){return !pair&&player==unsigned(swapped);}
+}
 namespace trial_controls {
-unsigned SpinMode(unsigned p){return p?second_mode:mode;}
+unsigned SpinMode(unsigned p){return p&&!trial_coop::Keyboard(p)?second_mode:mode;}
 bool MixedInput(){return mixed_input;}
 bool SpinButtonDown(bool keys,int,unsigned p){return p?second_button:(keys?button:controller_button);}
 }
@@ -59,7 +63,7 @@ static void reset(){
     G<float>(0x44e548)=.9f;G<float>(0x4583dc)=12.566370964f;
     mode=0;keyboard=focus=gameplay=true;menu_mode=ui=button=blocked=false;pistol=true;
     spin_dx=spin_dy=0;spin_tick=0;spin_button_held[0]=spin_button_held[1]=true;spins=0;pad_x=pad_y=0;
-    coop=second_button=controller_button=mixed_input=false;second_mode=presentation=0;
+    trial_coop::pair=trial_coop::swapped=coop=second_button=controller_button=mixed_input=false;second_mode=presentation=0;
     wheel_blocked[0]=wheel_blocked[1]=false;
 }
 static void tick(){
@@ -117,6 +121,22 @@ static void CheckMixedInputSpin(){
     assert(TrialSpinSample(&x,&y,0)==2);
     assert(TrialSpinSample(&x,&y,1)==1);second_button=true;
     assert(TrialSpinSample(&x,&y,1)==2&&TrialSpinSample(&x,&y,1)==1);
+    reset();coop=trial_coop::pair=true;
+    assert(TrialSpinSample(&x,&y,0)==0&&TrialSpinSample(&x,&y,1)==0);
+    mode=second_mode=1;button=true;
+    assert(TrialSpinSample(&x,&y,0)==1&&TrialSpinSample(&x,&y,1)==1);
+    controller_button=true;
+    assert(TrialSpinSample(&x,&y,0)==2&&TrialSpinSample(&x,&y,1)==1);
+    second_button=true;
+    assert(TrialSpinSample(&x,&y,0)==1&&TrialSpinSample(&x,&y,1)==2);
+    reset();coop=trial_coop::swapped=true;spin_dx=3;spin_dy=-4;
+    assert(TrialSpinSample(&x,&y,0)==0&&spin_dx==3&&spin_dy==-4);
+    assert(TrialSpinSample(&x,&y,1)==1&&!spin_dx&&!spin_dy&&std::abs(x-.6f)<1e-6f);
+    mode=1;button=true;
+    assert(TrialSpinSample(&x,&y,0)==1&&TrialSpinSample(&x,&y,1)==2);
+    controller_button=true;
+    assert(TrialSpinSample(&x,&y,0)==2&&TrialSpinSample(&x,&y,1)==1);
+    reset();
     std::puts("mixed-input spin: both gestures/bindings, ownership, hold edges, mouse expiry, gates and co-op isolation passed");
 }
 static void CheckWeaponWheelSpin(){

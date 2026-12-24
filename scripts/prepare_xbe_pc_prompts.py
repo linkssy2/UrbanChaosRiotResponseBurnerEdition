@@ -20,13 +20,16 @@ INPUT=r'''
 // A renderer read must never consume or advance the original command gesture.
 bool TrialPromptSnapshot(unsigned id,TrialPromptInput& out,unsigned variant,unsigned player){
     std::lock_guard guard(input_lock);out={};
-    const bool second=player==2;
-    if(second||(player!=1&&!xbox_KeyboardMode())){
+    const bool second=player==2,owned=player==1||second;
+    // Queued HUD records keep their owner's bindings even after a menu opens.
+    const bool pad_hud=owned&&!trial_coop::Keyboard(player-1);
+    if(pad_hud||(!owned&&!xbox_KeyboardMode())){
         if(id!=1)return false;
         controller_init();
-        out.family=trial_controller::family.load();
+        const int owner=pad_hud?int(player)-1:trial_coop::PauseOwner();
+        out.family=trial_controller::FamilyFor(owner>=0?trial_coop::Port(owner):trial_coop::LeadPad());
         if(second)trial_controls::LoadSecond();
-        const bool remap=second||(gameplay&&!menu_mode&&InterlockedCompareExchange(&controller_custom,0,0));
+        const bool remap=pad_hud||(gameplay&&!menu_mode&&InterlockedCompareExchange(&controller_custom,0,0));
         if(!out.family&&!remap)return false;
         bool changed=out.family!=0;out.controller=true;
         for(unsigned action=0;action<12;++action){
@@ -171,12 +174,12 @@ def prepare_input(input_source):
     input_source=input_source[:at]+INPUT+'\n'+input_source[at:]
     old='    if(pad.buttons||std::abs(int(pad.rx))>8689||std::abs(int(pad.ry))>8689)InterlockedExchange(&keyboard_mode,0);'
     input_source=once(input_source,old,'')
-    input_source=once(input_source,'    if(port==0)pad.connected=true;',
-        '''    if(port==0)pad.connected=true;
+    input_source=once(input_source,'    if(keyboard_port)pad.connected=true;',
+        '''    if(keyboard_port)pad.connected=true;
     if(port==0){
         static uc_pc_prompts::MenuControllerActivity menu_activity;
         const bool used=menu_activity.Sample(controller_connected&&focused(),pad);
-        if(controller_connected&&focused()&&!TrialCoopMenuOpen()&&
+        if(controller_connected&&focused()&&!TrialCoopMenuOpen()&&!(trial_coop::Active()&&trial_coop::Keyboard(1))&&
            ((menu_mode||TrialGraphicsOpen())?used:uc_pc_prompts::ControllerActive(pad))&&
            InterlockedExchange(&keyboard_mode,0)){
             click_pending=false;menu_right_pending=false;menu_key_taps.Clear();

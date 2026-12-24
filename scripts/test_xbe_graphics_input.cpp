@@ -60,13 +60,13 @@ void TrialConversationPublish(bool down,bool enabled){conversation_down=down;con
 bool focused(){return test_focused;}
 bool TrialGraphicsOpen(){return test_open;}
 void TrialFrontendPad(uint32_t,uint8_t,uint8_t,int16_t,int16_t){}
-bool menu_pad_connected=false;unsigned menu_pad_buttons=0,menu_pad_calls=0;
+bool menu_pad_connected=false;unsigned menu_pad_buttons=0,menu_pad_calls=0,menu_pad_port=0;
 bool coop_menu_open=false;
 bool objectives_down=false;
 void TrialFrontendObjectivesInput(bool down){objectives_down=down;}
 bool TrialCoopMenuOpen(){return coop_menu_open;}
-void TrialCoopMenuPad(bool connected,uint32_t buttons,uint8_t,uint8_t,int16_t,int16_t){
-    menu_pad_connected=connected;menu_pad_buttons=buttons;++menu_pad_calls;
+void TrialCoopMenuPad(bool connected,uint32_t buttons,uint8_t,uint8_t,int16_t,int16_t,unsigned port){
+    menu_pad_port=port;menu_pad_connected=connected;menu_pad_buttons=buttons;++menu_pad_calls;
 }
 SHORT TestAsyncKeyState(int key){if(key>0&&key<256){++key_queries[key];return physical_keys[key]?SHORT(0x8000):0;}return 0;}
 // GENERATED_KEY_DOWN
@@ -121,6 +121,7 @@ static uint8_t mouse_guest[0x12000]{};
 static double zoom_scale=1;
 static double TrialAimZoomScale(const uint8_t*,uint32_t){return zoom_scale;}
 static bool menu_pointer_readable(uint32_t at,uint32_t bytes){return at>=0x10000&&at<=sizeof mouse_guest&&bytes<=sizeof mouse_guest-at;}
+static uint32_t TrialCoopPlayer(unsigned slot){return slot==1&&trial_coop::Active()?0x11000:0;}
 #define MEM32(a) (*reinterpret_cast<uint32_t*>(mouse_guest+uint32_t(a)))
 #define MEMF(a) (*reinterpret_cast<float*>(mouse_guest+uint32_t(a)))
 using std::isfinite;
@@ -474,6 +475,81 @@ static void CheckMouseLook(){
     zoom_scale=1;mouse_invert=0;trial_coop::Reset();order_held=false;order_x=order_y=spin_dx=spin_dy=0;ReleaseAll();
     gameplay=false;menu_mode=true;captured=false;
 }
+static void CheckManualDevices(){
+    using namespace trial_controls;
+    constexpr uint32_t first=0x10000,second=0x11000;
+    trial_coop::Reset();trial_coop::ResetPauseOwner();ReleaseAll();
+    gameplay=captured=true;menu_mode=false;intro_gate={};test_presentation=1;
+    keyboard_defaults(&keyboard_config);controller_defaults(&controller_config);
+    controller_config.stick_deadzone[1]=0;controller_publish();
+    health_binding[0][0][0]='H';scope_zoom[0][0][0]='N';wheel_binding[0][0][0]=VK_TAB;
+    health_loaded[0]=aim_loaded[0]=wheel_loaded[0]=true;
+    zoom_sensitivity[0]=75;zoom_sensitivity[1]=120;aim_loaded[1]=true;
+    const auto start=[](trial_coop::Layout devices){
+        trial_coop::Reset();trial_coop::ResetPauseOwner();ReleaseAll();
+        assert(trial_coop::Request(trial_coop::Character::TZero,trial_coop::Character::Avenger,devices));
+        trial_coop::SetActive(true);TrialGraphicsInputChanged();ReleaseAll();
+    };
+    for(int port:{0,1}){
+        start({port,-1});
+        assert(!Poll(0).connected&&Poll(1).connected&&ZoomSensitivity(1)==75);
+        auto pad=Controller(4);pad.rx=21200;pad.analog[6]=147;
+        for(int key:{int('W'),int('F'),int('R'),int('N'),int('H'),VK_LBUTTON,VK_RBUTTON})physical_keys[key]=true;
+        xbox_KeyboardConsumeMouseClick(0);TrialInputPublish();
+        assert(conversation_down&&conversation_enabled&&reload_down&&reload_enabled);
+        const auto a=Poll(0,pad);RegisterControllerAxes(0x20000);
+        const auto b=Poll(1);
+        assert(a.lx==30000&&!a.ly&&a.rx==21200&&!a.analog[0]&&!a.analog[7]&&a.analog[6]==147);
+        assert(!b.lx&&b.ly==32767&&!b.rx&&b.analog[0]==255&&b.analog[7]==255&&(b.buttons&128));
+        assert(!aim_cycle[0]&&aim_cycle[1]&&!health_down[0]&&health_down[1]&&drag_allowed[1]);
+        float response=0;assert(NativeControllerResponse(0x20008,.4f,1.f/.45f,response)&&response>0);
+        ReleaseAll();dx=dy=spin_dx=spin_dy=0;order_held=false;
+        std::memset(mouse_guest,0,sizeof mouse_guest);
+        MEM32(second+0x368)=1;MEMF(first+0x37c)=MEMF(second+0x37c)=1.5f;
+        RAWINPUT raw{};raw.header.dwType=RIM_TYPEMOUSE;
+        raw.data.mouse.lLastX=100;raw.data.mouse.lLastY=50;
+        mouse_invert=0;mouse_sensitivity=400;zoom_scale=1;
+        TestMouseMessage(WM_INPUT,reinterpret_cast<intptr_t>(&raw));
+        Poll(0,pad);TestGuestMouse(first);
+        assert(dx==100&&dy==50&&!MEMF(first+0x688)&&!MEMF(first+0x68c));
+        TestGuestMouse(second);
+        assert(!dx&&!dy&&std::abs(MEMF(second+0x688)+.05f)<.000001f&&std::abs(MEMF(second+0x68c)+.1f)<.000001f);
+        // A mouse press carried through the end of a movie belongs to P2.
+        // P1 can still move while P2 releases the skip button.
+        TrialIntroMovie(77,5,true,true);physical_keys[VK_LBUTTON]=true;
+        Poll(0);intro_gate.Close(77);assert(intro_gate.consumed[5]);
+        assert(Poll(0,pad).lx==30000&&Neutral(Poll(1)));
+        ReleaseAll();physical_keys[VK_LBUTTON]=true;assert(Poll(1).analog[7]==255);ReleaseAll();
+        physical_keys[VK_TAB]=true;Poll(0,pad);Poll(1);
+        assert(!wheel_inputs[0].down&&wheel_inputs[1].down&&wheel_inputs[1].keyboard&&wheel_inputs[1].allowed);
+        ReleaseAll();
+        // P1 controller activity cannot consume the second player's quick tap.
+        menu_key_taps.Event('W',true,false,true);menu_key_taps.Event('W',false,false,true);
+        TrialMenuKeysBegin();assert(!Poll(0,pad).ly);assert(Poll(1).ly==32767);TrialMenuKeysEnd();
+        TrialMenuKeysBegin();assert(!Poll(1).ly);TrialMenuKeysEnd();
+        test_presentation=2;physical_keys['W']=physical_keys[VK_LBUTTON]=physical_keys[VK_ESCAPE]=true;
+        assert(Neutral(Poll(0)));auto cinematic=Poll(1);assert(cinematic.buttons==16&&!cinematic.ly&&!cinematic.analog[7]);
+        test_presentation=1;ReleaseAll();
+        physical_keys[VK_ESCAPE]=true;assert(!(Poll(0,pad).buttons&16)&&(Poll(1).buttons&16));ReleaseAll();
+        trial_coop::pause_state.Sample(false,false);trial_coop::pause_state.Sample(false,true);
+        trial_coop::pause_state.Consume(true);trial_coop::pause_state.Enter();menu_mode=true;ReleaseAll();
+        assert(xbox_KeyboardMode()&&!trial_coop::PauseBlocksKeyboard());
+        physical_keys[VK_RETURN]=true;
+        assert(Neutral(Poll(0,pad))&&Poll(1).analog[0]==255&&menu_pad_port==1);
+        ReleaseAll();test_open=true;Poll(0,pad);BeginCapture(0);
+        ControlsCaptureMessage(WM_KEYDOWN,'Q');ControlsCaptureMessage(WM_KEYUP,'Q');
+        assert(TakeCapture()=='Q');
+        trial_coop::ResetPauseOwner();menu_mode=false;ReleaseAll();
+    }
+    // When both pads are selected the keyboard must never contribute gameplay.
+    start({1,0});
+    for(int key:{int('W'),int('F'),int('R'),int('H'),VK_LBUTTON,VK_RBUTTON,VK_ESCAPE})physical_keys[key]=true;
+    input::Pad pad;pad.connected=true;TrialInputPublish();
+    assert(Neutral(Poll(0,pad))&&Neutral(Poll(1,pad))&&!TrialMouseActive());
+    assert(!conversation_enabled&&!reload_enabled&&!health_down[0]&&!health_down[1]);
+    trial_coop::Reset();ReleaseAll();
+    std::puts("Manual co-op devices: P2 keyboard and mouse, P1 stick, pause, capture, gestures, taps and dual-pad isolation passed");
+}
 #undef MEM32
 #undef MEMF
 static void CheckNativeMenuY(){
@@ -482,6 +558,13 @@ static void CheckNativeMenuY(){
     trial_coop::Reset();ReleaseAll();gameplay=false;menu_mode=true;captured=false;
     InterlockedExchange(&keyboard_mode,0);
     input::Pad raw;raw.connected=true;
+    coop_menu_open=true;test_open=true;
+    for(unsigned port=0;port<2;++port)for(unsigned pressure:{0u,30u,31u,255u}){
+        raw.analog[2]=uint8_t(pressure);const auto calls=menu_pad_calls;
+        assert(Neutral(Poll(port,raw))&&menu_pad_calls==calls+1&&menu_pad_port==port);
+        assert(bool(menu_pad_buttons&0x100)==(pressure>30));
+    }
+    coop_menu_open=test_open=false;raw.analog[2]=0;
     for(unsigned pressure:{0u,30u,171u,255u}){
         raw.analog[3]=uint8_t(pressure);
         const auto calls=menu_pad_calls;
@@ -786,9 +869,10 @@ int main(){
     test_open=true;coop_menu_open=true;xbox_KeyboardNoteInput();
     Poll(0);assert(!menu_pad_connected&&xbox_KeyboardMode());
     Poll(0,Controller(0));assert(menu_pad_connected&&menu_pad_buttons==1&&xbox_KeyboardMode());
-    const auto menu_calls=menu_pad_calls;Poll(1,Controller(2));assert(menu_pad_calls==menu_calls);
+    const auto menu_calls=menu_pad_calls;Poll(1,Controller(2));assert(menu_pad_calls==menu_calls+1&&menu_pad_port==1);
     assert(Neutral(Poll(0,Controller(8)))&&xbox_KeyboardMode());
     coop_menu_open=false;
+    Poll(1);assert(menu_pad_calls==menu_calls+2&&menu_pad_port==0);
     // Unbound, unflagged keys require no physical polling in the release guard.
     // Held transition keys remain blocked until a real release, even without focus.
     ReleaseAll();test_open=true;
@@ -925,6 +1009,12 @@ int main(){
     trial_controls::BeginCapture(1,1);Poll(0,idle);Poll(1,Controller(2));
     assert(trial_controls::CaptureWaiting(1)&&!trial_controls::TakeCapture(1));
     Poll(0);assert(!trial_controls::CaptureWaiting(1)); // Physical controller disconnected.
+    Poll(0,idle);Poll(1,idle);
+    trial_controls::BeginCapture(1,1);Poll(1,idle);Poll(0,Controller(2));
+    assert(trial_controls::CaptureWaiting(1)&&!trial_controls::TakeCapture(1));
+    Poll(1,Controller(3));assert(trial_controls::TakeCapture(1)==8);
+    trial_controls::BeginCapture(1,1);Poll(1,idle);Poll(1);
+    assert(!trial_controls::CaptureWaiting(1)); // Do not transfer capture on unplug.
     trial_controls::CancelCapture(2);
     ReleaseAll();
     // Shared in-game cinematics retain P1's original camera controls, block P2
@@ -1223,6 +1313,18 @@ int main(){
     test_focused=false;Poll(0);Poll(1,second);assert(!aim_allowed[0]&&!aim_allowed[1]);test_focused=true;
     TrialGraphicsInputChanged();assert(!aim_cycle[0]&&!aim_cycle[1]&&!aim_allowed[0]&&!aim_allowed[1]);
     trial_coop::Reset();order_buttons=0;ReleaseAll();
+    assert(trial_coop::Request(trial_coop::Character::TZero,trial_coop::Character::TZero,true));
+    trial_coop::SetActive(true);gameplay=true;menu_mode=false;captured=false;
+    controller_defaults(&controller_config);controller_defaults(&trial_controls::second_controller);
+    input::Pad primary{};primary.connected=true;primary.lx=23000;primary.rx=-26000;primary.analog[7]=201;
+    input::Pad partner{};partner.connected=true;partner.lx=-22000;partner.rx=28000;partner.analog[6]=155;
+    for(unsigned i=0;i<3;++i){
+        const auto a=Poll(0,primary),b=Poll(1,partner);
+        assert(a.lx==23000&&a.rx==-26000&&a.analog[7]==201&&!a.analog[6]);
+        assert(b.lx==-22000&&b.rx==28000&&b.analog[6]==155&&!b.analog[7]);
+        assert(!xbox_KeyboardMode());
+    }
+    trial_coop::Reset();ReleaseAll();
     for(unsigned player=0;player<2;++player){
         ReleaseAll();trial_coop::SetActive(true);trial_coop::ResetPauseOwner();
         trial_coop::pause_state.Sample(false,false);trial_coop::pause_state.Sample(player==0,player==1);
@@ -1245,6 +1347,20 @@ int main(){
         test_open=true;assert(Neutral(Poll(0))&&Neutral(Poll(1,controller)));
         trial_coop::ResetPauseOwner();ReleaseAll();assert(!trial_coop::PauseBlocksKeyboard()&&xbox_KeyboardMode());
         trial_coop::Reset();
+    }
+    for(unsigned player=0;player<2;++player){
+        ReleaseAll();trial_coop::ResetPauseOwner();
+        assert(trial_coop::Request(trial_coop::Character::TZero,trial_coop::Character::TZero,true));
+        trial_coop::SetActive(true);
+        trial_coop::pause_state.Sample(false,false);trial_coop::pause_state.Sample(player==0,player==1);
+        trial_coop::pause_state.Consume(true);trial_coop::pause_state.Enter();
+        xbox_KeyboardNoteInput();assert(!xbox_KeyboardMode()&&trial_coop::PauseBlocksKeyboard());
+        menu_mode=true;gameplay=true;captured=false;Poll(0);Poll(1);
+        input::Pad controller;controller.connected=true;controller.analog[0]=255;controller.ly=25000;
+        physical_keys[VK_RETURN]=true;
+        assert(Neutral(Poll(1-player,controller))&&!Neutral(Poll(player,controller)));
+        assert(menu_pad_port==player&&menu_pad_connected&&!keyboard_key_down(VK_RETURN));
+        trial_coop::ResetPauseOwner();trial_coop::Reset();ReleaseAll();
     }
     CheckControllerDeadzones();
     CheckControllerKeyboardIsolation();
@@ -1269,4 +1385,5 @@ int main(){
     {input::Pad p{};p.connected=true;p.buttons=16;Poll(0,p);assert(objectives_down);}
     Poll(0);assert(!objectives_down);
     test_open=false;
+    CheckManualDevices();
 }

@@ -151,7 +151,9 @@ void Input(unsigned slot,bool down,bool allowed,bool keyboard,float x,float y,Ki
 }
 bool MouseDelta(float dx,float dy){
     PreserveFp fp;
-    std::lock_guard<std::mutex> lock(mutex);auto& p=players[0];Expire(p);
+    const int slot=trial_coop::Active()?trial_coop::KeyboardPlayer():0;
+    if(slot<0)return false;
+    std::lock_guard<std::mutex> lock(mutex);auto& p=players[slot];Expire(p);
     if(!p.view.open||!p.keyboard)return p.command.pending||p.release_publications;
     Point(p,p.view.x+dx/180.f,p.view.y+dy/180.f);return true;
 }

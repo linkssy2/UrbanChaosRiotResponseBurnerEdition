@@ -179,6 +179,35 @@ int main(){
         assert(trial_coop::PhysicalPort(port,false)==(port>=0&&port<4?port:-1));
         assert(trial_coop::PhysicalPort(port,true)==(port==1?0:-1));
     }
+    trial_coop::Reset();
+    assert(trial_coop::Request(trial_coop::Character::TZero,trial_coop::Character::TZero,true));
+    for(int port=-2;port<6;++port)
+        assert(trial_coop::PhysicalPort(port,true)==(port>=0&&port<2?port:-1));
+    Seed();trial_coop::SetActive(true);Map(true);
+    assert(Query(0)==.25f&&Query(1)==-.75f);
+    trial_coop::SetActive(false);Map(true);assert(trial_coop::TwoPads()&&Query(1)==0);
+    trial_coop::SetActive(true);Map(true);assert(Query(1)==-.75f);
+    trial_coop::Reset();assert(!trial_coop::TwoPads());
+    using trial_coop::Character;
+    for(int a=-2;a<=2;++a)for(int b=-2;b<=2;++b){
+        const bool valid=a>=-1&&b>=-1&&a<=1&&b<=1&&a!=b;
+        assert(trial_coop::Request(Character::TZero,Character::Avenger,trial_coop::Layout{a,b})==valid);
+        assert(trial_coop::Requested()==valid);
+        if(!valid)continue;
+        const int lead=a<0?b:a;
+        assert(trial_coop::PhysicalPort(0,false)==lead&&trial_coop::PhysicalPort(1,false)==1-lead);
+        trial_coop::SetActive(true);
+        for(unsigned player:{0u,1u}){
+            const int p=player?b:a;
+            assert(trial_coop::PhysicalPort(player,true)==p&&trial_coop::Keyboard(player)==(p==-1));
+            trial_coop::ResetPauseOwner();trial_coop::pause_state.Sample(false,false);
+            trial_coop::pause_state.Sample(!player,player);trial_coop::pause_state.Consume(true);trial_coop::pause_state.Enter();
+            assert(trial_coop::PauseBlocksKeyboard()==(p>=0));
+            assert(trial_coop::PauseBlocksMessage(0x100)==(p>=0));
+        }
+        trial_coop::ResetPauseOwner();trial_coop::Reset();
+        assert(trial_coop::PhysicalPort(0,false)==0&&trial_coop::PhysicalPort(1,false)==1);
+    }
     Seed();Map(false);static auto original_mapping=memory;
     assert(Query(0)==.25f&&Query(1)==0); // Original locked profile excludes player 2.
     static auto original_queries=memory;

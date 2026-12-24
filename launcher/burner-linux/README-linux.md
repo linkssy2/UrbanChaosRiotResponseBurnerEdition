@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.5.2
+# Urban Chaos: Riot Response - Burner Edition 0.5.3
 ## Experimental Linux / Proton Package
 
 RecompLauncher can run the bundled Windows setup/play entry point through its
@@ -7,12 +7,20 @@ graphics settings and saves. Data is kept in `recompdata/GameData` under that
 installation, separate from standalone launcher data. This integration has
 automated checks; live RecompLauncher/Proton gameplay remains unverified.
 
-This runs the same Windows x64 game through Proton; this is not a native port.
-Windows and Linux/Proton use the same runtime, installation recipes and optional
-HD texture pack. These setup changes have automated checks; live Linux testing
-of this build remains pending.
+Linux runs the Windows x64 game through Proton. Both packages use the same
+runtime, installation recipes and optional HD texture pack.
 
-## What's new in 0.5.2
+## What's new in 0.5.3
+
+Local split-screen co-op now supports two controllers. With one controller,
+either player can use it. Open **Co-op** and change **Input device** under
+either character. Press **F1** for Player 1 or **F2** for Player 2.
+
+In a Proton test under WSL with software rendering, very low frame rates
+caused some short trigger taps to go unregistered. Hold the trigger a little
+longer if that happens. Physical Steam Deck testing is still pending.
+
+## Included in 0.5.2
 
 Install [custom translations](#custom-game-translations) in their own folders.
 Select a pack in Setup or **Options > Language**. You can also use the Linux
@@ -32,7 +40,7 @@ See the [shared release guide](README.md#this-update) for details.
 
 ## Updating
 
-From 0.5.1, 0.5 or 0.4.3, check once for **0.5.2**. From 0.3.1 through 0.4.2,
+From 0.5.2, 0.5.1, 0.5 or 0.4.3, check once for **0.5.3**. From 0.3.1 through 0.4.2,
 install the **0.4.3 launcher compatibility update** first, then reopen
 the launcher and check again. From 0.3, start with 0.3.1.
 For a new installation, download the current package directly.
@@ -338,9 +346,25 @@ remove the PS2 ISO after successful voice import. Original Xbox files, other
 languages and saves stay intact. No original recordings are included here.
 
 ## Single-Player And Co-Op
-Use the same play command for both modes; choose Single player or Co-op from
-the main menu. Co-op uses keyboard/mouse for Player 1 and a controller for
-Player 2. Both players pause together and edit their own Controls and FOV.
+Connect one or two controllers and choose **Co-op** on the main menu.
+Player 1 uses the upper view and Player 2 uses the lower view.
+
+1. Check **Input device** under each character. With one controller, Player 1
+   starts on keyboard and mouse and Player 2 on Controller 1. With two controllers,
+   each player starts on the matching controller.
+2. Click the device name or arrows, or scroll over the row. **F1** changes Player 1's
+   device and **F2** changes Player 2's. Press **X** on an assigned controller
+   to change its player's device. Choosing the other player's device swaps
+   assignments. Any change clears both Ready selections.
+3. Choose a character with the arrow keys, D-pad or left stick. Each player
+   presses **Enter** or **A** to ready up. Player 1 presses **Enter** or **A**
+   again to continue. You can also click **Ready** for each player, then **Continue**.
+
+To give Player 1 the only controller, press **F1** once. Player 2 takes
+the keyboard and mouse, using the same keyboard bindings.
+
+Controller assignments stay fixed until you return to character select.
+Both players pause together and edit their own Controls and FOV.
 Controller users double-tap D-pad Down to heal themselves, or hold it while
 facing a nearby injured/downed partner to heal or revive them. Keyboard/mouse
 uses Use health pack for self-healing and the separate Heal Partner binding

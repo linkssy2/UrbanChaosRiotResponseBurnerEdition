@@ -99,7 +99,8 @@ bool NativeControllerResponse(uint32_t source,float minimum,float gain,float& va
         const uint32_t offset=source-controller_axes[port];
         if(!controller_axes[port]||offset>=16||(offset&3)||!(controller_axis_mask[port]&(1u<<(offset/4))))continue;
         // Recheck handoff at consumption; mixed input keeps only sampled pad-owned axes.
-        if(!port&&InterlockedCompareExchange(&keyboard_mode,0,0)&&(!MixedInput()||trial_coop::Active()))return false;
+        if(!port&&InterlockedCompareExchange(&keyboard_mode,0,0)&&
+           (trial_coop::Active()?trial_coop::Keyboard(0):!MixedInput()))return false;
         if(port){LoadSecond();return controller_axis_response(controller_original[port],second_controller,offset/4,minimum,gain,value);}
         controller_init();AcquireSRWLockShared(&controller_lock);
         const bool applied=controller_axis_response(controller_original[port],controller_config,offset/4,minimum,gain,value);
@@ -166,8 +167,13 @@ static void LoadHealth(unsigned player){
         health_binding[player][device][slot]=(device?value<=24:keyboard_valid(value))?value:0;
     }
 }
+// The keyboard has one saved profile regardless of which view is using it.
+static unsigned SettingsPlayer(unsigned player){
+    return player==1&&trial_coop::Active()&&trial_coop::Keyboard(1)?0:player;
+}
 unsigned SpinMode(unsigned player){
     if(player>1)return 0;
+    player=SettingsPlayer(player);
     std::lock_guard guard(input_lock);
     if(player){LoadSecond();return second_spin_mode;}
     LoadSpin();return spin_mode;
@@ -189,10 +195,12 @@ static void LoadAim(unsigned player){
 }
 unsigned AimMode(unsigned player){
     if(player>1)return 0;
+    player=SettingsPlayer(player);
     std::lock_guard guard(input_lock);LoadAim(player);return aim_mode[player];
 }
 unsigned ZoomSensitivity(unsigned player){
     if(player>1)return 100;
+    player=SettingsPlayer(player);
     std::lock_guard guard(input_lock);LoadAim(player);return zoom_sensitivity[player];
 }
 static void LoadPartner(){
@@ -462,10 +470,12 @@ bool ScopeZoomDown(bool keyboard,const input::Pad& p,unsigned player,bool mouse_
 }
 unsigned WalkMode(unsigned player){
     if(player>1)return 0;
+    player=SettingsPlayer(player);
     std::lock_guard guard(input_lock);LoadActions(player);return walk_mode[player];
 }
 unsigned MovementInertia(unsigned player){
     if(player>1)return 1;
+    player=SettingsPlayer(player);
     std::lock_guard guard(input_lock);LoadActions(player);return movement_inertia[player];
 }
 unsigned MixedInput(){

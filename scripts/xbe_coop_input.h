@@ -1,9 +1,13 @@
 #pragma once
 #include <cstdint>
+#include "xbe_coop.h"
 
 namespace trial_coop {
-constexpr int PhysicalPort(int logical,bool active){
-    return logical<0||logical>=4?-1:active?(logical==1?0:-1):logical;
+inline int PhysicalPort(int logical,bool active){
+    if(logical<0||logical>=4)return -1;
+    // The original campaign picker listens on the first logical port.
+    if(!active)return logical<2&&Requested()&&LeadPad()==1?1-logical:logical;
+    return logical<2?Port(logical):-1;
 }
 struct InputMapping {
     uint32_t owner=0;

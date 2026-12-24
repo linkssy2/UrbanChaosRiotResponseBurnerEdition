@@ -1,6 +1,6 @@
-# Burner Edition 0.5.2 source snapshot
+# Burner Edition 0.5.3 source snapshot
 
-This tag includes the maintained source for the 0.5.2 Windows and Linux/Proton
+This tag includes the maintained source for the 0.5.3 Windows and Linux/Proton
 packages. Both use the same Windows game executable.
 
 The source tree excludes original game files, prototype disc images, personal

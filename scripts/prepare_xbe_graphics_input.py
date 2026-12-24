@@ -30,8 +30,7 @@ def prepare(source, area):
     raw_start = source.index('    if(msg==WM_INPUT){')
     raw_end = source.index('\n    return false;', raw_start)
     guest = Path(__file__).with_name('xbe_trial_guest_input.cpp').read_text()
-    mouse_object = re.search(r'static bool MouseObject\([^\n]+\}', guest)
-    assert mouse_object
+    mouse_object = function(guest,'MouseObject','static bool ')
     look_start = guest.index('    case 26:{')
     look_end = guest.index('    case 27:', look_start)
     for marker, code in (
@@ -59,7 +58,7 @@ def prepare(source, area):
             re.search(r'void xbox_KeyboardWheel\(int delta\)[^\n]+', source)[0],
             'static void TestMouseMessage(uint32_t msg,intptr_t lp){\n' + source[raw_start:raw_end] + '\n}',
         ))),
-        ('// GENERATED_MOUSE_OWNER', mouse_object[0]),
+        ('// GENERATED_MOUSE_OWNER', mouse_object),
         ('// GENERATED_MOUSE_GUEST', guest[look_start:look_end]),
     ):
         assert fixture.count(marker) == 1, marker

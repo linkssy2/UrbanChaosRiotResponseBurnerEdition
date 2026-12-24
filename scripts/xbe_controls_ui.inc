@@ -104,8 +104,15 @@ void ControlsReadDraft(){
 }
 void ControlsOpen(int player){
     ControlsCancelCapture();
-    if(player>=0){controls_player=unsigned(player);controls_device=player?1u:0u;}
+    if(player>=0){
+        controls_device=trial_coop::Keyboard(player)?0u:1u;
+        // The keyboard profile follows its device, including in the lower view.
+        controls_player=controls_device?unsigned(player):0u;
+    }
     ControlsReadDraft();
+}
+unsigned ControlsFamily(){
+    return trial_controller::FamilyFor(trial_coop::Active()?trial_coop::Port(controls_player):0);
 }
 bool ControlsDirty(){const auto live=trial_controls::Snapshot(controls_player);std::lock_guard lock(context_lock);return std::memcmp(&controls_draft,&live,sizeof(live))!=0||std::memcmp(profile_draft,controls_player?live.native_profile:profile_live,sizeof(profile_draft))!=0;}
 bool ControlsApply(){
@@ -199,7 +206,7 @@ void ControlsDescription(MenuCanvas& canvas,const char* text){
 }
 void ControlsUi(const ImGuiViewport* view,bool paused){
     BeginMenu("Burner controls",view);MenuCanvas canvas(view);
-    canvas.SettingsFrame(paused,settings_pause_player<0?"CONTROLS":controls_player?"CONTROLS - PLAYER 2":"CONTROLS - PLAYER 1");
+    canvas.SettingsFrame(paused,settings_pause_player<0?"CONTROLS":settings_pause_player?"CONTROLS - PLAYER 2":"CONTROLS - PLAYER 1");
     static unsigned focus=0,confirmation=0;static TrialFrontendReleaseGate gate;
     const bool ready=gate.Accept(navigation_generation.load(),UiHeld());
     const unsigned events=frontend_events.exchange(0);
@@ -232,7 +239,7 @@ void ControlsUi(const ImGuiViewport* view,bool paused){
     }else if(controls_capture_action>=0){
         canvas.Center(ControlsName(controls_capture_action),40,133,560,23,white,true);
         canvas.Center(ControlsWeaponWheel(unsigned(controls_capture_action))?(controls_device?"Press a controller button":"Press a key or mouse button"):(controls_device?"Press a controller button or move a stick":"Press a key, mouse button or mouse wheel"),40,188,560,16,white);
-        canvas.Center(trial_controller::CancelHint(),50,219,540,12,muted);
+        canvas.Center(trial_controller::CancelHint(ControlsFamily()),50,219,540,12,muted);
         // Act on mouse-down here, before consuming a captured left click. This
         // keeps the visible Cancel/Clear targets usable while binding Mouse Left.
         ImGui::EndDisabled();
@@ -383,7 +390,7 @@ void ControlsUi(const ImGuiViewport* view,bool paused){
                 if(canvas.Hit("binding",x,y,115,20)||(accept&&focus==index))ControlsBegin(action,slot);
                 if(ImGui::IsItemHovered()&&PointerMoved())focus=index;
                 const unsigned source=ControlsBinding(action,slot);
-                canvas.Center(action==ControlsBase()?(slot?"Change":controls_draft.spin_mode?"Button press":"Original gesture"):controls_device?trial_controller::Label(source):xbox_KeyboardSourceName(source),x+4,y+3,107,12,focus==index?white:muted);
+                canvas.Center(action==ControlsBase()?(slot?"Change":controls_draft.spin_mode?"Button press":"Original gesture"):controls_device?trial_controller::Label(source,ControlsFamily()):xbox_KeyboardSourceName(source),x+4,y+3,107,12,focus==index?white:muted);
                 ImGui::PopID();
             }
         }
@@ -445,7 +452,7 @@ void ViewControlsUi(const TrialFrontendFrame& f,const ImGuiViewport* view,bool i
     static unsigned device=0,focus=0,scroll=0;
     const int owner=trial_coop::PauseOwner();
     if(epoch!=f.source.epoch){
-        epoch=f.source.epoch;device=owner>=0?(owner?2u:0u):xbox_KeyboardMode()?0u:1u;
+        epoch=f.source.epoch;device=xbox_KeyboardMode()?0u:owner==1?2u:1u;
         focus=scroll=0;
     }
     const bool ready=interactive&&gate.Accept(navigation_generation.load(),UiHeld());
@@ -495,7 +502,7 @@ void ViewControlsUi(const TrialFrontendFrame& f,const ImGuiViewport* view,bool i
         for(unsigned slot=0;slot<ControlsSlots(action);++slot){
             const unsigned source=ControlsBinding(action,slot);
             const bool heal=controls_device&&ControlsHealthPack(action)&&!slot&&(source==14||(!source&&!ControlsBinding(action,1)));
-            const char* label=heal?"Down x2 / hold":controls_device?trial_controller::Label(source):xbox_KeyboardSourceName(source);
+            const char* label=heal?"Down x2 / hold":controls_device?trial_controller::Label(source,ControlsFamily()):xbox_KeyboardSourceName(source);
             c.Center(label,slot?469:341,y+3,107,12,focus==index+1?white:muted);
         }
         ImGui::PopID();

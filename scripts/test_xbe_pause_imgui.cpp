@@ -17,7 +17,7 @@ static bool guide_open=false;
 static bool TrialOnlineGuideOpen(){return guide_open;}
 static bool TrialGraphicsOpen(){return graphics_open;}
 static bool TrialCoopMenuOpen(){return coop_open;}
-static int xbox_KeyboardMode(){const int owner=trial_coop::PauseOwner();return owner<0?keyboard_mode:owner==0;}
+static int xbox_KeyboardMode(){const int owner=trial_coop::PauseOwner();return owner<0?keyboard_mode:trial_coop::Keyboard(owner);}
 static BOOL TestPostMessage(HWND window,UINT message,WPARAM,LPARAM){assert(window==game_window&&message==kPauseRelease);++posts;return TRUE;}
 #undef PostMessage
 #define PostMessage TestPostMessage

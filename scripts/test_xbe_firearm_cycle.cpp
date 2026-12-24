@@ -117,6 +117,11 @@ int main(){
     // The second local player's real gameplay consumer still cycles forward
     // while player one's Previous Firearm key remains published.
     reset();W32(player+0x368,1);assert(cycle(-1)==ids[1]);++cases;
+    assert(trial_coop::Request(trial_coop::Character::TZero,trial_coop::Character::Avenger,trial_coop::Layout{0,-1}));
+    trial_coop::SetActive(true);
+    reset();assert(cycle(-1)==ids[1]);++cases;
+    reset();W32(player+0x368,1);assert(cycle(-1)==ids[3]);++cases;
+    trial_coop::Reset();
     for(unsigned category:{1u,2u}){reset(0,4,category);assert(cycle(-1,false,0xC4E03,category)==ids[1]);++cases;}
     reset();assert(cycle(-1,false,0x12345678)==ids[1]);++cases;
     // Whole automatic selection is bit-identical with Previous latched but no explicit wrapper.

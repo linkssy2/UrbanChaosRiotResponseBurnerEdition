@@ -185,9 +185,9 @@ try:
  controller_source=controller_source.replace('    SDL_SetHint(SDL_HINT_JOYSTICK_THREAD, "1");',
   '    SDL_SetHint("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0"); // Keep physical face positions consistent.\n    SDL_SetHint(SDL_HINT_JOYSTICK_THREAD, "1");')
  controller_source=controller_source.replace('            p.connected = true;',
-  '            p.connected = true;\n            if(physical==0)trial_controller::family.store(trial_controller::Identify(SDL_GetRealGamepadType(pad)));')
+  '            p.connected = true;\n            if(physical<2)(physical?trial_controller::second_family:trial_controller::family).store(trial_controller::Identify(SDL_GetRealGamepadType(pad)));')
  controller_source=controller_source.replace('        g_pads[i] = nullptr;',
-  '        g_pads[i] = nullptr;\n        if(i==0)trial_controller::family.store(trial_controller::Xbox);')
+  '        g_pads[i] = nullptr;\n        if(i<2)(i?trial_controller::second_family:trial_controller::family).store(trial_controller::Xbox);')
  old='        if (SDL_Gamepad* pad = port >= 0 && port < 4 ? g_pads[port] : nullptr) {'
  assert controller_source.count(old)==1
  controller_source=controller_source.replace(old,'        const int physical=trial_coop::PhysicalPort(port,trial_coop::Active());\n        if (SDL_Gamepad* pad = physical >= 0 ? g_pads[physical] : nullptr) {')

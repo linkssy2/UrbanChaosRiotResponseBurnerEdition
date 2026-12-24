@@ -145,5 +145,10 @@ static void Ownership(){
     assert(!TrialCoopControlValue(nullptr,P[1],1,0));
     assert(!TrialCoopControlSlotValue(B(),2,1,0));
     options[0]=0;assert(TrialCoopVibrationValue(B(),M+4,1,1)==1);
+    trial_coop::Reset();
+    assert(trial_coop::Request(trial_coop::Character::TZero,trial_coop::Character::Avenger,trial_coop::Layout{0,-1}));
+    trial_coop::SetActive(true);
+    for(unsigned i=0;i<7;++i)assert(TrialCoopControlValue(B(),P[1],i,99)==99);
+    trial_coop::Reset();
 }
 int main(){Layout();Walking();Crouch();Look();Feedback();Ownership();puts("Co-op native controls: retail defaults/layout/crouch/vibration, look excerpts and owner isolation passed.");}

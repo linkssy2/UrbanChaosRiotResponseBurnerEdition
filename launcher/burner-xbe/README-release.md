@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.5.2
+# Urban Chaos: Riot Response - Burner Edition 0.5.3
 
 HD HUD is still a work in progress and has known prompt/display issues.
 Turn HD UI Off to use the original HUD, which works normally.
@@ -9,6 +9,15 @@ PC controls and menus. Original gameplay is statically recompiled from Xbox code
 XboxXBERecomp: https://github.com/TGP482/XboxXBERecomp
 
 ## This Update
+
+Local split-screen co-op now supports two controllers. With one controller,
+either player can use it. Open **Co-op** and change **Input device** under
+either character. Press **F1** for Player 1 or **F2** for Player 2.
+
+At very low frame rates, the game may miss short trigger taps. Hold the
+trigger a little longer if that happens.
+
+## Included in 0.5.2
 
 - Install [custom translations](#custom-game-translations) in their own folders.
   Choose **Manage > Settings > Open Translations Folder**, copy in your pack,
@@ -191,7 +200,7 @@ The prototype ISOs are only needed for installation or reimport. For Linux, see
 
 ## Updating
 
-From 0.5.1, 0.5 or 0.4.3, check once for **0.5.2**. From 0.3.1 through 0.4.2,
+From 0.5.2, 0.5.1, 0.5 or 0.4.3, check once for **0.5.3**. From 0.3.1 through 0.4.2,
 install the **0.4.3 launcher compatibility update** first, then reopen
 the launcher and check again. From 0.3, start with 0.3.1.
 For a new installation, download the current package directly.
@@ -377,10 +386,25 @@ Share only text changes you have permission to distribute. Keep original
 and rebuilt game archives local.
 
 ## Local Co-Op And Health Packs
-Connect one controller, start normally, then choose Co-op on the main menu.
-Player 1 uses keyboard/mouse and the upper view; Player 2 uses the controller and
-the lower view. Select a character for each player, mark both Ready, then choose
-a campaign level. This is local split-screen, not online multiplayer.
+Connect one or two controllers and choose **Co-op** on the main menu.
+Player 1 uses the upper view and Player 2 uses the lower view.
+
+1. Check **Input device** under each character. With one controller, Player 1
+   starts on keyboard and mouse and Player 2 on Controller 1. With two controllers,
+   each player starts on the matching controller.
+2. Click the device name or arrows, or scroll over the row. **F1** changes Player 1's
+   device and **F2** changes Player 2's. Press **X** on an assigned controller
+   to change its player's device. Choosing the other player's device swaps
+   assignments. Any change clears both Ready selections.
+3. Choose a character with the arrow keys, D-pad or left stick. Each player
+   presses **Enter** or **A** to ready up. Player 1 presses **Enter** or **A**
+   again to continue. You can also click **Ready** for each player, then **Continue**.
+
+To give Player 1 the only controller, press **F1** once. Player 2 takes
+the keyboard and mouse, using the same keyboard bindings.
+
+Select a campaign level. Controller assignments stay fixed during the session.
+Reconnect a disconnected controller or return to character select to change layouts.
 Opening either pause menu pauses both players. Controls and world/weapon FOV
 edits apply to the player who paused; other graphics settings are shared.
 Shared objectives appear in both views. Personal combat and interaction prompts

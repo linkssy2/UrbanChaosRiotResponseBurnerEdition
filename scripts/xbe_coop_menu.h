@@ -17,6 +17,9 @@ struct MenuState {
     enum Phase {Idle,Choosing,Entering,Campaign,Leaving} phase=Idle;
     uint64_t epoch=0;uint32_t owner=0,screen=0,row=0;unsigned index=0;
     unsigned choice[2]{};bool ready[2]{};
+    Layout layout{};
+    unsigned connected=0;
+    bool manual=false;
     bool Matches(const TrialFrontendFrame& f)const{
         const int i=CampaignRow(f);
         return i>=0&&unsigned(i)==index&&f.source.epoch==epoch&&f.source.owner==owner&&
@@ -34,10 +37,41 @@ struct MenuState {
     void Move(unsigned player,int direction){
         if(player<2)Choose(player,(choice[player]+(direction<0?CharacterCount-1:1))%CharacterCount);
     }
-    void Confirm(unsigned player){if(phase==Choosing&&player<2)ready[player]=!ready[player];}
-    bool CanContinue(bool connected)const{return phase==Choosing&&ready[0]&&ready[1]&&connected;}
-    bool Submit(const TrialFrontendFrame& f,bool connected,UcHybridFrontendAction& action){
-        if(!CanContinue(connected)||!Matches(f)||!Request(Character(choice[0]),Character(choice[1])))return false;
+    bool Present(int port)const{return port==-1||(port>=0&&port<2&&(connected&(1u<<port)));}
+    void SetConnected(unsigned port,bool value){
+        if(phase!=Choosing||port>=2||Present(int(port))==value)return;
+        connected^=1u<<port;
+        // Only automatic assignments follow hot-plug. A manual selection waits
+        // for its own pad to reconnect or for an explicit device change.
+        const auto before=layout;
+        if(!manual)layout=connected==3?Layout{0,1}:Layout{-1,connected==2?1:0};
+        if(before.first!=layout.first||before.second!=layout.second)ready[0]=ready[1]=false;
+        for(unsigned i=0;i<2;++i)if(!Present(layout.Port(i)))ready[i]=false;
+    }
+    void Assign(unsigned player,int device){
+        if(phase!=Choosing||player>=2||!connected||!Present(device)||layout.Port(player)==device)return;
+        int& mine=player?layout.second:layout.first;
+        int& other=player?layout.first:layout.second;
+        if(other==device)other=mine;
+        mine=device;
+        manual=true;ready[0]=ready[1]=false;
+    }
+    void CycleDevice(unsigned player,int direction){
+        if(player>=2||!connected)return;
+        int next=layout.Port(player);
+        do{
+            next+=direction<0?-1:1;
+            if(next>1)next=-1;
+            else if(next< -1)next=1;
+        }while(!Present(next));
+        Assign(player,next);
+    }
+    void Confirm(unsigned player){
+        if(phase==Choosing&&player<2&&Present(layout.Port(player)))ready[player]=!ready[player];
+    }
+    bool CanContinue()const{return phase==Choosing&&ready[0]&&ready[1]&&Present(layout.first)&&Present(layout.second);}
+    bool Submit(const TrialFrontendFrame& f,UcHybridFrontendAction& action){
+        if(!CanContinue()||!Matches(f)||!Request(Character(choice[0]),Character(choice[1]),layout))return false;
         action={epoch,screen,owner,row,index,UC_HF_ACTIVATE};phase=Entering;return true;
     }
     void Cancel(){

@@ -10,7 +10,6 @@ static std::recursive_mutex& Lock(){return prompt_d3d_lock;}
 }
 static constexpr uint32_t kPromptRam=0x600000,kPromptOwner=0x60000,kPromptBuffer=0x61000;
 static bool TrialGuestReadable(uint32_t p,uint32_t n){return p>=0x10000&&uint64_t(p)+n<=kPromptRam;}
-namespace trial_coop {static bool prompt_active=false;static bool Active(){return prompt_active;}}
 static uint32_t prompt_players[2]={0x70000,0x71000};
 static uint32_t TrialCoopPlayer(unsigned slot){return slot<2?prompt_players[slot]:0;}
 /* PROMPT_CONTEXT_DECLARATIONS */
@@ -209,7 +208,7 @@ static void PromptContextChecks(){
             X86_MEM32(hud)=0x72a00;X86_MEM32(0x72a08)=0xf0010;X86_MEM32(0x72a0c)=0xf0012;
         }
         TrialPromptQueueReset(kPromptOwner);X86_MEM32(kPromptOwner+0x1c)=0;
-        trial_coop::prompt_active=true;
+        trial_coop::SetActive(true);
     };
     auto hud_context=[&](unsigned slot){X86Context c{};c.esp=0x50000;c.edi=world;X86_MEM32(c.esp+0x10)=slot;return c;};
     setup_players();auto original=hud_context(1);PromptOriginalHudLayer(original,base);
@@ -239,7 +238,7 @@ static void PromptContextChecks(){
     // another player's glyph. A nested invalid scope and exceptions restore TLS.
     for(unsigned invalid=0;invalid<7;++invalid){
         setup_players();auto c=hud_context(1);c.ebp=prompt_players[1];
-        if(invalid==0)trial_coop::prompt_active=false;
+        if(invalid==0)trial_coop::SetActive(false);
         if(invalid==1)c.ebp=prompt_players[0];
         if(invalid==2)X86_MEM32(prompt_players[1]+0x54)=0xffffffff;
         if(invalid==3)X86_MEM32(prompt_players[1]+0x5c)=1;
@@ -256,6 +255,6 @@ static void PromptContextChecks(){
      prompt_throw=true;try{auto p2=hud_context(1);PromptOwnedHudLayer(p2,base);CHECK(false);}catch(int){}
      prompt_throw=false;CHECK(prompt_player==1);}
     CHECK(!prompt_player);
-    trial_coop::prompt_active=false;TrialPromptQueueReset(kPromptOwner);
+    trial_coop::Reset();TrialPromptQueueReset(kPromptOwner);
     X86_MEM32(kPromptOwner+0x1c)=0;text("HUD-Help-50");draw(7);CHECK(!prompt_player_submissions.back());
 }

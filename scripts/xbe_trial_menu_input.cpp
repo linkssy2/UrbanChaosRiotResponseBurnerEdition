@@ -34,6 +34,9 @@ std::recursive_mutex input_lock;
 HWND game_window;
 std::atomic<bool> menu_mode{true};
 bool gameplay=false, captured=false, click_pending=false;
+// The keyboard has one shared binding set. Its logical guest port follows
+// character selection only during co-op, including an owned pause screen.
+int KeyboardPort(){return trial_coop::Active()?trial_coop::KeyboardPlayer():0;}
 int input_pause_owner=-1;
 float click_x,click_y;
 long dx=0,dy=0,order_x=0,order_y=0;
@@ -73,14 +76,15 @@ int controller_path(wchar_t* path){auto p=app::ExeDir()/L"xboxrecomp.ini";if(p.n
 #define xbox_KeyboardMode TrialGameplayKeyboardMode
 #include "xbe_keyboard_bindings.inc"
 #undef xbox_KeyboardMode
-int xbox_KeyboardMode(){const int owner=trial_coop::PauseOwner();return owner<0?TrialGameplayKeyboardMode():owner==0;}
+int xbox_KeyboardMode(){const int owner=trial_coop::PauseOwner();return owner<0?TrialGameplayKeyboardMode():trial_coop::Keyboard(unsigned(owner));}
 #include "xbe_controls_backend.inc"
 
 static bool WeaponWheelBlocks(unsigned slot){
     return slot<2&&(trial_weapon_wheel::Blocked(slot)||wheel_release_filter[slot]);
 }
 static void WeaponWheelReleaseGuard(unsigned slot){
-    const auto profile=trial_controls::Snapshot(slot);
+    const bool keys=KeyboardPort()==int(slot);
+    const auto profile=trial_controls::Snapshot(keys?0:slot);
     auto preserved=[&](unsigned source,bool keyboard){
         const auto* bindings=keyboard?profile.keyboard:profile.controller;
         for(unsigned action:{8u,9u,10u,16u,17u,18u,19u})
@@ -102,14 +106,14 @@ static void WeaponWheelReleaseGuard(unsigned slot){
     };
     for(unsigned action:{0u,1u,2u,3u,4u,5u,6u,7u,11u,12u,13u,14u,15u}){
         for(unsigned source:profile.controller[action])block(source,false);
-        if(!slot)for(unsigned source:profile.keyboard[action])block(source,true);
+        if(keys)for(unsigned source:profile.keyboard[action])block(source,true);
     }
-    for(unsigned device=slot;device<2;++device){
+    for(unsigned device=keys?0:1;device<2;++device){
         for(unsigned source:profile.spin_binding[device])block(source,!device);
         for(unsigned source:profile.health_pack[device])block(source,!device);
         for(unsigned source:profile.scope_zoom[device])block(source,!device);
     }
-    if(!slot){
+    if(keys){
         for(unsigned source:profile.keyboard[24])block(source,true);
         for(unsigned source:profile.previous_firearm)block(source,true);
         for(unsigned source:profile.heal_partner)block(source,true);
@@ -121,11 +125,16 @@ static void WeaponWheelFilter(unsigned slot,input::Pad& pad){
     // Movement, crouch, objectives and pause stay available while choosing.
     pad.buttons&=16u|32u|64u;
     std::memset(pad.analog,0,sizeof pad.analog);pad.rx=pad.ry=0;
-    if(!slot){firearm_sample_direction=0;controller_reload_sample=false;}
+    if(KeyboardPort()==int(slot)){firearm_sample_direction=0;controller_reload_sample=false;}
 }
 
 namespace {
 trial_controls::CaptureGate controls_capture[2];
+unsigned second_capture_port=0;
+unsigned KeyboardCapturePad(){
+    // In co-op the other player's held pad must not block a new key binding.
+    return trial_coop::Active()?0:trial_controls::ControllerSource(last_pad[0]);
+}
 unsigned RawKeyboardSource(unsigned released=0){
     for(unsigned key=1;key<256;++key){
         if(key==released||key==VK_SHIFT||key==VK_CONTROL||key==VK_MENU)continue;
@@ -174,7 +183,7 @@ void ControlsCaptureMessage(UINT msg,WPARAM wp,LPARAM lp=0){
     }
     // A complete tap may occur between guest pad polls; retain its press edge.
     if(down)capture.Press(source);
-    else if(!capture.armed)capture.Sample(RawKeyboardSource(source),trial_controls::ControllerSource(last_pad[0]),true);
+    else if(!capture.armed)capture.Sample(RawKeyboardSource(source),KeyboardCapturePad(),true);
 }
 }
 namespace trial_controls {
@@ -183,8 +192,9 @@ void BeginCapture(unsigned device,unsigned player){
     if(player>=2)return;
     controls_capture[player].Cancel();
     if(device<=1&&(!player||device==1)){
+        if(player)second_capture_port=trial_coop::Active()||last_pad[1].connected?1:0;
         controls_capture[player].Begin(device);AllowControllerDeadzone(player,0);TrialRagdollDragInput(player,false);
-        if(!device)controls_capture[player].Sample(RawKeyboardSource(),ControllerSource(last_pad[0]),focused());
+        if(!device)controls_capture[player].Sample(RawKeyboardSource(),KeyboardCapturePad(),focused());
     }
 }
 void CancelCapture(unsigned player){std::lock_guard guard(input_lock);if(player<2)controls_capture[player].Cancel();}
@@ -193,7 +203,7 @@ unsigned TakeCapture(unsigned player){
     if(player>=2)return 0;
     auto& capture=controls_capture[player];
     if(capture.active&&!capture.armed&&!capture.device)
-        capture.Sample(RawKeyboardSource(),ControllerSource(last_pad[0]),focused());
+        capture.Sample(RawKeyboardSource(),KeyboardCapturePad(),focused());
     return capture.Take();
 }
 bool CaptureWaiting(unsigned player){std::lock_guard guard(input_lock);return player<2&&controls_capture[player].active;}
@@ -285,7 +295,7 @@ void TrialCoopPauseImGuiInput(){
     static bool mouse_was_disabled=false,mouse_blocked=false;
     static bool guide_was_open=false,keyboard_nav_was_enabled=false;
     const int owner=trial_coop::PauseOwner();
-    const bool block_mouse=!TrialOnlineGuideOpen()&&(owner==1||(owner<0&&(menu_mode||TrialGraphicsOpen())&&!TrialCoopMenuOpen()&&!xbox_KeyboardMode()));
+    const bool block_mouse=!TrialOnlineGuideOpen()&&(trial_coop::PauseBlocksKeyboard()||(owner<0&&(menu_mode||TrialGraphicsOpen())&&!TrialCoopMenuOpen()&&!xbox_KeyboardMode()));
     if(ImGui::GetCurrentContext()){
         auto& io=ImGui::GetIO();
         if(TrialOnlineGuideOpen()&&!guide_was_open){
@@ -326,7 +336,7 @@ void TrialInputWindow(void* window){
     RAWINPUTDEVICE device{1,2,0,game_window};
     if(!RegisterRawInputDevices(&device,1,sizeof(device)))throw std::runtime_error("Raw mouse registration failed");
 }
-int TrialMouseActive(){std::lock_guard guard(input_lock);return captured&&focused()&&(xbox_KeyboardMode()||(gameplay&&!menu_mode&&!TrialGraphicsOpen()&&!trial_coop::Active()&&trial_controls::MixedInput()));}
+int TrialMouseActive(){std::lock_guard guard(input_lock);const int slot=KeyboardPort();return captured&&focused()&&slot>=0&&!(slot==1&&TrialCoopPresentation()==2)&&(xbox_KeyboardMode()||(gameplay&&!menu_mode&&!TrialGraphicsOpen()&&!trial_coop::Active()&&trial_controls::MixedInput()));}
 void TrialGameplay(){
     std::lock_guard guard(input_lock);
     if(!gameplay){menu_key_taps.Clear();gameplay=true;menu_mode=false;PostMessage(game_window,kCapture,0,0);}
@@ -334,23 +344,23 @@ void TrialGameplay(){
 void TrialMouseTake(long* x,long* y,unsigned* sensitivity){
     // Raw accumulation is bounded; invert only look, never order/spin gestures.
     std::lock_guard guard(input_lock);*x=dx;*y=mouse_invert?-dy:dy;dx=dy=0;
-    if(WeaponWheelBlocks(0))*x=*y=0;
+    if(WeaponWheelBlocks(KeyboardPort()))*x=*y=0;
     *sensitivity=mouse_sensitivity;
 }
 int TrialSpinSample(float* x,float* y,unsigned player){
     std::lock_guard guard(input_lock);
     if(player>1||(player&&!trial_coop::Active()))return 0;
-    const bool keyboard=!player&&(trial_coop::Active()||xbox_KeyboardMode()!=0);
+    const bool keyboard=trial_coop::Active()?trial_coop::Keyboard(player):xbox_KeyboardMode()!=0;
     const bool mixed=!player&&!trial_coop::Active()&&trial_controls::MixedInput();
-    const bool down=trial_controls::SpinButtonDown(keyboard,last_pad[player],player)||
+    const bool down=trial_controls::SpinButtonDown(keyboard,last_pad[player],keyboard?0:player)||
         (mixed&&trial_controls::SpinButtonDown(!keyboard,last_pad[player],player));
     const bool pressed=down&&!spin_button_held[player];spin_button_held[player]=down;
     if(!focused()||!gameplay||menu_mode||TrialGraphicsOpen()||WeaponWheelBlocks(player)||(player&&TrialCoopPresentation()==2)){
-        if(!player){spin_dx=spin_dy=0;spin_tick=0;}
+        if(keyboard||!trial_coop::Active()){spin_dx=spin_dy=0;spin_tick=0;}
         *x=*y=0;return 1;
     }
     if(trial_controls::SpinMode(player)){
-        if(!player){spin_dx=spin_dy=0;spin_tick=0;}
+        if(keyboard||!trial_coop::Active()){spin_dx=spin_dy=0;spin_tick=0;}
         *x=pressed?1.f:0.f;*y=0;return pressed?2:1;
     }
     if(!keyboard&&!mixed)return 0;
@@ -407,21 +417,24 @@ void xbox_KeyboardSourceEvent(unsigned source,int down){
     if(trial_coop::PauseBlocksKeyboard())return;
     if(down)xbox_KeyboardNoteInput();
     int claimed=0;unsigned mask=keyboard_orders_source_mask(source,&claimed);
-    if(!mask||claimed||trial_controls::PreviousFirearmClaims(source)||!captured||WeaponWheelBlocks(0))return;
+    const int slot=KeyboardPort();
+    if(!mask||claimed||trial_controls::PreviousFirearmClaims(source)||!captured||slot<0||WeaponWheelBlocks(slot))return;
     if(down&&!order_phase){order_held=true;order_phase=1;order_x=order_y=0;}
     else if(!down&&order_held){order_held=false;order_selection=OrderDirection();}
     dx=dy=0;
 }
-void xbox_KeyboardWheel(int delta){if(captured&&!WeaponWheelBlocks(0))keyboard_wheel_record(delta);}
+void xbox_KeyboardWheel(int delta){const int slot=KeyboardPort();if(captured&&slot>=0&&!WeaponWheelBlocks(slot))keyboard_wheel_record(delta);}
 void TrialInputPublish(){
     std::lock_guard guard(input_lock);
     // Keep direction with the guest's sampled press, not a later connection poll.
     firearm_direction=firearm_sample_direction;
     if(!focused()||!gameplay||menu_mode||TrialGraphicsOpen()||intro_gate.owner)trial_controls::SuspendControllerDeadzones();
     if(captured&&focused())keyboard_wheel_publish();else keyboard_wheel_clear();
-    const bool actions_allowed=focused()&&!TrialGraphicsOpen()&&!menu_mode&&!WeaponWheelBlocks(0);
-    TrialConversationPublish(ActionSourceDown(1,actions_allowed),actions_allowed);
-    TrialReloadPublish(ActionSourceDown(0,actions_allowed)||(controller_reload_sample&&!trial_coop::Active()&&trial_controls::MixedInput()),actions_allowed);
+    const int slot=KeyboardPort();
+    const bool actions_allowed=slot>=0&&focused()&&!TrialGraphicsOpen()&&!menu_mode&&!intro_gate.OwnsPad(slot,slot)&&
+        !WeaponWheelBlocks(slot)&&!(slot==1&&TrialCoopPresentation()==2);
+    TrialConversationPublish(slot>=0&&ActionSourceDown(1,actions_allowed),actions_allowed);
+    TrialReloadPublish((slot>=0&&ActionSourceDown(0,actions_allowed))||(controller_reload_sample&&!trial_coop::Active()&&trial_controls::MixedInput()),actions_allowed);
     for(unsigned slot=0;slot<2;++slot)trial_weapon_wheel::PublishInput(slot);
     if(!captured||!focused()){keyboard_wheel_clear();order_phase=order_buttons=0;order_held=false;return;}
     order_buttons=0;
@@ -481,7 +494,8 @@ bool TrialInputMessage(void*,uint32_t msg,uintptr_t wp,intptr_t lp,intptr_t* res
     }
     if(msg==WM_INPUT){
         RAWINPUT raw;UINT n=sizeof(raw);
-        if(GetRawInputData((HRAWINPUT)lp,RID_INPUT,&raw,&n,sizeof(RAWINPUTHEADER))!=(UINT)-1&&raw.header.dwType==RIM_TYPEMOUSE&&captured&&focused()){
+        const int slot=KeyboardPort();
+        if(GetRawInputData((HRAWINPUT)lp,RID_INPUT,&raw,&n,sizeof(RAWINPUTHEADER))!=(UINT)-1&&raw.header.dwType==RIM_TYPEMOUSE&&captured&&focused()&&slot>=0&&!(slot==1&&TrialCoopPresentation()==2)){
             const unsigned downs[]={RI_MOUSE_LEFT_BUTTON_DOWN,RI_MOUSE_RIGHT_BUTTON_DOWN,RI_MOUSE_MIDDLE_BUTTON_DOWN,RI_MOUSE_BUTTON_4_DOWN,RI_MOUSE_BUTTON_5_DOWN};
             const unsigned ups[]={RI_MOUSE_LEFT_BUTTON_UP,RI_MOUSE_RIGHT_BUTTON_UP,RI_MOUSE_MIDDLE_BUTTON_UP,RI_MOUSE_BUTTON_4_UP,RI_MOUSE_BUTTON_5_UP};
             const unsigned sources[]={VK_LBUTTON,VK_RBUTTON,VK_MBUTTON,VK_XBUTTON1,VK_XBUTTON2};
@@ -505,8 +519,10 @@ void TrialInputPad(int port,input::Pad& pad){
     if(port<0||port>=4)return;
     trial_controls::BeginControllerSample(unsigned(port));
     const bool controller_connected=pad.connected;
-    if(port==0){firearm_sample_direction=0;controller_reload_sample=false;}
-    // Revoke an old drag on unplug, while keeping P1 available to the keyboard.
+    const int keyboard_slot=KeyboardPort();
+    const bool keyboard_port=port==keyboard_slot;
+    if(keyboard_port||(!port&&keyboard_slot<0)){firearm_sample_direction=0;controller_reload_sample=false;}
+    // Revoke an old drag on unplug, while keeping the keyboard available.
     if(port<2&&last_pad[port].connected&&!controller_connected){
         TrialRagdollDragInput(port,false);
         if(!wheel_keyboard[port])trial_weapon_wheel::Cancel(unsigned(port));
@@ -514,7 +530,7 @@ void TrialInputPad(int port,input::Pad& pad){
     last_pad[port]=pad;
     if(port<2&&(!focused()||!gameplay||menu_mode||TrialGraphicsOpen()||intro_gate.owner||
        controls_capture[port].active||!trial_coop::PauseAllowsPlayer(unsigned(port))||
-       TrialCoopPresentation()==2||(port&&(!trial_coop::Active()||!controller_connected))))
+       TrialCoopPresentation()==2||(!keyboard_port&&(!trial_coop::Active()||!controller_connected))))
         trial_weapon_wheel::Cancel(unsigned(port));
     const int pause_owner=trial_coop::PauseOwner();
     if(input_pause_owner!=pause_owner){input_pause_owner=pause_owner;TrialGraphicsInputChanged();}
@@ -528,23 +544,21 @@ void TrialInputPad(int port,input::Pad& pad){
     }
     if(!trial_coop::PauseAllowsPlayer(unsigned(port))){
         if(port<2){TrialHealthPackInput(port,false,false);TrialAimInput(port,false,false);TrialRagdollDragInput(port,false);trial_player_actions::Cancel(port);}
-        const bool connected=pad.connected||port==0;pad={};pad.connected=connected;return;
+        const bool connected=pad.connected||keyboard_port;pad={};pad.connected=connected;return;
     }
-    if(port==0)for(unsigned key=1;key<256;++key)
+    if(keyboard_port)for(unsigned key=1;key<256;++key)
         if(release_keys[key]&&!(GetAsyncKeyState(key)&0x8000))release_keys[key]=false;
     for(unsigned player=0;player<2;++player){
-        // Before co-op starts, the first physical controller still belongs to
-        // logical port zero. Let it configure P2's profile without changing
-        // gameplay routing; an unplugged logical port one must not cancel it.
-        const unsigned capture_port=player&&!trial_coop::Active()?0:player;
+        // Keep capture on its original device until it finishes or disconnects.
         auto& capture=controls_capture[player];
+        const unsigned capture_port=!capture.device?unsigned(keyboard_slot):player?second_capture_port:0;
         if(unsigned(port)!=capture_port||!capture.active)continue;
         // A chord cancels capture without reserving any single bindable button.
         if((capture.device&&!pad.connected)||(focused()&&(pad.buttons&48)==48))capture.Cancel();
-        else capture.Sample(player?0:RawKeyboardSource(),trial_controls::ControllerSource(pad),focused());
+        else capture.Sample(!player&&keyboard_port?RawKeyboardSource():0,trial_controls::ControllerSource(pad),focused());
     }
-    const bool menu_right_back=port==0&&TrialMenuRightBack();
-    if(port==0)pad.connected=true;
+    const bool menu_right_back=keyboard_port&&TrialMenuRightBack();
+    if(keyboard_port)pad.connected=true;
     intro_gate.Pad(port,pad.buttons,pad.analog,focused());
     if(port==0){
         unsigned intro_keys=((GetAsyncKeyState(VK_RETURN)&0x8000)?1u:0u)|
@@ -567,10 +581,11 @@ void TrialInputPad(int port,input::Pad& pad){
     if(port==menu_port){
         const bool objectives=focused()&&!controls_capture[port].active&&
             (trial_controls::ObjectivesDown(false,pad,unsigned(port),false)||
-             (!port&&trial_controls::ObjectivesDown(true,pad,0,true)));
+             (keyboard_port&&trial_controls::ObjectivesDown(true,pad,0,true)));
         TrialFrontendObjectivesInput(objectives);
     }
-    if(port==menu_port&&focused())TrialCoopMenuPad(controller_connected,pad.buttons|(pad.analog[2]>30?0x100u:0u)|(pad.analog[3]>30?0x200u:0u),pad.analog[0],pad.analog[1],pad.lx,pad.ly);
+    if((port==menu_port||(port==1&&TrialCoopMenuOpen()))&&focused())
+        TrialCoopMenuPad(controller_connected,pad.buttons|(pad.analog[2]>30?0x100u:0u)|(pad.analog[3]>30?0x200u:0u),pad.analog[0],pad.analog[1],pad.lx,pad.ly,unsigned(port));
     if(TrialGraphicsOpen()){
         if(port<2){TrialHealthPackInput(port,false,false);TrialAimInput(port,false,false);TrialRagdollDragInput(port,false);trial_player_actions::Cancel(port);}
         bool connected=pad.connected;pad={};pad.connected=connected;return;
@@ -588,7 +603,7 @@ void TrialInputPad(int port,input::Pad& pad){
     };
     axis(pad.lx,held.lx,7849);axis(pad.ly,held.ly,7849);
     axis(pad.rx,held.rx,8689);axis(pad.ry,held.ry,8689);
-    if(intro_gate.OwnsPad(port)){
+    if(intro_gate.OwnsPad(port,keyboard_slot)){
         if(port<2){TrialHealthPackInput(port,false,false);TrialAimInput(port,false,false);TrialRagdollDragInput(port,false);trial_player_actions::Cancel(port);}
         bool connected=pad.connected;pad={};pad.connected=connected;return;
     }
@@ -598,17 +613,26 @@ void TrialInputPad(int port,input::Pad& pad){
         TrialHealthPackInput(1,false,false);
         TrialAimInput(1,false,false);TrialRagdollDragInput(1,false);trial_player_actions::Cancel(1);
         auto pause=pad;trial_controls::Remap(pause,1);
+        if(keyboard_port){
+            if(keyboard_key_down(VK_ESCAPE)){pause.buttons|=16u;escape_pause_held=true;}
+            for(unsigned slot=0;slot<2;++slot){
+                const unsigned key=xbox_KeyboardBinding(8,slot);
+                if(key&&key!=VK_RETURN&&key<256&&keyboard_key_down(key))pause.buttons|=16u;
+            }
+            dx=dy=spin_dx=spin_dy=0;order_phase=order_buttons=0;order_held=false;
+            keyboard_wheel_clear();menu_key_taps.Clear();
+        }
         release_pad[1]=last_pad[1];
-        spin_button_held[1]=trial_controls::SpinButtonDown(false,last_pad[1],1);
+        spin_button_held[1]=trial_controls::SpinButtonDown(keyboard_port,last_pad[1],keyboard_port?0:1);
         const bool connected=pad.connected;pad={};pad.connected=connected;
         pad.buttons=pause.buttons&16u;return;
     }
     if(port<2){
         const bool wheel_allowed=focused()&&gameplay&&!menu_mode&&!intro_gate.owner&&!controls_capture[port].active&&
-            TrialCoopPresentation()!=2&&(!port||(trial_coop::Active()&&controller_connected));
-        const bool keyboard_guns=!port&&trial_controls::WeaponWheelDown(true,pad,0,captured);
+            TrialCoopPresentation()!=2&&(keyboard_port||(trial_coop::Active()&&controller_connected));
+        const bool keyboard_guns=keyboard_port&&trial_controls::WeaponWheelDown(true,pad,0,captured);
         const bool controller_guns=controller_connected&&trial_controls::WeaponWheelDown(false,pad,unsigned(port));
-        const bool keyboard_melee=!port&&trial_controls::MeleeWheelDown(true,pad,0,captured);
+        const bool keyboard_melee=keyboard_port&&trial_controls::MeleeWheelDown(true,pad,0,captured);
         const bool controller_melee=controller_connected&&trial_controls::MeleeWheelDown(false,pad,unsigned(port));
         const bool guns=keyboard_guns||controller_guns,melee=keyboard_melee||controller_melee,wheel_down=guns||melee;
         if(!wheel_input_held[port]&&wheel_down){
@@ -632,37 +656,37 @@ void TrialInputPad(int port,input::Pad& pad){
             (!port||trial_coop::Active())&&!WeaponWheelBlocks(unsigned(port));
         if(WeaponWheelBlocks(unsigned(port))){
             health_use=TrialHealthPackUse::None;health_gesture[port].Reset();
-            if(!port){dx=dy=spin_dx=spin_dy=0;order_phase=order_buttons=0;order_held=false;keyboard_wheel_clear();}
+            if(keyboard_port){dx=dy=spin_dx=spin_dy=0;order_phase=order_buttons=0;order_held=false;keyboard_wheel_clear();}
         }
         auto health_pad=pad;health_pad.buttons&=~2u; // Physical Down is reserved for the two health gestures.
         const bool down=trial_controls::HealthPackDown(false,health_pad,port)||
-            (!port&&trial_controls::HealthPackDown(true,pad,0,captured));
+            (keyboard_port&&trial_controls::HealthPackDown(true,pad,0,captured));
         TrialHealthPackInput(port,down,allowed&&trial_health::enabled);
-        if(!port){
+        if(keyboard_port){
             const bool partner_down=trial_controls::HealPartnerDown(captured);
             if(partner_down&&!partner_key_held&&allowed&&trial_health::enabled&&TrialCoopPresentation()!=2)
-                TrialHealthPackRequest(0,TrialHealthPackUse::Partner);
+                TrialHealthPackRequest(port,TrialHealthPackUse::Partner);
             partner_key_held=partner_down;
         }
         if(health_use!=TrialHealthPackUse::None)TrialHealthPackRequest(port,health_use);
         if(health_gesture[port].Consumed())pad.buttons&=~2u;
         const bool cycle=trial_controls::ScopeZoomDown(false,pad,port)||
-            (!port&&trial_controls::ScopeZoomDown(true,pad,0,captured));
+            (keyboard_port&&trial_controls::ScopeZoomDown(true,pad,0,captured));
         TrialAimInput(port,cycle,allowed&&TrialCoopPresentation()!=2);
-        TrialRagdollDragInput(port,allowed&&!intro_gate.owner&&TrialCoopPresentation()!=2&&(!port||controller_connected));
-        const bool walk=trial_controls::WalkDown(false,pad,port)||(!port&&trial_controls::WalkDown(true,pad,0,captured));
-        const bool hud=trial_controls::HudToggleDown(false,pad,port)||(!port&&trial_controls::HudToggleDown(true,pad,0,captured));
+        TrialRagdollDragInput(port,allowed&&!intro_gate.owner&&TrialCoopPresentation()!=2&&(keyboard_port||controller_connected));
+        const bool walk=trial_controls::WalkDown(false,pad,port)||(keyboard_port&&trial_controls::WalkDown(true,pad,0,captured));
+        const bool hud=trial_controls::HudToggleDown(false,pad,port)||(keyboard_port&&trial_controls::HudToggleDown(true,pad,0,captured));
         trial_player_actions::Update(port,walk,hud,trial_controls::WalkMode(port),allowed&&TrialCoopPresentation()!=2);
     }
     // Keep menu navigation on the physical controller; remaps apply to the
     // original gameplay slots before keyboard/mouse contributions are merged.
     if(gameplay&&!menu_mode)trial_controls::Remap(pad,trial_coop::Active()&&port==1?1:0);
-    if(port==1&&controller_connected&&focused()&&gameplay&&!menu_mode&&!controls_capture[port].active&&trial_coop::Active())
+    if(port<2&&!keyboard_port&&controller_connected&&focused()&&gameplay&&!menu_mode&&!controls_capture[port].active&&trial_coop::Active())
         trial_controls::AllowControllerDeadzone(unsigned(port),WeaponWheelBlocks(unsigned(port))?3u:15u);
-    if(port!=0||!focused()){WeaponWheelFilter(unsigned(port),pad);return;}
+    if(!keyboard_port||!focused()){WeaponWheelFilter(unsigned(port),pad);return;}
     controller_reload_sample=gameplay&&!menu_mode&&pad.analog[0]>30;
     if(pad.buttons||std::abs(int(pad.rx))>8689||std::abs(int(pad.ry))>8689)InterlockedExchange(&keyboard_mode,0);
-    if(menu_key_update)menu_key_taps.GuestPortPolled(port);
+    if(menu_key_update)menu_key_taps.GuestPortPolled(0); // Only the keyboard owner's poll acknowledges taps.
     XBOX_GAMEPAD keys;
     const bool menu_keyboard=!menu_mode||xbox_KeyboardMode();
     const unsigned keyboard_axes=menu_keyboard?keyboard_apply_bindings(&keys,captured):0;
@@ -706,10 +730,10 @@ void TrialInputPad(int port,input::Pad& pad){
     if(keys.sThumbLX||(mixed&&(keyboard_axes&1)))pad.lx=keys.sThumbLX;if(keys.sThumbLY||(mixed&&(keyboard_axes&2)))pad.ly=keys.sThumbLY;
     if(keys.sThumbRX||(mixed&&(keyboard_axes&4)))pad.rx=keys.sThumbRX;if(keys.sThumbRY||(mixed&&(keyboard_axes&8)))pad.ry=keys.sThumbRY;
     // Mixed input preserves pad-owned axes; keyboard overrides never receive a stick curve.
-    if(controller_connected&&gameplay&&!menu_mode&&!controls_capture[0].active)
+    if(!port&&controller_connected&&gameplay&&!menu_mode&&!controls_capture[0].active)
         trial_controls::AllowControllerDeadzone(0,(mixed?(15u&~keyboard_axes):(TrialGameplayKeyboardMode()?0:15))&
             (WeaponWheelBlocks(0)?3u:15u));
-    WeaponWheelFilter(0,pad);
+    WeaponWheelFilter(unsigned(port),pad);
 }
 int TrialFirearmDirection(){
     std::lock_guard guard(input_lock);

@@ -57,7 +57,7 @@ std::atomic<bool> coop_open=false;
 trial_coop::MenuState coop_menu;
 unsigned coop_preview_choice[2]{trial_coop::CharacterCount,trial_coop::CharacterCount};
 double coop_preview_started[2]{};
-trial_coop::MenuPad coop_pad;
+trial_coop::MenuPad coop_pad[2];
 std::atomic<unsigned> coop_pad_events=0;
 bool quit_submitted=false;
 unsigned quit_selection=1;
@@ -420,7 +420,7 @@ void OpenCoop(const TrialFrontendFrame& f){
     std::lock_guard lock(context_lock);
     if(!frontend_active||!IsMainMenu(f)||frontend.source.epoch!=f.source.epoch||
        frontend.source.owner!=f.source.owner||!coop_menu.Begin(frontend))return;
-    coop_open=true;coop_pad={};coop_pad_events=0;frontend_events=0;frontend_action={};
+    coop_open=true;coop_pad[0]=coop_pad[1]={};coop_pad_events=0;frontend_events=0;frontend_action={};
     coop_preview_choice[0]=coop_preview_choice[1]=trial_coop::CharacterCount;
     native_confirm_generation=0;++navigation_generation;
 }
@@ -432,78 +432,121 @@ void CloseCoop(){
 void CoopUi(const ImGuiViewport* view){
     static TrialFrontendReleaseGate gate;
     const bool ready=gate.Accept(navigation_generation.load(),UiHeld());
-    const unsigned events=coop_pad_events.exchange(0);
     const bool confirm=TakeNativeConfirm(ready);
-    bool close=false,submitted=false,connected=false;
+    bool close=false,submitted=false;
     trial_coop::MenuState state;
     {std::lock_guard lock(context_lock);
-        connected=coop_pad.connected;
-        if(!connected)coop_menu.ready[1]=false;
+        const unsigned events=coop_pad_events.exchange(0);
         if(ready){
-            if(events&1)coop_menu.Move(1,-1);
-            if(events&2)coop_menu.Move(1,1);
-            if(events&4)coop_menu.Confirm(1);
-            // Back first releases that player's choice; a second Back cancels.
-            if(events&8){if(coop_menu.ready[1])coop_menu.ready[1]=false;else close=true;}
-            if(ImGui::IsKeyPressed(ImGuiKey_UpArrow)||ImGui::IsKeyPressed(ImGuiKey_LeftArrow))coop_menu.Move(0,-1);
-            if(ImGui::IsKeyPressed(ImGuiKey_DownArrow)||ImGui::IsKeyPressed(ImGuiKey_RightArrow)||ImGui::IsKeyPressed(ImGuiKey_Tab))coop_menu.Move(0,1);
-            if(confirm){
-                if(coop_menu.CanContinue(connected))submitted=coop_menu.Submit(frontend,connected,frontend_action);
-                else coop_menu.Confirm(0);
+            if(ImGui::IsKeyPressed(ImGuiKey_F1,false))coop_menu.CycleDevice(0,1);
+            else if(ImGui::IsKeyPressed(ImGuiKey_F2,false))coop_menu.CycleDevice(1,1);
+            else if(events&(16u|(16u<<5))){
+                const int port=(events&16)?0:1;
+                const auto& layout=coop_menu.layout;
+                if(layout.first==port||layout.second==port)coop_menu.CycleDevice(layout.first==port?0:1,1);
+                else if(layout.KeyboardPlayer()>=0)coop_menu.Assign(unsigned(layout.KeyboardPlayer()),port);
+            }else{
+                const bool can_start=coop_menu.CanContinue();
+                bool advance=false;
+                for(unsigned player=0;player<2;++player){
+                    const int port=coop_menu.layout.Port(player);
+                    unsigned edge=0;
+                    if(port>=0)edge=events>>(5*port);
+                    else{
+                        if(ImGui::IsKeyPressed(ImGuiKey_UpArrow)||ImGui::IsKeyPressed(ImGuiKey_LeftArrow))edge|=1;
+                        if(ImGui::IsKeyPressed(ImGuiKey_DownArrow)||ImGui::IsKeyPressed(ImGuiKey_RightArrow)||ImGui::IsKeyPressed(ImGuiKey_Tab))edge|=2;
+                        if(confirm)edge|=4;
+                    }
+                    if(edge&1)coop_menu.Move(player,-1);
+                    if(edge&2)coop_menu.Move(player,1);
+                    if(edge&8){if(coop_menu.ready[player])coop_menu.ready[player]=false;else close=true;}
+                    else if(edge&4){
+                        if(!player&&can_start)advance=true;
+                        else coop_menu.Confirm(player);
+                    }
+                }
+                if(!close&&advance)submitted=coop_menu.Submit(frontend,frontend_action);
             }
         }
         state=coop_menu;
     }
     if(ready&&(ImGui::IsMouseClicked(1,false)||ImGui::IsKeyPressed(ImGuiKey_Q,false)||ImGui::IsKeyPressed(ImGuiKey_Escape,false)))close=true;
     BeginMenu("Co-op character selection",view);MenuCanvas c(view);c.SettingsFrame(false,"CO-OP: SELECT CHARACTERS");
-    c.Center("PLAYER 1",42,86,260,18,white,true);c.Center("PLAYER 2",338,86,260,18,white,true);
-    c.Center("Keyboard and mouse",42,110,260,11,muted);
-    c.Center(connected?"First controller":"Connect the first controller",338,110,260,11,muted);
+    c.Center("PLAYER 1",42,83,260,18,white,true);c.Center("PLAYER 2",338,83,260,18,white,true);
     c.Rect(319,88,1,273,IM_COL32(118,126,121,100));
     ImGui::BeginDisabled(!ready||submitted);
+    bool ready_hovered[2]{};
     for(unsigned player=0;player<2;++player){
         const float x=player?338.f:42.f;
         ImGui::PushID(int(player));
         for(unsigned direction=0;direction<2;++direction){
             const float arrow_x=x+direction*222;
-            if(c.Hit(direction?"next character":"previous character",arrow_x,306,38,30)){
+            if(c.Hit(direction?"next character":"previous character",arrow_x,265,38,30)){
                 std::lock_guard lock(context_lock);coop_menu.Move(player,direction?1:-1);state=coop_menu;
             }
-            if(ImGui::IsItemHovered())c.Selection(arrow_x,306,38,30);
-            c.Arrow(arrow_x+19,321,direction!=0,white);
+            if(ImGui::IsItemHovered())c.Selection(arrow_x,265,38,30);
+            c.Arrow(arrow_x+19,280,direction!=0,white);
         }
         const float wheel=ImGui::GetIO().MouseWheel;
-        if(ready&&!submitted&&wheel!=0&&ImGui::IsMouseHoveringRect(c.Point(x,128),c.Point(x+260,336))){
+        if(ready&&!submitted&&wheel!=0&&ImGui::IsMouseHoveringRect(c.Point(x,105),c.Point(x+260,295))){
             std::lock_guard lock(context_lock);coop_menu.Move(player,wheel<0?1:-1);state=coop_menu;
         }
         char position[20];
         std::snprintf(position,sizeof(position),"%u / %u",state.choice[player]+1,trial_coop::CharacterCount);
-        c.Center(position,x+190,134,68,11,muted);
+        c.Center(position,x+190,108,68,11,muted);
         if(coop_preview_choice[player]!=state.choice[player]){
             coop_preview_choice[player]=state.choice[player];coop_preview_started[player]=ImGui::GetTime();
         }
-        if(!trial_coop_preview::Draw(state.choice[player],c.Point(x+12,128),c.Point(x+248,302),ImGui::GetTime()-coop_preview_started[player]))
-            c.Center("Preview unavailable",x+12,211,236,13,muted);
+        if(!trial_coop_preview::Draw(state.choice[player],c.Point(x+12,105),c.Point(x+248,264),ImGui::GetTime()-coop_preview_started[player]))
+            c.Center("Preview unavailable",x+12,178,236,13,muted);
         const auto* label=trial_coop::CharacterName(state.choice[player]);
-        c.Center(label,x+38,311,184,std::strlen(label)>16?14:18,white,true);
-        ImGui::BeginDisabled(player&&!connected);
+        c.Center(label,x+38,271,184,std::strlen(label)>16?14:18,white,true);
+        c.Center("Input device",x,297,260,11,muted);
+        ImGui::BeginDisabled(!state.connected);
+        const bool previous=c.Hit("previous device",x,309,38,28);
+        const bool cycle=c.Hit("input device",x+38,309,184,28);
+        const bool next=c.Hit("next device",x+222,309,38,28);
+        const bool hover=ImGui::IsMouseHoveringRect(c.Point(x,309),c.Point(x+260,337));
+        if(previous||cycle||next||(ready&&!submitted&&hover&&wheel!=0)){
+            std::lock_guard lock(context_lock);
+            coop_menu.CycleDevice(player,previous||wheel>0?-1:1);state=coop_menu;
+        }
+        if(state.connected){
+            if(hover)c.Selection(x,309,260,28);
+            c.Arrow(x+19,323,false,white);c.Arrow(x+241,323,true,white);
+        }
+        ImGui::EndDisabled();
+        ImGui::BeginDisabled(!state.Present(state.layout.Port(player)));
         if(c.Hit("ready player",x+24,340,212,27)){
             std::lock_guard lock(context_lock);coop_menu.Confirm(player);state=coop_menu;
         }
-        if(state.ready[player]||ImGui::IsItemHovered())c.Selection(x+24,340,212,27);
-        c.Center(state.ready[player]?"Cancel ready":"Ready",x+24,345,212,13,state.ready[player]?white:muted);
+        ready_hovered[player]=ImGui::IsItemHovered();
         ImGui::EndDisabled();ImGui::PopID();
     }
+    // Either card can swap both devices and clear both ready marks this frame.
+    for(unsigned player=0;player<2;++player){
+        const float x=player?338.f:42.f;
+        const int port=state.layout.Port(player);
+        const bool present=state.Present(port);
+        const char* device=port<0?"Keyboard and mouse":port==0?"Controller 1":"Controller 2";
+        if(!present)device=port==0?"Connect the first controller":"Connect the second controller";
+        c.Center(device,x+38,316,184,14,present?white:muted);
+        if(state.ready[player]||ready_hovered[player])c.Selection(x+24,340,212,27);
+        c.Center(state.ready[player]?"Cancel ready":"Ready",x+24,345,212,13,state.ready[player]?white:muted);
+    }
     const char* labels[]={"Back","Continue"};
-    const bool enabled[]={true,state.CanContinue(connected)};
+    const bool enabled[]={true,state.CanContinue()};
     RowStrip(c,labels,enabled,2,398,2,[](unsigned){},[&](unsigned i){
         if(!ready||submitted)return;
         if(i==0){close=true;return;}
         std::lock_guard lock(context_lock);
-        submitted=coop_menu.Submit(frontend,coop_pad.connected,frontend_action);
+        submitted=coop_menu.Submit(frontend,frontend_action);
     });
-    c.Center("Player 2: D-pad to choose / A to confirm / B to go back",30,427,580,10,muted);
-    FooterPrompts(c,{{13,"Confirm"},{VK_RBUTTON,"Back"}});
+    c.Center(state.CanContinue()?"Player 1 can now continue":"F1 / F2 change the input device for Player 1 / Player 2",30,427,580,11,muted);
+    if(!state.connected)FooterPrompts(c,{{13,"Ready"},{VK_RBUTTON,"Back"}});
+    else if(state.layout.KeyboardPlayer()>=0)
+        FooterPrompts(c,{{0x104,"Change device"},{13,""},{0x101,"Ready"},{VK_RBUTTON,""},{0x102,"Back"}});
+    else FooterPrompts(c,{{0x103,"Navigate"},{0x104,"Change device"},{0x101,state.CanContinue()?"Continue":"Ready"},{0x102,"Back"}});
     ImGui::EndDisabled();EndMenu();
     if(submitted){
         {std::lock_guard lock(context_lock);coop_open=false;coop_pad_events=0;frontend_events=0;
@@ -1384,14 +1427,24 @@ void TrialFrontendPad(uint32_t buttons,uint8_t confirm,uint8_t back,int16_t x,in
     if(released)frontend_events.fetch_or((mask&~previous)&(panel?127u:255u));
     previous=mask;
 }
-void TrialCoopMenuPad(bool connected,uint32_t buttons,uint8_t confirm,uint8_t back,int16_t x,int16_t y){
+void TrialCoopMenuPad(bool connected,uint32_t buttons,uint8_t confirm,uint8_t back,int16_t x,int16_t y,unsigned port){
     if(TrialOnlineGuideOpen()){coop_pad_events=0;return;}
-    if(!coop_open){TrialFrontendPad(buttons,confirm,back,x,y);return;}
+    if(!coop_open){
+        if(port==unsigned(trial_coop::PauseOwner()==1))TrialFrontendPad(buttons,confirm,back,x,y);
+        return;
+    }
+    if(port>1)return;
     const unsigned mask=((buttons&5)||x<-16000||y>16000?1u:0u)|
-        ((buttons&10)||x>16000||y<-16000?2u:0u)|(confirm>30?4u:0u)|(back>30?8u:0u);
+        ((buttons&10)||x>16000||y<-16000?2u:0u)|(confirm>30?4u:0u)|(back>30?8u:0u)|(buttons&0x100?16u:0u);
     std::lock_guard lock(context_lock);
-    coop_pad_events.fetch_or(coop_pad.Sample(connected,mask));
-    if(!connected)coop_menu.ready[1]=false;
+    if(!coop_open)return;
+    if(connected!=coop_pad[port].connected){
+        coop_menu.SetConnected(port,connected);
+        coop_pad_events=0;coop_pad[1-port].released=false;
+    }
+    // The render thread maps these physical edges using the current selection.
+    const unsigned edge=coop_pad[port].Sample(connected,mask);
+    if(edge)coop_pad_events.fetch_or(edge<<(5*port));
 }
 void TrialFrontendObjectivesInput(bool down){
     if(TrialOnlineGuideOpen())return;
@@ -1536,9 +1589,10 @@ void TrialGraphicsUi() {
                     DrawReviveCountdown(c,slot,TrialCoopReviveSeconds(slot));
                     const auto conversation=TrialCoopInteractionSnapshot(slot);
                     if(conversation.skip||conversation.waiting){
-                        const auto profile=trial_controls::Snapshot(slot);
-                        const unsigned source=slot?(profile.controller[0][0]?profile.controller[0][0]:profile.controller[0][1]):profile.keyboard[0][1];
-                        const char* binding=slot?trial_controller::Label(source):xbox_KeyboardSourceName(source);
+                        const bool controller=!trial_coop::Keyboard(slot);
+                        const auto profile=trial_controls::Snapshot(controller?slot:0);
+                        const unsigned source=controller?(profile.controller[0][0]?profile.controller[0][0]:profile.controller[0][1]):profile.keyboard[0][1];
+                        const char* binding=controller?trial_controller::Label(source,trial_controller::FamilyFor(trial_coop::Port(slot))):xbox_KeyboardSourceName(source);
                         char label[192];
                         if(conversation.waiting)std::snprintf(label,sizeof(label),"%s",trial_language::Ui("Waiting for partner"));
                         else std::snprintf(label,sizeof(label),"[%s] %s",binding,trial_language::Ui("Skip dialogue"));
@@ -1551,12 +1605,12 @@ void TrialGraphicsUi() {
                 if(!trial_player_actions::HudVisible(slot)||!status.visible||!(status.opacity>0)){revive_slide[slot]=0;continue;}
                 const unsigned alpha=unsigned(std::clamp(status.opacity,0.f,1.f)*255.f+.5f);
                 auto faded=[&](ImU32 color){return (color&~IM_COL32_A_MASK)|(((color>>IM_COL32_A_SHIFT)*alpha/255)<<IM_COL32_A_SHIFT);};
-                const auto profile=trial_controls::Snapshot(slot);
-                const bool keyboard=!slot&&(split||xbox_KeyboardMode());
+                const bool keyboard=split?trial_coop::Keyboard(slot):xbox_KeyboardMode();
+                const auto profile=trial_controls::Snapshot(keyboard?0:slot);
                 const auto& bindings=profile.health_pack[keyboard?0:1];
                 const unsigned source=bindings[0]?bindings[0]:bindings[1];
                 const bool gesture=!keyboard&&(!source||source==14);
-                const char* binding=keyboard?xbox_KeyboardSourceName(source):trial_controller::Label(source);
+                const char* binding=keyboard?xbox_KeyboardSourceName(source):trial_controller::Label(source,trial_controller::FamilyFor(split?trial_coop::Port(slot):0));
                 const float x=((split?74.f:106.f)+status.bar_extent)*trial_graphics::HudScale()-.5f+6.f*c.sy/c.sx;
                 const float y=split?14.f+slot*240.f:38.f;
                 constexpr float icon_height=16.f;

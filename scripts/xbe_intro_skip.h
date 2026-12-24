@@ -81,8 +81,8 @@ struct Gate {
         for(unsigned i=0;i<6;++i)consumed[i]|=held[i];
         return true;
     }
-    bool OwnsPad(int port) const {
-        return port>=0&&port<4&&(owner||consumed[port+1]||(port==0&&(consumed[0]||consumed[5])));
+    bool OwnsPad(int port,int keyboard_port=0) const {
+        return port>=0&&port<4&&(owner||consumed[port+1]||(port==keyboard_port&&(consumed[0]||consumed[5])));
     }
 };
 }

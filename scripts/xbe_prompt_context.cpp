@@ -122,13 +122,15 @@ TrialPromptDrawScope::~TrialPromptDrawScope(){d3d::State().uc_prompt_variant=pre
 bool TrialPromptOrdersKeyboard(const X86Context& c,const uint8_t* b){
     extern int xbox_KeyboardMode();
     if(!trial_coop::Active())return xbox_KeyboardMode()!=0;
+    const int slot=trial_coop::KeyboardPlayer();
+    if(slot<0)return false;
     // 1592BD installs this behavior; 159357 stores its authored Player number.
     // 15895A reads its parent ID and 1589D3 uses the same number for input.
     if(!b||!TrialGuestReadable(c.esi,0xdc)||PromptWord(b,c.esi)!=0x46caa8||
-       (PromptWord(b,c.esi+0x5c)&1)||PromptWord(b,c.esi+0x98)!=0)return false;
-    const uint32_t owner=TrialCoopPlayer(0);
+       (PromptWord(b,c.esi+0x5c)&1)||PromptWord(b,c.esi+0x98)!=unsigned(slot))return false;
+    const uint32_t owner=TrialCoopPlayer(slot);
     if(!TrialGuestReadable(owner,0x36c)||PromptWord(b,owner)!=0x46fbe8||
        PromptWord(b,owner+0x54)==0xffffffffu||(PromptWord(b,owner+0x5c)&1)||
-       PromptWord(b,owner+0x368)!=0)return false;
+       PromptWord(b,owner+0x368)!=unsigned(slot))return false;
     return PromptWord(b,c.esi+0x58)==PromptWord(b,owner+0x54);
 }
