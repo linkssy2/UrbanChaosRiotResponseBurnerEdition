@@ -1,7 +1,6 @@
-# Burner Edition 0.5.4 build requirements
+# Burner Edition 0.5.5 build requirements
 
-This is an inspection/contribution snapshot of the active source closure, not a
-self-contained clean-build kit. The current builder still requires qualified
+This snapshot includes the maintained source for inspection and contributions. The current builder still requires qualified
 title inputs under `build/xbe-full-integration-20261014`, including private
 scanned configuration, generated game units, original-generation backups and
 fixture data. It also names workstation compiler/SDK/Python paths. Bootstrapping
@@ -10,7 +9,7 @@ those title inputs from a fresh disc import remains unfinished.
 The Windows build uses the XboxXBERecomp checkout pinned in
 `dependencies.lock.json`. `scripts/prepare_xbe_*.py` applies title adaptations in
 the explicit order in `scripts/build_xbe_game_trial.py`. The root CMake target
-invokes that guarded builder; it does not build the retired runtime.
+invokes that guarded builder.
 
 With qualified inputs present, close the game, set `UCRR_XBE_RELEASE=1`, clear
 `UCRR_XBE_BUILD_ONLY`, and run
@@ -19,7 +18,7 @@ If the workstation's default zlib DLL path is unavailable, set `UCRR_ZLIB_DLL`
 to the verified runtime DLL used by the local installation. Restore the previous
 environment afterward. The driver builds the optimized runtime and executes its
 production-derived fixtures. Repeated preparation is checked separately.
-Development diagnostics are compiled out; bounded failure reports, setup
+Development diagnostics are compiled out. Bounded failure reports, setup
 progress, saves and normal shader caches remain available.
 
 The entity-capacity additions use `prepare_xbe_entity_registry.py` and

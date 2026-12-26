@@ -1,9 +1,8 @@
-# Burner Edition 0.5.4 source snapshot
+# Burner Edition 0.5.5 source snapshot
 
 This tag includes the maintained Windows launcher and native Linux host,
-packaging tools and tests. The Windows build uses the same Windows game
-executable as 0.5.3. The Linux
-AppImage uses the x86-64 ELF runtime. Both hosts use the same title
+packaging tools and tests. Both platforms retain their 0.5.4 game
+executables. The Linux AppImage uses the x86-64 ELF runtime. Both hosts use the same title
 translation, disc manifest, HD interface art, Spanish translations and
 co-op resource recipes.
 

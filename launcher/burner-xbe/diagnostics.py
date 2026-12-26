@@ -22,8 +22,8 @@ KEEP = 30
 _action = None
 
 
-def checked(root, relative):
-    path = Path(root) / 'GameData' / relative
+def checked(root, relative, *, data_name='GameData'):
+    path = Path(root) / data_name / relative
     shader_seed.unlinked(path, root=root)
     if path.exists():
         info = path.stat()
@@ -63,8 +63,9 @@ def configure(root, value):
 
 
 class Session:
-    def __init__(self, root, kind, limit, *, opt_in=None):
+    def __init__(self, root, kind, limit, *, opt_in=None, data_name='GameData'):
         self.root = root
+        self.data_name = data_name
         self.opt_in = opt_in
         self.stream = None
         self.remaining = limit
@@ -72,14 +73,15 @@ class Session:
         if not (enabled(root) if opt_in is None else opt_in):
             return
         try:
-            folder = checked(root, 'logs')
+            folder = checked(root, 'logs', data_name=data_name)
             folder.mkdir(parents=True, exist_ok=True)
             # Only retire our own regular session files, never arbitrary player files.
             prior = sorted(folder.glob(kind + '-*.log'))
             for path in prior[:max(0, len(prior) - KEEP + 1)]:
-                checked(root, 'logs/' + path.name).unlink()
+                checked(root, 'logs/' + path.name, data_name=data_name).unlink()
             stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')
-            self.path = checked(root, 'logs/' + kind + '-' + stamp + '-' + uuid.uuid4().hex[:8] + '.log')
+            self.path = checked(root, 'logs/' + kind + '-' + stamp + '-' + uuid.uuid4().hex[:8] + '.log',
+                                data_name=data_name)
             self.stream = self.path.open('xb', buffering=0)
         except (OSError, ValueError):
             self.stream = None
@@ -192,7 +194,8 @@ class GameWatch:
             self.active = current
         # Only this monitor writes the report. Do disk I/O outside the reader lock.
         if self.report is None:
-            self.report = Session(self.session.root, 'hang', HANG_LIMIT, opt_in=self.session.opt_in)
+            self.report = Session(self.session.root, 'hang', HANG_LIMIT, opt_in=self.session.opt_in,
+                                  data_name=self.session.data_name)
         for reason in sorted(changes):
             event = 'resumed' if reason in resumed else 'suspected-hang'
             line = (json.dumps(dict(details, event=event, reason=reason)) + '\n').encode('ascii')

@@ -1,44 +1,44 @@
-# Urban Chaos Riot Response — Burner Edition 0.5.4
+# Urban Chaos: Riot Response — Burner Edition 0.5.5
 
-**Burner Edition now runs natively on x86-64 Linux.** The AppImage uses SDL3
-and Vulkan. It runs directly on Linux. Windows keeps the 0.5.3 game
-runtime and gets the matching launcher update. Both builds include the same
-HD interface artwork, translations and co-op character resources.
+## Choose where to install on Linux
 
-## Updating and keeping your saves
+Open the native Linux AppImage directly in Desktop Mode to manage storage.
+The folder and disc pickers fit a 1280×800 display at standard scaling.
 
-Close the game first. Keep a backup of your GameData folder until you have
-loaded your profile in the new build.
+* **Choose install folder…** lets you install on a mounted microSD card or
+  another drive. The launcher creates `GameData` in that folder and remembers
+  the location. No symbolic links are needed.
+* **Copy installation to another folder…** copies the installed game, saves,
+  settings, add-ons and private account files. Choose a folder without an
+  existing `GameData`. Keep both drives connected during verification.
+  Load your profile from the new drive before removing the original copy.
+* **Use an existing installation…** reconnects a complete `GameData` folder.
+  An extracted installation needs no ISO. If your card is offline, reconnect
+  it before playing. Existing folder links to complete installations are
+  supported. Keep individual game files and saves together.
 
-* **Windows** — In Burner Edition Setup, choose **Manage → Updates → Check for updates**.
-  Version 0.5.3 updates in one step. Keep your existing installation folder.
-* **RecompLauncher** — Choose the Linux AppImage under **Manage → Change Build**
-  when offered. If it isn't listed yet, add the AppImage as a local game.
-* **Existing standalone Linux installations** — Download the AppImage and
-  import your previous folder. The old launcher cannot switch runtimes automatically.
+Use a drive that supports Linux permissions, such as a Steam Deck formatted
+ext4 card. If you use RecompLauncher, choose your card library in **Settings →
+Games and folders → Installing → Ask Where to Install**. For an existing
+catalog installation use **Manage → Files and Saves → Folder → Move**.
 
-## Moving to native Linux
+## Updating
 
-1. Add the **Linux-x64.AppImage** to RecompLauncher and press **Play**.
-   For standalone use, make the AppImage executable and run it directly.
-   In Steam, turn off forced compatibility for the new native shortcut.
-2. In setup, select your old **GameData** folder. Look beside `burner.sh`,
-   under `recompdata/GameData`, or at the install location you chose.
-3. Finish setup and load your profile. A separate install copies local saves,
-   supported settings and controls. Allow space for a second copy of the
-   game. Sign in again for online play and reselect any optional add-ons.
+**Windows** users on 0.5.4 can use **Manage → Check for updates**. The Windows
+game runtime and artwork are unchanged.
 
-An extracted installation needs **no ISO**. If you chose **Use ISO directly**,
-keep that image connected for the first import. The native installer creates a
-complete local extraction. New players must supply their own supported Xbox copy.
+**Native Linux** users can replace the standalone AppImage, keeping the same
+data folder. In RecompLauncher, import the new AppImage into the same library
+entry. Keep a backup of your saves before updating.
 
-**Roll Call DLC remains an optional early preview.** Some events, missions and
-effects are incomplete. Steam Deck hardware and live online play on native
-Linux still need verification.
+New installations require your own supported Xbox game files. **Roll Call DLC
+remains an optional early preview.** Some missions, events and effects are
+incomplete. Steam Deck resolution was tested on a virtual Linux display.
+KDE users with custom per-monitor window sizes may see a different layout.
 
 ## SHA-256 checksums
 
 | Download | SHA-256 |
 |---|---|
-| `UrbanChaos-BurnerEdition-0.5.4-Windows-x64.zip` | `7c637b93bbd09f6e996107953d9ec5d4ae14a2a970a9c18a1ffe0417ef6d6cc3` |
-| `UrbanChaos-BurnerEdition-0.5.4-Linux-x64.AppImage` | `2006295b9b0271e9a6d48b8c90e73c6a761df0623d9df7b985e3e189d9b3b4c2` |
+| `UrbanChaos-BurnerEdition-0.5.5-Windows-x64.zip` | `4ed6f67282a0a5d26dd85105d8051ac8a4f40295c067e749723b73f66bca864e` |
+| `UrbanChaos-BurnerEdition-0.5.5-Linux-x64.AppImage` | `c470e7dc6e53eae4d83baa3d54279d1c926afb2294df3ca302ce1c3659bddf32` |

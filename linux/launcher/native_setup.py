@@ -1,5 +1,6 @@
 """Prepare or play the native Linux build, with all user state outside the AppImage."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -91,8 +92,26 @@ def progress(message, percent=0):
     print(f'progress {min(99, percent) / 100:.2f} {message}', flush=True)
 
 
-def data_directory():
-    path = os.environ.get('RECOMPLAUNCHER_DATA')
+def storage_path(path):
+    """Resolve the storage location before opening any managed files."""
+    # A new install may need directories created. A missing *link target*
+    # means the card is offline, never an invitation to recreate it on SSD.
+    existing = path
+    while True:
+        try:
+            existing.lstat()
+            break
+        except FileNotFoundError:
+            existing = existing.parent
+    try:
+        return existing.resolve(strict=True) / path.relative_to(existing)
+    except (FileNotFoundError, RuntimeError) as error:
+        raise ValueError('Game storage is unavailable. Reconnect the drive or check the folder link.') from error
+
+
+def data_directory(path=None):
+    if path is None:
+        path = os.environ.get('RECOMPLAUNCHER_DATA')
     if not path:
         if os.environ.get('RECOMPLAUNCHER') == '1':
             raise ValueError('RecompLauncher must provide its data directory.')
@@ -101,38 +120,229 @@ def data_directory():
     path = Path(path)
     if not path.is_absolute() or '..' in path.parts:
         raise ValueError('Choose an absolute data directory.')
-    worker.unlinked_path(path, root=path)
-    # A Steam library may live below a symlink. Resolve mapped ancestors once
-    # so the private console reader receives the same canonical path on restart.
-    resolved = path.resolve()
-    managed = os.environ.get('RECOMPLAUNCHER') == '1' and resolved == ROOT / 'recompdata'
-    if resolved.is_relative_to(ROOT) and not managed:
+    managed = os.environ.get('RECOMPLAUNCHER') == '1'
+    location = storage_path(path.parent) / path.name
+    container = storage_path(location)
+    data = storage_path(container / 'GameData')
+    # Check both ends. A link inside the program must not redirect setup
+    # into its binaries, and a data root must never contain the program.
+    allowed = ROOT / 'recompdata'
+    if (any(p.is_relative_to(ROOT) and not (managed and p == allowed) for p in (location, container))
+            or ROOT.is_relative_to(data)
+            or (data.is_relative_to(ROOT) and not (managed and data == allowed / 'GameData'))):
         raise ValueError('Only the RecompLauncher recompdata folder may sit inside the program.')
-    return resolved / 'GameData'
+    linked_data = data != container / 'GameData'
+    if location != container or linked_data:
+        # RecompLauncher owns its install tree. Only accept a redirected
+        # managed installation if the user has already moved the complete data.
+        if data.exists():
+            info = data.stat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
+                raise ValueError('Choose a game data folder you own that other users cannot write to.')
+        if managed or (linked_data and any(p.name != '.burner.lock' for p in data.iterdir())):
+            record = data / 'installed/installed.json'
+            worker.unlinked_path(record, root=data)
+            if not record.is_file():
+                raise ValueError('Move the entire GameData folder to the card before linking it.')
+    return data
+
+
+def choose_action(dialog, title, prompt, options):
+    rows = [item for pair in options.items() for item in pair]
+    if dialog == 'kdialog':
+        menu = ['--title', title, '--menu', prompt, *rows]
+    else:
+        menu = ['--title', title, '--list', '--width=520', '--height=320', '--no-markup', '--text', prompt, '--column', 'ID',
+                '--column', 'Choose an option', '--hide-column', '1', '--print-column', '1', *rows]
+    choice = subprocess.run([dialog, *menu], text=True, stdout=subprocess.PIPE)
+    kind = choice.stdout.strip()
+    return kind if not choice.returncode and kind in options else None
+
+
+def picker_environment(dialog, folder):
+    """Keep chooser geometry local to this dialog and retain desktop preferences."""
+    config = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config')
+    env = dict(os.environ, XDG_CONFIG_HOME=str(folder))
+    if dialog == 'kdialog':
+        # Plasma ignores --geometry. KConfig keys use the logical screen size
+        # at each Deck scaling step, with different names on KDE 5 and 6.
+        hints = ['[FileDialogSize]']
+        for scale in (1, 1.25, 1.5, 1.75, 2):
+            screen_w, screen_h = round(1280 / scale), round(800 / scale)
+            width, height = min(900, round(1120 / scale)), min(580, round(650 / scale))
+            screen = f'{screen_w}x{screen_h} screen'
+            hints.extend((f'Width {screen_w}={width}', f'Height {screen_h}={height}',
+                          f'{screen}: Width={width}', f'{screen}: Height={height}'))
+        (folder / 'kdialogrc').write_text('\n'.join(hints) + '\n')
+        env['XDG_CONFIG_DIRS'] = str(config) + ':' + (os.environ.get('XDG_CONFIG_DIRS') or '/etc/xdg')
+    else:
+        # GTK 3 ignores Zenity's size hints unless both geometry keys are set.
+        settings = folder / 'glib-2.0/settings/keyfile'
+        settings.parent.mkdir(parents=True)
+        settings.write_text('[org/gtk/settings/file-chooser]\nwindow-position=(32, 32)\nwindow-size=(900, 580)\n')
+        for name in ('gtk-3.0', 'gtk-4.0', 'user-dirs.dirs'):
+            if (config / name).exists():
+                (folder / name).symlink_to(config / name)
+        env['GSETTINGS_BACKEND'] = 'keyfile'
+    return env
+
+
+def choose_path(dialog, title, kind='folder'):
+    if dialog == 'kdialog':
+        picker = ['--title', title]
+        picker += ['--getexistingdirectory', str(Path.home())] if kind == 'folder' else [
+            '--getopenfilename', str(Path.home()), 'Xbox disc images (*.iso *.xiso *.ISO *.XISO)']
+    else:
+        picker = ['--file-selection', '--title', title, '--width=900', '--height=580']
+        picker += ['--directory'] if kind == 'folder' else ['--file-filter=*.iso *.xiso *.ISO *.XISO']
+    with tempfile.TemporaryDirectory(prefix='burner-picker-') as folder:
+        selected = subprocess.run([dialog, *picker], text=True, stdout=subprocess.PIPE,
+                                  env=picker_environment(dialog, Path(folder)))
+    path = selected.stdout.rstrip('\n')
+    return path if not selected.returncode and path else None
 
 
 def choose_source(dialog):
     title = 'Urban Chaos · First-time setup'
-    prompt = 'Choose your original Xbox copy or a previous installation. Setup verifies and copies the files.'
-    if dialog == 'kdialog':
-        menu = ['--title', title, '--menu', prompt, 'iso', 'Xbox ISO or XISO', 'folder', 'Extracted folder or Proton install']
+    kind = choose_action(dialog, title, 'Choose your original Xbox copy or a previous installation.',
+                         {'iso': 'Xbox ISO or XISO', 'folder': 'Extracted folder or Proton install'})
+    return choose_path(dialog, title, kind) if kind else None
+
+
+def location_file():
+    config = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config')
+    if not config.is_absolute() or '..' in config.parts:
+        raise ValueError('Choose an absolute configuration directory.')
+    return config / 'urban-chaos-burner-edition/installation.json'
+
+
+def save_location(data):
+    path = location_file()
+    worker.unlinked_path(path, root=path.parent)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name('.location-' + uuid.uuid4().hex)
+    try:
+        with temporary.open('x', encoding='utf-8') as stream:
+            json.dump({'version': 1, 'data': str(data)}, stream)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+@contextmanager
+def working(dialog, message):
+    if dialog and shutil.which('zenity'):
+        with subprocess.Popen(['zenity', '--progress', '--title=Urban Chaos', '--pulsate',
+                               '--no-cancel', '--auto-close', '--text', message], stdin=subprocess.PIPE) as popup:
+            try:
+                yield
+            finally:
+                popup.stdin.close()
     else:
-        menu = ['--title', title, '--list', '--text', prompt, '--column', 'ID',
-                '--column', 'Source', '--hide-column', '1', '--print-column', '1',
-                'iso', 'Xbox ISO or XISO', 'folder', 'Extracted folder or Proton install']
-    choice = subprocess.run([dialog, *menu], text=True, stdout=subprocess.PIPE)
-    kind = choice.stdout.strip()
-    if choice.returncode or kind not in ('iso', 'folder'):
-        return None
-    if dialog == 'kdialog':
-        picker = ['--getexistingdirectory'] if kind == 'folder' else [
-            '--getopenfilename', str(Path.home()), 'Xbox disc images (*.iso *.xiso *.ISO *.XISO)']
+        if dialog:
+            subprocess.run([dialog, '--title', 'Urban Chaos', '--passivepopup', message, '5'])
+        yield
+
+
+def copy_files(directory):
+    # iterdir propagates unreadable-directory errors. Never silently omit saves.
+    for path in directory.iterdir():
+        info = path.lstat()
+        if stat.S_ISDIR(info.st_mode):
+            yield path, None
+            yield from copy_files(path)
+        elif stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
+            yield path, info.st_size
+        else:
+            raise ValueError('The installation contains linked or special files. The original was kept.')
+
+
+def copy_installation(source, data):
+    if data.exists() or data.is_relative_to(source) or source.is_relative_to(data):
+        raise ValueError('Choose a different folder without an existing GameData directory.')
+    with worker.setup_lock(source):
+        files = list(copy_files(source))
+        if shutil.disk_usage(data.parent).free < sum(size or 0 for _, size in files):
+            raise ValueError('Not enough space for the full installation. Choose another drive.')
+        # Stage on the new volume. No account data goes to a filesystem
+        # that cannot keep this directory private.
+        with tempfile.TemporaryDirectory(prefix='.burner-copy-', dir=data.parent) as tmp:
+            staged = Path(tmp) / 'GameData'
+            mode = Path(tmp).stat()
+            if mode.st_uid != os.geteuid() or stat.S_IMODE(mode.st_mode) != 0o700:
+                raise ValueError('Choose a drive that supports private Linux file permissions.')
+            staged.mkdir()
+            for src, size in files:
+                if src == source / '.burner.lock':
+                    continue
+                dst = staged / src.relative_to(source)
+                if size is None:
+                    dst.mkdir()
+                else:
+                    shutil.copyfile(src, dst, follow_symlinks=False)
+                    if dst.is_symlink() or dst.stat().st_size != size or worker.sha(src) != worker.sha(dst):
+                        raise ValueError('A file changed during the copy. Close the game and retry.')
+            if not current_install(staged):
+                prepare(staged, None)
+            if not current_install(staged) or data.exists() or data.is_symlink():
+                raise ValueError('Could not verify the new installation. The original was kept.')
+            staged.rename(data)
+
+
+def standalone_location(dialog, install_dir):
+    """Return the resolved data tree and an optional location to commit after setup."""
+    pointer = location_file()
+    worker.unlinked_path(pointer, root=pointer.parent)
+    saved = pointer.is_file()
+    if install_dir:
+        action, selected = 'custom', install_dir
     else:
-        picker = ['--file-selection', '--title', title]
-        picker += ['--directory'] if kind == 'folder' else ['--file-filter=*.iso *.xiso *.ISO *.XISO']
-    selected = subprocess.run([dialog, *picker], text=True, stdout=subprocess.PIPE)
-    path = selected.stdout.rstrip('\n')
-    return path if not selected.returncode and path else None
+        if saved:
+            record = worker.read_record(pointer, pointer.parent)
+            value = record.get('data')
+            if record.get('version') != 1 or not isinstance(value, str) or Path(value).name != 'GameData':
+                raise ValueError('Invalid installation location. Choose your existing GameData folder again.')
+            data = data_directory(Path(value).parent)
+        else:
+            data = data_directory()
+        installed = (data / 'installed/installed.json').is_file()
+        if not dialog or (installed and os.environ.get('SteamAppId')):
+            if saved and not installed:
+                raise ValueError('Game storage is unavailable. Reconnect the drive before playing.')
+            return data, None
+        if installed:
+            options = {'play': 'Play', 'copy': 'Copy installation to another folder…'}
+            prompt = f'Current installation\n{data}\nA copy includes your saves and private account files. The original stays in place.'
+        elif saved:
+            options = {}
+            prompt = f'Reconnect the drive or select a complete installation.\n{data}'
+        else:
+            options = {'default': 'Install in the default folder', 'custom': 'Choose install folder…'}
+            prompt = f'Default location\n{data}\nChoose a folder on another drive to store the game and saves there.'
+        options['existing'] = 'Use an existing installation…'
+        action = choose_action(dialog, 'Urban Chaos · Install location', prompt, options)
+        if not action:
+            return None, None
+        if action in ('play', 'default'):
+            return data, None
+        selected = choose_path(dialog, 'Install location · Select a folder for GameData')
+        if not selected:
+            return None, None
+    parent = Path(selected)
+    if not parent.is_dir():
+        raise ValueError('Select an existing folder on a connected drive.')
+    if parent.name == 'GameData':
+        parent = parent.parent
+    target = data_directory(parent)
+    if action == 'copy':
+        with working(dialog, 'Copying and verifying your game and saves. Keep both drives connected.'):
+            copy_installation(data, target)
+    elif action == 'existing':
+        if not worker.ready(target):
+            raise ValueError('Choose the GameData folder of a complete installation.')
+    elif target.exists() and any(p.name != '.burner.lock' for p in target.iterdir()):
+        raise ValueError('GameData already exists. Choose another folder or use the existing installation.')
+    return target, parent / 'GameData'
 
 
 def check_game():
@@ -148,9 +358,15 @@ def check_game():
     return program
 
 
-def prior_install(folder):
+def prior_install(folder, data):
     """Only recognize a previous launcher layout, never a nearby unrelated save tree."""
     folder = Path(folder).absolute()
+    # Easy Setup can supply the original storage alias on a subsequent update.
+    # Only reuse an alias of this installation, never follow links in another.
+    if folder.is_symlink():
+        target = folder.resolve(strict=True)
+        if target in (data, data.parent):
+            folder = target
     worker.unlinked_path(folder, root=folder)
     if not folder.is_dir():
         return None
@@ -166,8 +382,11 @@ def prior_install(folder):
         raise ValueError('This launcher uses another installation. Select its actual GameData folder.')
     found = []
     for root in (folder, folder / 'GameData', folder / 'recompdata/GameData'):
+        in_place = root.is_dir() and root.resolve(strict=True) == data
+        if in_place:
+            root = data
         record = root / 'installed/installed.json'
-        worker.unlinked_path(record, root=folder)
+        worker.unlinked_path(record, root=data if in_place else folder)
         if record.is_file():
             found.append(root.resolve())
     if len(found) > 1:
@@ -329,7 +548,7 @@ def migrate(data, source, override, editions, textures):
 
 def prepare(data, game, *, editions=(), textures=None, migrating=None, migrate_from=None):
     if not migrating and (migrate_from or game):
-        source = prior_install(migrate_from or game)
+        source = prior_install(migrate_from or game, data)
         if migrate_from and source is None:
             raise ValueError('Choose a previous launcher installation or its GameData folder.')
         if source is not None:
@@ -493,7 +712,8 @@ def run_game(runtime, program, env, enabled):
     if not enabled:
         return subprocess.run([program], cwd=runtime, env=env).returncode
     env['UCRR_SESSION_LOG'] = '1'
-    log = diagnostics.Session(runtime.parents[1], 'game', diagnostics.GAME_LIMIT, opt_in=True)
+    log = diagnostics.Session(runtime.parents[1], 'game', diagnostics.GAME_LIMIT, opt_in=True,
+                              data_name=runtime.parent.name)
     try:
         log.append('Native Linux runtime SHA256: ' + worker.sha(program) + '\n')
         with subprocess.Popen([program], cwd=runtime, env=env, stderr=subprocess.PIPE) as process:
@@ -510,6 +730,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--prepare', action='store_true')
     mode.add_argument('--play', action='store_true')
+    parser.add_argument('--install-dir', help='Standalone setup folder for GameData')
     parser.add_argument('--game', help='Xbox ISO/XISO, extracted folder or previous Proton installation')
     parser.add_argument('--migrate-from', help='Previous package or GameData folder when supplying a replacement ISO')
     parser.add_argument('--world-textures', help='Optional local HD game texture ZIP')
@@ -521,25 +742,30 @@ def main():
     editions = [(edition, getattr(args, 'roll_call_' + edition)) for edition in CONVERTED]
     if (args.game or args.migrate_from or args.world_textures or any(source for _, source in editions)) and not args.prepare:
         parser.error('Selecting a game, DLC or texture pack requires --prepare')
-    desktop = (len(sys.argv) == 1 and os.environ.get('RECOMPLAUNCHER') != '1'
-               and not os.environ.get('RECOMPLAUNCHER_DATA'))
+    standalone = os.environ.get('RECOMPLAUNCHER') != '1' and not os.environ.get('RECOMPLAUNCHER_DATA')
+    if args.install_dir is not None and (not standalone or not args.prepare or not args.install_dir):
+        parser.error('--install-dir requires standalone --prepare and a folder')
+    desktop = len(sys.argv) == 1 and standalone
     dialog = next((name for name in ('kdialog', 'zenity') if desktop and shutil.which(name)), None)
     try:
-        data = data_directory()
         worker.progress = progress
         program = check_game()
-        with worker.setup_lock(data):
-            if args.prepare:
-                prepare(data, args.game, editions=editions, textures=args.world_textures, migrate_from=args.migrate_from)
+        data, remember = standalone_location(dialog, args.install_dir) if standalone else (data_directory(), None)
+        if data is None:
+            return 0
+        if dialog and not (data / 'installed/installed.json').is_file():
+            source = choose_source(dialog)
+            if not source:
                 return 0
-            if desktop and not current_install(data):
-                if worker.ready(data):
-                    prepare(data, None)
-                elif dialog:
-                    source = choose_source(dialog)
-                    if not source:
-                        return 0
-                    prepare(data, source)
+            args.game = source
+        with worker.setup_lock(data):
+            if args.prepare or (desktop and not current_install(data)):
+                with working(dialog, 'Preparing your game. Keep the installation drive connected.'):
+                    prepare(data, args.game, editions=editions, textures=args.world_textures, migrate_from=args.migrate_from)
+            if remember:
+                save_location(remember)
+            if args.prepare:
+                return 0
             return play(data, program, args)
     except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
         print(str(error), file=sys.stderr, flush=True)

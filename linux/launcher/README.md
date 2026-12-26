@@ -14,6 +14,64 @@ Subsequent launches use the imported copy. When updating an existing extracted
 installation, choose **Build Now** if prompted. Keep backups of your saves
 before updating.
 
+## Moving to a Steam Deck microSD card
+
+Close the game first. Use a mounted card that supports Linux file permissions
+and executable files, such as a Steam Deck formatted ext4 card. Keep a backup
+until you load your existing profile.
+
+**Standalone AppImage** — Open the AppImage in Desktop Mode. You don't need
+symbolic links or Steam launch options.
+
+* On first setup select **Choose install folder…** and pick a folder on the
+  microSD card. Setup creates `GameData` inside it. Then select your disc
+  image or extracted files. **Install in the default folder** keeps the
+  original location.
+* To relocate the game, choose **Copy installation to another folder…**.
+  Choose a destination without an existing `GameData`. This copies and verifies
+  the entire installation, including your saves, settings, add-ons and private
+  account files. Keep both drives connected until the game opens. Check your
+  profile before removing the old copy to free space.
+* If you've already copied the files, choose **Use an existing installation…**
+  and select its `GameData` folder. This also works to switch back.
+
+Setup remembers the selected folder across updates. Launching an installed
+game through Steam goes straight to play. Open the AppImage directly in
+Desktop Mode to change the folder again. If the card is missing, reconnect
+it or choose an existing installation. Keep the AppImage itself on a drive
+that allows programs to run.
+
+**Managed by RecompLauncher** — Before installing, go to **Settings → Games
+and folders → Installing → Ask Where to Install**. Add a library folder on
+the card and choose **Install here**. For an existing catalog game, use
+**Manage → Files and Saves → Folder → Move**. This moves the program and
+its `recompdata` together. For an untracked local AppImage, set the card
+library as default before importing. RecompLauncher may hide Move for
+untracked games.
+
+**Earlier standalone builds without the picker** — In Desktop Mode, copy the whole
+`~/.local/share/urban-chaos-burner-edition` folder into a directory on the
+card, for example `/run/media/deck/CARD/Games`. If you set `XDG_DATA_HOME`,
+look there instead of `~/.local/share`. In Steam set this game's Launch Options
+to the following, replacing the example directory with the real one.
+
+```sh
+XDG_DATA_HOME="/run/media/deck/CARD/Games" %command%
+```
+
+The resulting path should be `Games/urban-chaos-burner-edition/GameData`.
+Keep the card mounted while playing. This method also works in 0.5.4.
+
+**Folder links in builds with relocation support** — As an alternative,
+move the complete data folder to the card and place a symbolic link at its
+original location. You can link the standalone `urban-chaos-burner-edition`
+folder, the existing `recompdata` folder or the entire `GameData` directory.
+The destination must be yours and other users must not have write access.
+Keep the contents together. Linking individual game files, save folders or
+account files is unsupported. If the card is missing, reconnect it before
+launching. To undo the move, close the game, remove only the link and restore
+the complete folder in its place.
+
 ## Moving from Proton
 
 An **extracted** Proton installation needs no ISO. Close the game first and
@@ -64,8 +122,8 @@ menu artwork and needs no extra files.
 
 ## Standalone
 
-On first launch, desktops with KDialog or Zenity offer a file or folder picker.
-The game opens after verification. For terminal setup, run these commands from
+On first launch, desktops with KDialog or Zenity offer an install location
+and source picker. The game opens after verification. For terminal setup, run these commands from
 the directory containing the AppImage.
 
 ```sh
@@ -75,14 +133,19 @@ chmod +x UrbanChaos-BurnerEdition-Linux-x64.AppImage
 ```
 
 An extracted directory also works with `--game="/path/to/extracted folder"`.
+To install elsewhere, add `--install-dir="/path/to/empty folder"` to
+`--prepare`. Choose a folder that already exists. After setup, `--play`
+uses the saved location without a menu.
 Without FUSE, insert `--appimage-extract-and-run` before the options, or extract
 the entire fallback tarball into an empty directory and use `./AppRun` there.
 To skip the intro, add `--skip-startup` when playing. Add `--diagnostics` for
 bounded local session logs. Logs can contain private paths or account details.
 Review them before sharing.
 
-Standalone data lives in `$XDG_DATA_HOME/urban-chaos-burner-edition/GameData`,
-normally under `~/.local/share`. RecompLauncher uses its own
+The default standalone location is `$XDG_DATA_HOME/urban-chaos-burner-edition/GameData`,
+normally under `~/.local/share`. A custom location is remembered in
+`$XDG_CONFIG_HOME/urban-chaos-burner-edition/installation.json`, normally
+under `~/.config`. RecompLauncher uses its own
 `$RECOMPLAUNCHER_DATA/GameData`. Profiles are under `xbe-runtime/hdd`, settings
 under `xbe-runtime` and optional logs under `logs`. Preserve the entire GameData
 directory across upgrades. Keep `xbe-runtime/online` and `hdd/Partition0.img`

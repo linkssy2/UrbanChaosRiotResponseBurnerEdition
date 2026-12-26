@@ -82,7 +82,7 @@ int main(void) {
         desktop(self.app)
         self.assertIn(IMAGE, (self.app / 'README.md').read_text(encoding='utf-8'))
         runtime = self.app / 'tools/runtime-manifest.json'
-        runtime.write_text(json.dumps(dict(version='0.5.3')))
+        runtime.write_text(json.dumps(dict(version='0.5.4')))
         self.launch('--prepare', '--game', self.iso)
         self.iso.unlink()
         marker = self.data / 'native-linux-ready.json'
@@ -186,39 +186,237 @@ int main(void) {
         (runtime / 'alias').hardlink_to(console)
         self.launch('--play', expected=1)
 
+    def desktop_dialog(self, dialog='kdialog'):
+        # Never run an installed desktop picker in this fixture.
+        for tool in ('python3', 'readlink', 'dirname'):
+            if not (self.base / tool).exists():
+                (self.base / tool).symlink_to(shutil.which(tool))
+        command = self.base / dialog
+        history = self.base / (dialog + '.log')
+        command.write_text('''#!/bin/sh
+case " $* " in
+    *" --menu "*|*" --list "*)
+        case " $* " in
+            *" iso "*) echo source >> "$HISTORY"; echo "$KIND" ;;
+            *" $ACTION "*) echo menu >> "$HISTORY"; echo "$ACTION" ;;
+            *) exit 2 ;;
+        esac ;;
+    *" --getopenfilename "*|*" --getexistingdirectory "*|*" --file-selection "*)
+        if [ -n "$KDE_LOG" ]; then
+            echo "$XDG_CONFIG_HOME" >> "$KDE_LOG"
+            echo "$XDG_CONFIG_DIRS" >> "$KDE_LOG"
+            while read -r line; do echo "$line"; done < "$XDG_CONFIG_HOME/kdialogrc" >> "$KDE_LOG"
+        fi
+        if [ -n "$PICKER_LOG" ]; then
+            echo "$GSETTINGS_BACKEND" "$XDG_CONFIG_HOME" >> "$PICKER_LOG"
+            while read -r line; do echo "$line"; done < "$XDG_CONFIG_HOME/glib-2.0/settings/keyfile" >> "$PICKER_LOG"
+            read -r bookmark < "$XDG_CONFIG_HOME/gtk-3.0/bookmarks" || exit 2
+            [ "$bookmark" = 'file:///run/media/deck/Card' ] || exit 2
+        fi
+        case "$*" in
+            *"Install location"*) echo destination >> "$HISTORY"; echo "$TARGET" ;;
+            *) echo input >> "$HISTORY"; echo "$PICKED" ;;
+        esac
+        [ "$CANCEL" != "1" ] ;;
+    *" --yesno "*|*" --question "*) exit 0 ;;
+    *) exit 2 ;;
+esac
+''')
+        command.chmod(0o755)
+        self.env.update(PATH=str(self.base), ACTION='default', HISTORY=str(history),
+                        KIND='iso', PICKED=str(self.iso), XDG_DATA_HOME=str(self.base / ('home-' + dialog)))
+        self.env.pop('RECOMPLAUNCHER')
+        self.env.pop('RECOMPLAUNCHER_DATA')
+        self.data = Path(self.env['XDG_DATA_HOME']) / 'urban-chaos-burner-edition/GameData'
+        return history
+
     def test_desktop_dialog_contract(self):
         source = self.base / 'extracted folder'
         source.mkdir()
         (source / 'default.xbe').write_bytes(b'game')
-        # Never run an installed desktop picker in this fixture.
-        for tool in ('python3', 'readlink', 'dirname'):
-            (self.base / tool).symlink_to(shutil.which(tool))
-        self.env.update(PATH=str(self.base))
+        managed = {key: self.env[key] for key in ('RECOMPLAUNCHER', 'RECOMPLAUNCHER_DATA')}
         for dialog, kind, picked in [('kdialog', 'iso', self.iso), ('zenity', 'folder', source)]:
             with self.subTest(dialog=dialog):
-                command = self.base / dialog
-                history = self.base / (dialog + '.log')
-                command.write_text('''#!/bin/sh
-echo "$*" >> "$HISTORY"
-case " $* " in
-    *" --menu "*|*" --list "*) echo "$KIND" ;;
-    *" --getopenfilename "*|*" --getexistingdirectory "*|*" --file-selection "*) echo "$PICKED" ;;
-    *) exit 2 ;;
-esac
-''')
-                command.chmod(0o755)
-                self.env.update(KIND=kind, HISTORY=str(history), PICKED=str(picked),
-                                XDG_DATA_HOME=str(self.base / ('home-' + dialog)))
-                self.launch(expected=1)
-                managed = {key: self.env.pop(key) for key in ('RECOMPLAUNCHER', 'RECOMPLAUNCHER_DATA')}
+                history = self.desktop_dialog(dialog)
+                self.env.update(KIND=kind, PICKED=str(picked))
+                with patch.dict(self.env, managed):
+                    self.launch(expected=1)
                 self.launch('--play', expected=1)
                 self.launch('--prepare', expected=1)
                 self.assertFalse(history.exists())
                 self.launch()
+                self.assertTrue((self.data / 'installed/installed.json').is_file())
+                self.env['ACTION'] = 'play'
                 self.launch()
-                self.assertEqual(len(history.read_text().splitlines()), 2)
-                command.unlink()
+                self.env['SteamAppId'] = '12345'
+                self.launch()
+                self.env.pop('SteamAppId')
+                self.assertEqual(history.read_text().splitlines(), ['menu', 'source', 'input', 'menu'])
+                (self.base / dialog).unlink()
                 self.env.update(managed)
+
+    def test_zenity_geometry_is_private_to_each_picker(self):
+        self.desktop_dialog('zenity')
+        config = self.base / 'User preferences'
+        (config / 'gtk-3.0').mkdir(parents=True)
+        (config / 'gtk-3.0/bookmarks').write_text('file:///run/media/deck/Card\n')
+        original = config / 'glib-2.0/settings/keyfile'
+        original.parent.mkdir(parents=True)
+        original.write_text('unchanged')
+        log = self.base / 'picker.log'
+        self.env.update(ACTION='custom', TARGET=str(self.base), XDG_CONFIG_HOME=str(config),
+                        PICKER_LOG=str(log))
+        self.launch()
+        lines = log.read_text().splitlines()
+        self.assertEqual(len(lines), 8)  # Destination folder, then ISO.
+        for index in (0, 4):
+            backend, folder = lines[index].split(' ', 1)
+            self.assertEqual(backend, 'keyfile')
+            self.assertFalse(Path(folder).exists())
+            self.assertEqual(lines[index + 1:index + 4], ['[org/gtk/settings/file-chooser]',
+                                                         'window-position=(32, 32)', 'window-size=(900, 580)'])
+        self.assertEqual(original.read_text(), 'unchanged')
+        self.assertTrue((config / 'urban-chaos-burner-edition/installation.json').is_file())
+
+    def test_kdialog_scaled_geometry_and_cancel(self):
+        self.desktop_dialog()
+        config = self.base / 'User preferences'
+        config.mkdir()
+        original = config / 'kdialogrc'
+        original.write_text('unchanged')
+        log = self.base / 'kde.log'
+        self.env.update(ACTION='custom', CANCEL='1', TARGET=str(self.base), KDE_LOG=str(log),
+                        XDG_CONFIG_HOME=str(config), XDG_CONFIG_DIRS='/custom:/etc/xdg')
+        self.launch()
+        folder, search_path, *settings = log.read_text().splitlines()
+        self.assertFalse(Path(folder).exists())
+        self.assertEqual(search_path, f'{config}:/custom:/etc/xdg')
+        self.assertEqual(original.read_text(), 'unchanged')
+        self.assertFalse(self.data.exists())
+        self.assertEqual(settings[0], '[FileDialogSize]')
+        hints = dict(line.split('=') for line in settings[1:])
+        for w, h in [(1280, 800), (1024, 640), (853, 533), (731, 457), (640, 400)]:
+            for key, limit in [('Width', w), ('Height', h)]:
+                size = hints[f'{key} {limit}']
+                self.assertEqual(size, hints[f'{w}x{h} screen: {key}'])
+                self.assertLess(int(size), limit)
+
+    def test_desktop_custom_install_and_offline_card(self):
+        managed = {key: self.env[key] for key in ('RECOMPLAUNCHER', 'RECOMPLAUNCHER_DATA')}
+        history = self.desktop_dialog('zenity')
+        card = self.base / 'Micro SD'
+        card.mkdir()
+        self.env.update(ACTION='custom', TARGET=str(card))
+        self.launch()
+        self.assertTrue((card / 'GameData/installed/installed.json').is_file())
+        self.assertFalse((self.data / 'installed').exists())
+        self.iso.unlink()
+        self.launch('--play')
+        with patch.dict(self.env, managed):
+            self.launch('--play', expected=1)
+        self.assertEqual(history.read_text().splitlines(), ['menu', 'destination', 'source', 'input'])
+        disconnected = self.base / 'disconnected'
+        card.rename(disconnected)
+        self.launch('--play', expected=1)
+        self.assertFalse(card.exists())
+        self.assertFalse((self.data / 'installed').exists())
+        disconnected.rename(card)
+        self.launch('--play')
+
+    def test_desktop_copy_and_switch_back(self):
+        self.desktop_dialog()
+        self.launch()
+        self.iso.unlink()
+        slot = Path('xbe-runtime/hdd/E/UDATA/534300f7/1A0557BD26C8/save.dat')
+        (self.data / slot).parent.mkdir(parents=True, exist_ok=True)
+        (self.data / slot).write_bytes(b'progress')
+        card = self.base / 'Micro SD'
+        card.mkdir()
+        self.env.update(ACTION='copy', TARGET=str(card))
+        self.launch()
+        for root in (self.data, card / 'GameData'):
+            self.assertEqual((root / slot).read_bytes(), b'progress')
+        self.launch('--play', '--diagnostics')
+        self.assertTrue(list((card / 'GameData/logs').glob('game-*.log')))
+        self.assertFalse((self.data / 'logs').exists())
+        disconnected = self.base / 'disconnected'
+        card.rename(disconnected)
+        self.launch('--play', expected=1)  # Never play from the stale copy on the SSD.
+        self.assertFalse(card.exists())
+        disconnected.rename(card)
+        self.env.update(ACTION='existing', TARGET=str(self.data))
+        self.launch()
+        card.rename(disconnected)
+        self.launch('--play', '--diagnostics')
+        self.assertTrue(list((self.data / 'logs').glob('game-*.log')))
+
+    def test_desktop_cancel_and_copy_conflict(self):
+        history = self.desktop_dialog()
+        card = self.base / 'Micro SD'
+        card.mkdir()
+        self.env.update(ACTION='custom', TARGET=str(card), CANCEL='1')
+        self.launch()
+        self.assertEqual(history.read_text().splitlines(), ['menu', 'destination'])
+        self.assertFalse((card / 'GameData').exists())
+        self.env.pop('CANCEL')
+        self.launch('--prepare', '--install-dir', card, '--game', self.iso)
+        self.iso.unlink()
+        self.launch('--play')
+        original = self.base / 'Another installation/GameData'
+        original.mkdir(parents=True)
+        (original / 'save').write_bytes(b'unrelated')
+        self.env.update(ACTION='copy', TARGET=str(original.parent))
+        self.launch(expected=1)
+        self.assertEqual((original / 'save').read_bytes(), b'unrelated')
+        self.assertFalse((original / 'installed').exists())
+        self.launch('--play', '--diagnostics')
+        self.assertTrue(list((card / 'GameData/logs').glob('game-*.log')))
+
+    def test_desktop_copy_rejects_nested_destination_and_linked_files(self):
+        self.desktop_dialog()
+        self.launch()
+        nested = self.data / 'xbe-runtime'
+        self.env.update(ACTION='copy', TARGET=str(nested))
+        self.launch(expected=1)
+        self.assertFalse((nested / 'GameData').exists())
+        card = self.base / 'Card'
+        card.mkdir()
+        outside = self.base / 'outside'
+        outside.write_bytes(b'private')
+        (nested / 'unexpected').symlink_to(outside)
+        self.env.update(TARGET=str(card))
+        self.launch(expected=1)
+        self.assertEqual(list(card.iterdir()), [])
+        self.assertEqual(outside.read_bytes(), b'private')
+        self.launch('--play')
+
+    def test_failed_install_does_not_switch_location(self):
+        self.desktop_dialog()
+        original = self.base / 'Original'
+        original.mkdir()
+        self.launch('--prepare', '--install-dir', original, '--game', self.iso)
+        card = self.base / 'Card'
+        card.mkdir()
+        self.iso.write_bytes(b'bad disc')
+        self.launch('--prepare', '--install-dir', card, '--game', self.iso, expected=1)
+        self.launch('--play', '--diagnostics')
+        self.assertTrue(list((original / 'GameData/logs').glob('game-*.log')))
+
+    def test_desktop_existing_link_with_renamed_game_data(self):
+        self.launch('--prepare', '--game', self.iso)
+        self.iso.unlink()
+        link = self.data
+        actual = self.base / 'Card' / 'Renamed installation'
+        actual.parent.mkdir()
+        link.rename(actual)
+        link.symlink_to(actual, target_is_directory=True)
+        self.desktop_dialog()
+        self.env.update(ACTION='existing', TARGET=str(link))
+        self.launch()
+        self.launch('--play', '--diagnostics')
+        self.assertTrue(list((actual / 'logs').glob('game-*.log')))
+        self.assertFalse((actual.parent / 'GameData').exists())
+        self.assertTrue(link.is_symlink())
 
     def test_extracted_recovery(self):
         source = self.base / 'original files'
@@ -421,6 +619,94 @@ esac
         self.launch('--prepare', '--game', self.base / 'different.iso', expected=1)
         self.assertEqual((runtime / 'online/console.txt').read_bytes(), console)
         self.assertEqual(save.read_bytes(), b'preserve')
+
+    def test_standalone_card_container_and_disconnect(self):
+        del self.env['RECOMPLAUNCHER']
+        del self.env['RECOMPLAUNCHER_DATA']
+        base = self.base / 'Internal SSD'
+        self.env['XDG_DATA_HOME'] = str(base)
+        folder = base / 'urban-chaos-burner-edition'
+        self.launch('--prepare', '--game', self.iso)
+        self.iso.unlink()
+        moved = self.base / 'Memory Card' / folder.name
+        moved.parent.mkdir()
+        folder.rename(moved)
+        folder.symlink_to(moved, target_is_directory=True)
+        self.launch('--play')
+        console = moved / 'GameData/xbe-runtime/online/console.txt'
+        before = console.read_bytes()
+        offline = self.base / 'disconnected'
+        moved.parent.rename(offline)
+        for mode in ('--play', '--prepare'):
+            self.assertIn('Reconnect', self.launch(mode, expected=1).stderr)
+            self.assertFalse(moved.parent.exists())
+        offline.rename(moved.parent)
+        self.launch('--play')
+        self.assertEqual(console.read_bytes(), before)
+
+    def test_linked_game_data_and_managed_folder(self):
+        self.app = Path(shutil.copytree(self.app, self.base / 'Installed Program'))
+        managed = self.app / 'recompdata'
+        self.env['RECOMPLAUNCHER_DATA'] = str(managed)
+        self.launch('--prepare', '--game', self.iso)
+        self.launch('--play')
+        self.iso.unlink()
+        data = managed / 'GameData'
+        card = self.base / 'Micro SD'
+        card.mkdir()
+        moved = card / 'Urban Chaos'
+        (data / 'xbe-runtime/save.fixture').write_bytes(b'progress')
+        data.rename(moved)
+        data.symlink_to(moved, target_is_directory=True)
+        self.launch('--play', '--diagnostics')
+        self.assertTrue(list((moved / 'logs').glob('game-*.log')))
+        self.assertFalse((card / 'GameData').exists())
+        self.launch('--prepare', '--game', data)
+        self.launch('--prepare', '--game', managed)
+        self.launch('--prepare', '--game', self.iso)
+        data.unlink()
+        managed.rmdir()
+        moved.rename(card / 'GameData')
+        managed.symlink_to(card, target_is_directory=True)
+        self.launch('--play')
+        self.launch('--prepare', '--game', managed)
+        self.assertEqual((data / 'xbe-runtime/save.fixture').read_bytes(), b'progress')
+        console = data / 'xbe-runtime/online/console.txt'
+        original = card / 'external.txt'
+        console.rename(original)
+        console.symlink_to(original)
+        self.launch('--play', expected=1)
+
+    def test_standalone_linked_empty_target_and_retry(self):
+        del self.env['RECOMPLAUNCHER']
+        del self.env['RECOMPLAUNCHER_DATA']
+        data = self.base / '.local/share/urban-chaos-burner-edition/GameData'
+        data.parent.mkdir(parents=True)
+        card = self.base / 'Card' / 'Stored files'
+        card.mkdir(parents=True)
+        data.symlink_to(card, target_is_directory=True)
+        # Opening before setup can leave a lock file in the empty directory.
+        self.launch('--play', expected=1)
+        self.launch('--prepare', '--game', self.iso)
+        self.launch('--play')
+        self.assertTrue((card / 'installed/game_files/Default.xbe').is_file())
+        self.assertTrue(data.is_symlink())
+        card.chmod(0o777)
+        self.launch('--play', expected=1)
+
+    def test_bad_storage_links(self):
+        self.data.parent.mkdir()
+        self.data.symlink_to(self.app / 'tools', target_is_directory=True)
+        self.launch('--prepare', '--game', self.iso, expected=1)
+        self.assertFalse((self.app / 'tools/.burner.lock').exists())
+        self.data.unlink()
+        self.data.symlink_to(self.data.name)
+        self.launch('--play', expected=1)
+        link = self.base / 'missing'
+        link.symlink_to(self.base / 'absent card')
+        self.env['RECOMPLAUNCHER_DATA'] = str(link / 'library/recompdata')
+        self.assertIn('Reconnect', self.launch('--prepare', '--game', self.iso, expected=1).stderr)
+        self.assertFalse(link.exists())
 
     def test_links_duplicates_and_bad_data(self):
         folder = self.base / 'folder'

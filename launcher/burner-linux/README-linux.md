@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.5.4
+# Urban Chaos: Riot Response - Burner Edition 0.5.5
 
 ## Moving from Proton
 
@@ -26,7 +26,7 @@ installation, separate from standalone launcher data. This integration has
 automated checks; live RecompLauncher/Proton gameplay remains unverified.
 
 The rest of this guide covers the Windows x64 game running through Proton.
-The compatibility package uses the same game runtime as Windows 0.5.4.
+For 0.5.5, use the native Linux AppImage. The instructions below apply to earlier releases.
 
 ## Included in 0.5.3
 

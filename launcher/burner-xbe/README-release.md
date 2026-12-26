@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.5.4
+# Urban Chaos: Riot Response - Burner Edition 0.5.5
 
 HD HUD is still a work in progress and has known prompt/display issues.
 Turn HD UI Off to use the original HUD, which works normally.
@@ -10,7 +10,7 @@ XboxXBERecomp: https://github.com/TGP482/XboxXBERecomp
 
 ## This Update
 
-Windows keeps the 0.5.3 game runtime and the same saves, settings and HD artwork.
+Windows keeps the 0.5.4 game runtime, saves, settings and HD artwork.
 For native Linux, choose the **Linux x64 AppImage**. If you played through
 Proton, follow [Moving from Proton](README-linux.md#moving-from-proton) to
 import your installation. The standalone updater keeps your current platform.
@@ -207,13 +207,13 @@ The prototype ISOs are only needed for installation or reimport. For Linux, see
 
 ## Updating
 
-From 0.4.3 through 0.5.3, check once for **0.5.4** on Windows. From 0.3.1 through 0.4.2,
+From 0.4.3 through 0.5.4, check once for **0.5.5** on Windows. From 0.3.1 through 0.4.2,
 install the **0.4.3 launcher compatibility update** first, then reopen
 the launcher and check again. From 0.3, start with 0.3.1.
 For a new installation, download the current package directly.
 
-In the standalone launcher, use Manage > Check for updates. The legacy Proton
-package also supports `./burner.sh update` for Proton updates. RecompLauncher-managed installations
+In the standalone Windows launcher, use Manage > Check for updates.
+RecompLauncher-managed installations
 use RecompLauncher's updater. The next launch synchronizes the bundled HD artwork
 into your selected game installation while keeping saves, settings and add-ons.
 
