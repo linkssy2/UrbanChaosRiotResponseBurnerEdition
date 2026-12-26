@@ -1,5 +1,23 @@
-# Urban Chaos: Riot Response - Burner Edition 0.5.3
-## Experimental Linux / Proton Package
+# Urban Chaos: Riot Response - Burner Edition 0.5.4
+
+## Moving from Proton
+
+For native Linux, choose the **Linux x64 AppImage**. Your existing standalone
+Proton updater stays on Proton. To move your game and profile to native Linux,
+close the game and keep the old installation until you verify your profile.
+
+1. Add the AppImage to RecompLauncher and press **Play**.
+2. In Easy Setup, use **Choose Folder** and select your old `GameData`.
+   For standalone Proton look beside `burner.sh` or in the installation you
+   chose. For RecompLauncher look in `recompdata/GameData`.
+3. Choose **Use This Folder → Next**, select any add-ons, then **Set Up → Play**.
+   Check your local profile before removing the old installation.
+
+Extracted installations need no disc image. If you selected **Use ISO directly**,
+reconnect the original ISO for import. Allow space for another copy and sign
+in separately for online play.
+
+## Legacy Proton package
 
 RecompLauncher can run the bundled Windows setup/play entry point through its
 selected Proton. The packaged `recomplauncher.json` describes the ISO input,
@@ -7,10 +25,10 @@ graphics settings and saves. Data is kept in `recompdata/GameData` under that
 installation, separate from standalone launcher data. This integration has
 automated checks; live RecompLauncher/Proton gameplay remains unverified.
 
-Linux runs the Windows x64 game through Proton. Both packages use the same
-runtime, installation recipes and optional HD texture pack.
+The rest of this guide covers the Windows x64 game running through Proton.
+The compatibility package uses the same game runtime as Windows 0.5.4.
 
-## What's new in 0.5.3
+## Included in 0.5.3
 
 Local split-screen co-op now supports two controllers. With one controller,
 either player can use it. Open **Co-op** and change **Input device** under
@@ -40,7 +58,7 @@ See the [shared release guide](README.md#this-update) for details.
 
 ## Updating
 
-From 0.5.2, 0.5.1, 0.5 or 0.4.3, check once for **0.5.3**. From 0.3.1 through 0.4.2,
+From 0.4.3 through 0.5.3, check for available Proton updates. From 0.3.1 through 0.4.2,
 install the **0.4.3 launcher compatibility update** first, then reopen
 the launcher and check again. From 0.3, start with 0.3.1.
 For a new installation, download the current package directly.

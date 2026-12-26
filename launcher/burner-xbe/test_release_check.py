@@ -49,7 +49,7 @@ class ReleaseAssertions(unittest.TestCase):
 class ReleaseSelectionTests(ReleaseAssertions):
     def test_05_follows_compatibility_update_and_preserves_old_padded_tags(self):
         tags = ['0.03', '0.04', '0.05', '0.07.5', '0.09', '0.10', '0.21',
-                '0.3', '0.3.1', '0.4', '0.4.2', '0.4.3', '0.5', '0.5.1', '0.5.2', '0.5.3', '0.6']
+                '0.3', '0.3.1', '0.4', '0.4.2', '0.4.3', '0.5', '0.5.1', '0.5.2', '0.5.3', '0.5.4', '0.6']
         for older, newer in zip(tags, tags[1:]):
             self.assertLess(release_check.version(older), release_check.version(newer))
         rows = [release('v0.05'), release('v0.5'), release('v0.4.3'), release('v0.21')]

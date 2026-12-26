@@ -1,0 +1,554 @@
+"""Prepare or play the native Linux build, with all user state outside the AppImage."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import uuid
+import zipfile
+import zlib
+
+if sys.version_info < (3, 9):
+    raise SystemExit('Urban Chaos setup requires Python 3.9 or newer.')
+
+TOOLS = Path(__file__).resolve().parent
+ROOT = TOOLS.parent
+sys.path.insert(0, str(TOOLS))
+import custom_translations
+import diagnostics
+import import_game as worker
+import online_setup
+
+# Linux exposes eight exit bits. Never interpret a generic exit 1 as a Guide restart.
+GUIDE_RESTART = 73
+
+
+# Canonical v15 manifest hashes of the verified Windows conversions. No DLC ships.
+CONVERTED = {
+    'may': 'bf2df4781e706b7c3e165075fb38c925b80c3d5ddbb7382941b0ca09fb4f3639',
+    'october': '7f699bb08d7b5ce0a29bb85349f5e4ca563d1f187e10575eae49cb5cd3eab63b',
+}
+
+
+def install_edition(data, edition, source):
+    source = Path(source).absolute()
+    worker.unlinked_path(source, root=source)
+    target = data / 'xbe-runtime/roll-call' / edition
+    worker.unlinked_path(target, root=data)
+    if source.is_file() and source.suffix.lower() == '.iso':
+        if sys.version_info < (3, 10):
+            raise ValueError('Roll Call ISO conversion requires Python 3.10 or newer.')
+        import roll_call_dlc
+        roll_call_dlc.install(source, data, edition, progress)
+        return
+    progress('Checking converted Roll Call ' + edition.title(), 1)
+    manifest = worker.read_record(source / 'manifest.json', source)
+    canonical = json.dumps(manifest, sort_keys=True, separators=(',', ':')).encode()
+    if hashlib.sha256(canonical).hexdigest() != CONVERTED[edition]:
+        raise ValueError('Choose a matching unmodified Roll Call edition folder or its original ISO.')
+    files = {'sounds.rcpcm': manifest['sounds_sha256'], **manifest['frontend'], **manifest['weapons']}
+    for level, row in manifest['maps'].items():
+        for ext, key in [('rcmap', 'sha256'), ('rcactors', 'actors_sha256'), ('rcevt', 'events_sha256'),
+                         ('rcdia', 'dialogue_sha256'), ('rcdeath', 'deaths_sha256')]:
+            files[level + '.' + ext] = row[key]
+        files.update({level + '.' + ext: value for ext, value in row['mission'].items()})
+    if target.exists():
+        if worker.read_record(target / 'manifest.json', data) != manifest:
+            raise ValueError('A different Roll Call installation already exists. Keep a backup before replacing it.')
+        for name, expected in files.items():
+            path = target / name
+            worker.unlinked_path(path, root=data)
+            if not path.is_file() or worker.sha(path) != expected:
+                raise ValueError('Existing Roll Call files have changed. Move this edition before reinstalling.')
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix='.import-') as folder:
+        staged = Path(folder) / edition
+        staged.mkdir()
+        for index, (name, expected) in enumerate(files.items(), 1):
+            path = source / name
+            worker.unlinked_path(path, root=source)
+            if not path.is_file() or path.stat().st_size > 64 * 1024 * 1024:
+                raise ValueError('Missing or invalid Roll Call file ' + name)
+            shutil.copyfile(path, staged / name)
+            if worker.sha(staged / name) != expected:
+                raise ValueError('Roll Call verification failed for ' + name)
+            progress('Copying Roll Call ' + edition.title(), index * 99 // len(files))
+        (staged / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+        staged.rename(target)
+
+
+def progress(message, percent=0):
+    # Publish completion only after data conversion and verification finish.
+    if percent >= 100:
+        return
+    print(f'progress {min(99, percent) / 100:.2f} {message}', flush=True)
+
+
+def data_directory():
+    path = os.environ.get('RECOMPLAUNCHER_DATA')
+    if not path:
+        if os.environ.get('RECOMPLAUNCHER') == '1':
+            raise ValueError('RecompLauncher must provide its data directory.')
+        base = os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share'
+        path = Path(base) / 'urban-chaos-burner-edition'
+    path = Path(path)
+    if not path.is_absolute() or '..' in path.parts:
+        raise ValueError('Choose an absolute data directory.')
+    worker.unlinked_path(path, root=path)
+    # A Steam library may live below a symlink. Resolve mapped ancestors once
+    # so the private console reader receives the same canonical path on restart.
+    resolved = path.resolve()
+    managed = os.environ.get('RECOMPLAUNCHER') == '1' and resolved == ROOT / 'recompdata'
+    if resolved.is_relative_to(ROOT) and not managed:
+        raise ValueError('Only the RecompLauncher recompdata folder may sit inside the program.')
+    return resolved / 'GameData'
+
+
+def choose_source(dialog):
+    title = 'Urban Chaos · First-time setup'
+    prompt = 'Choose your original Xbox copy or a previous installation. Setup verifies and copies the files.'
+    if dialog == 'kdialog':
+        menu = ['--title', title, '--menu', prompt, 'iso', 'Xbox ISO or XISO', 'folder', 'Extracted folder or Proton install']
+    else:
+        menu = ['--title', title, '--list', '--text', prompt, '--column', 'ID',
+                '--column', 'Source', '--hide-column', '1', '--print-column', '1',
+                'iso', 'Xbox ISO or XISO', 'folder', 'Extracted folder or Proton install']
+    choice = subprocess.run([dialog, *menu], text=True, stdout=subprocess.PIPE)
+    kind = choice.stdout.strip()
+    if choice.returncode or kind not in ('iso', 'folder'):
+        return None
+    if dialog == 'kdialog':
+        picker = ['--getexistingdirectory'] if kind == 'folder' else [
+            '--getopenfilename', str(Path.home()), 'Xbox disc images (*.iso *.xiso *.ISO *.XISO)']
+    else:
+        picker = ['--file-selection', '--title', title]
+        picker += ['--directory'] if kind == 'folder' else ['--file-filter=*.iso *.xiso *.ISO *.XISO']
+    selected = subprocess.run([dialog, *picker], text=True, stdout=subprocess.PIPE)
+    path = selected.stdout.rstrip('\n')
+    return path if not selected.returncode and path else None
+
+
+def check_game():
+    program = ROOT / 'bin/urbanchaos'
+    worker.unlinked_path(program, root=ROOT)
+    if not program.is_file() or not os.access(program, os.X_OK):
+        raise ValueError('The native game executable is missing or not executable.')
+    with program.open('rb') as stream:
+        header = stream.read(20)
+    if (len(header) != 20 or header[:7] != b'\x7fELF\x02\x01\x01' or
+            header[16:18] not in (b'\x02\x00', b'\x03\x00') or header[18:] != b'\x3e\x00'):
+        raise ValueError('The game must be an x86-64 Linux ELF executable.')
+    return program
+
+
+def prior_install(folder):
+    """Only recognize a previous launcher layout, never a nearby unrelated save tree."""
+    folder = Path(folder).absolute()
+    worker.unlinked_path(folder, root=folder)
+    if not folder.is_dir():
+        return None
+    # The old launcher's "game" shortcut opens the extracted files. Recognize
+    # that exact layout so choosing it also carries over the adjacent profiles.
+    if (folder.name == 'game_files' and folder.parent.name == 'installed'
+            and (folder.parent / 'installed.json').is_file()):
+        worker.unlinked_path(folder, root=folder.parent.parent)
+        return folder.parent.parent.resolve()
+    pointer = folder / 'installation.json'
+    worker.unlinked_path(pointer, root=folder)
+    if pointer.is_file() and worker.read_record(pointer, folder).get('data') != 'GameData':
+        raise ValueError('This launcher uses another installation. Select its actual GameData folder.')
+    found = []
+    for root in (folder, folder / 'GameData', folder / 'recompdata/GameData'):
+        record = root / 'installed/installed.json'
+        worker.unlinked_path(record, root=folder)
+        if record.is_file():
+            found.append(root.resolve())
+    if len(found) > 1:
+        raise ValueError('Multiple installations found. Choose the specific GameData folder to import.')
+    return found[0] if found else None
+
+
+def prior_content(source, override):
+    record = worker.read_record(source / 'installed/installed.json', source)
+    mode = record.get('source_mode', 'extracted')
+    if record.get('version') != 1 or mode not in ('iso', 'extracted'):
+        raise ValueError('Invalid previous installation record.')
+    if override:
+        return Path(override).absolute()
+    if mode == 'extracted':
+        path = source / 'installed/game_files'
+        worker.unlinked_path(path, root=source)
+        return path
+    # Wine normally maps the Linux filesystem to Z:. Never follow prefix
+    # drive links or guess the location of an unavailable Windows volume.
+    raw = record.get('iso_path')
+    if isinstance(raw, str):
+        path = Path(raw[2:].replace('\\', '/') if raw[:3].lower() in ('z:\\', 'z:/') else raw)
+        if (path.is_absolute() and '..' not in path.parts and path.suffix.lower() in ('.iso', '.xiso')
+                and path.is_file() and path.stat().st_size == record.get('iso_size')):
+            worker.unlinked_path(path, root=path)
+            return path
+    raise ValueError('This installation used its ISO directly. Reconnect the disc or use '
+                     '--prepare --migrate-from OLD_FOLDER --game DISC.iso.')
+
+
+def read_local(path, source):
+    worker.unlinked_path(path, root=source)
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as stream:
+        before = os.fstat(stream.fileno())
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_size > 2**20:
+            raise ValueError('Invalid or linked profile file. Close Proton and check your installation.')
+        payload = stream.read(before.st_size + 1)
+        after = os.fstat(stream.fileno())
+        if len(payload) != before.st_size or before.st_ctime_ns != after.st_ctime_ns:
+            raise ValueError('Profile changed during migration. Close Proton and retry.')
+        return payload
+
+
+def local_settings(source, runtime):
+    # Only shared input sections and known scalar graphics keys. Never copy
+    # account names, URLs, arbitrary comments, online state or device IDs.
+    allowed = {'keyboardmouse', 'controller', 'controllerplayer2', 'controlleroptionsplayer2',
+               'pistolspin', 'pistolspinplayer2', 'firearms', 'healthpacks', 'healthpacksplayer2',
+               'aim', 'aimplayer2', 'playeractions', 'playeractions2', 'graphics'}
+    bindings = re.compile(r'(?:binding|walk|hud|wheel|meleewheel|scopezoom)[0-9]{1,2}_[01]|'
+                          r'(?:stickdeadzone|deadzone|previous|partner)[01]|mode|zoomsensitivity|'
+                          r'walkmode|movementinertia|mixedinput|mousesensitivity|invertmouselook|'
+                          r'vibration|invertlook|autocentre|crouchmode|thumbsticklayout|'
+                          r'horizontalsensitivity|verticalsensitivity', re.I | re.ASCII)
+    for name in ('xboxrecomp.ini', 'settings.toml'):
+        path = source / 'xbe-runtime' / name
+        worker.unlinked_path(path, root=source)
+        if not path.exists():
+            continue
+        raw = read_local(path, source)
+        encoding = 'utf-16' if raw.startswith((b'\xff\xfe', b'\xfe\xff')) else 'utf-8-sig'
+        rows, section = [], ''
+        for line in raw.decode(encoding, errors='replace').splitlines():
+            line = line.strip()
+            if line.startswith('['):
+                section = line[1:-1].lower() if line.endswith(']') else '-'
+                if name.endswith('.ini') and section in allowed:
+                    rows.append(f'[{section}]')
+                continue
+            key, _, value = (s.strip() for s in line.partition('='))
+            if name.endswith('.ini'):
+                if section in allowed and bindings.fullmatch(key) and re.fullmatch('[0-9]{1,5}', value):
+                    rows.append(f'{key}={value}')
+            elif not section and re.fullmatch('width|height|fps_cap|render_percent|msaa_samples|language|'
+                                               'display_mode|vsync|first_person_body|iron_sights|frame_ghosting|hd_ui', key):
+                value = value.partition('#')[0].strip()
+                if re.fullmatch(r'[0-9]{1,10}|true|false|"(?:windowed|fullscreen|borderless)"', value):
+                    rows.append(f'{key} = {value}')
+        if rows:
+            (runtime / name).write_text('\n'.join(rows) + '\n', encoding='ascii')
+
+
+def local_profiles(source, runtime):
+    # The same title can use multiple emulated hard disks. Only its UDATA
+    # files are portable. Partition0.img, online/, caches and logs stay put.
+    root = source / 'xbe-runtime'
+    worker.unlinked_path(root, root=source)
+    if not root.exists():
+        return
+    local_settings(source, runtime)
+    for disk in root.iterdir():
+        if not re.fullmatch(r'hdd(?:[1-9][0-9]?)?', disk.name):
+            continue
+        user = disk / 'E/UDATA'
+        worker.unlinked_path(user, root=source)
+        if not user.exists():
+            continue
+        for title in user.iterdir():
+            if title.name.lower() != '534300f7':
+                continue
+            worker.unlinked_path(title, root=source)
+            out = runtime / disk.name / 'E/UDATA/534300f7'
+            out.mkdir(parents=True)
+            for entry in title.iterdir():
+                if entry.name.lower() in ('titleimage.xbx', 'titlemeta.xbx'):
+                    (out / entry.name).write_bytes(read_local(entry, source))
+                elif re.fullmatch('[0-9a-fA-F]{12}', entry.name):
+                    worker.unlinked_path(entry, root=source)
+                    dest = out / entry.name
+                    dest.mkdir()
+                    for file in entry.iterdir():
+                        if file.name.lower() in ('savemeta.xbx', 'saveimage.xbx', 'save.dat'):
+                            (dest / file.name).write_bytes(read_local(file, source))
+
+
+def migrate(data, source, override, editions, textures):
+    if data.is_relative_to(source) or source.is_relative_to(data):
+        raise ValueError('Use separate previous and native installation directories.')
+    marker = data / 'native-linux-ready.json'
+    worker.unlinked_path(marker, root=data)
+    if marker.exists() and worker.read_record(marker, data).get('migrated_from') == str(source):
+        return prepare(data, None, editions=editions, textures=textures)
+    runtime = data / 'xbe-runtime'
+    worker.unlinked_path(runtime, root=data)
+    # RecompLauncher can write its own graphics defaults before setup.
+    # Preserve them. Any existing profiles, controls or other runtime data
+    # require a separate destination instead of attempting a destructive merge.
+    targets = [data / 'installed', marker]
+    if runtime.exists():
+        settings = runtime / 'settings.toml'
+        worker.unlinked_path(settings, root=data)
+        targets.extend(p for p in runtime.iterdir() if p != settings or not p.is_file())
+    if any(path.exists() or path.is_symlink() for path in targets):
+        raise ValueError('Native game data already exists. Use a new data directory to import a previous installation.')
+    content = prior_content(source, override)
+    with tempfile.TemporaryDirectory(dir=data, prefix='.migrate-') as temp:
+        stage = Path(temp)
+        (stage / 'xbe-runtime').mkdir()
+        local_profiles(source, stage / 'xbe-runtime')
+        prepare(stage, content, editions=editions, textures=textures, migrating=str(source))
+        destinations = [runtime]
+        if runtime.exists():
+            destinations = [runtime / p.name for p in (stage / 'xbe-runtime').iterdir()
+                            if p.name != 'settings.toml' or not (runtime / p.name).exists()]
+        committed = []
+        try:
+            for target in (*destinations, data / 'installed', marker):
+                if target.exists() or target.is_symlink():
+                    raise ValueError('Native files appeared during import. Close all other launchers and retry.')
+                (stage / target.relative_to(data)).rename(target)
+                committed.append(target)
+        except BaseException:
+            for target in reversed(committed):
+                target.rename(stage / target.relative_to(data))
+            raise
+    print('progress 1 Ready to play', flush=True)
+
+
+def prepare(data, game, *, editions=(), textures=None, migrating=None, migrate_from=None):
+    if not migrating and (migrate_from or game):
+        source = prior_install(migrate_from or game)
+        if migrate_from and source is None:
+            raise ValueError('Choose a previous launcher installation or its GameData folder.')
+        if source is not None:
+            if source != data:
+                return migrate(data, source, game if migrate_from else None, editions, textures)
+            # In place, verify an existing extraction directly. For an old
+            # direct-ISO setup, extract from the recorded image once instead.
+            content = prior_content(source, game if migrate_from else None)
+            game = None if content == data / 'installed/game_files' else content
+    marker = data / 'native-linux-ready.json'
+    installed = data / 'installed'
+    worker.unlinked_path(marker, root=data)
+    worker.unlinked_path(installed, root=data)
+    if not installed.exists():
+        # A terminated update may have renamed the last good copy before committing.
+        backups = [p for p in data.glob('.previous-*') if (p / 'installed.json').is_file()]
+        if len(backups) == 1:
+            worker.unlinked_path(backups[0] / 'installed.json', root=data)
+            backups[0].rename(installed)
+    previous = worker.read_record(marker, data) if marker.exists() else {}
+    selected = None
+    if game:
+        path = Path(game).absolute()
+        worker.unlinked_path(path, root=path)
+        last = previous.get('input') or {}
+        if path.is_file() or path.is_dir():
+            stat = path.stat()
+            selected = dict(path=str(path), size=stat.st_size, mtime_ns=stat.st_mtime_ns)
+        elif not (not path.exists() and ((isinstance(last, dict) and last.get('path') == str(path)) or
+                                         (not last and path.suffix.lower() in ('.iso', '.xiso') and installed.exists()))):
+            raise ValueError('Choose your Xbox ISO/XISO or extracted game folder.')
+    cancel = data / ('.cancel-' + uuid.uuid4().hex)
+    # Upgrade the previous extracted installation in place without requiring its ISO.
+    replace = selected is not None and selected != previous.get('input')
+    if not replace:
+        progress('Checking the installed game files', 1)
+        try:
+            record = worker.check_installation(data, full=True, cancel=cancel)
+            if record.get('source_mode') == 'iso':
+                raise ValueError('Select the original ISO once to create an extracted Linux installation.')
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            if selected is None:
+                raise ValueError('Select your Xbox ISO/XISO or extracted game folder in Easy Setup.') from error
+            replace = True
+    if replace:
+        worker.import_iso(path, data, cancel, extracted=path.is_dir())
+    else:
+        worker.ensure_coop_assets(data, cancel=cancel)
+    worker.ensure_spanish(data, cancel=cancel)
+    custom_translations.discover(data, prepare=True)
+    for edition, source in editions:
+        if source:
+            install_edition(data, edition, source)
+    if textures:
+        import world_textures
+        archive = Path(textures).absolute()
+        worker.unlinked_path(archive, root=archive)
+        if (archive.suffix.lower() != '.zip' or not archive.is_file() or
+                archive.resolve().is_relative_to((data / 'xbe-runtime/world-textures').resolve())):
+            raise ValueError('Choose a separate Burner Edition HD game texture ZIP.')
+        world_textures.progress = progress
+        try:
+            world_textures.install(archive, data, cancel)
+        except (zipfile.BadZipFile, KeyError, zlib.error) as error:
+            raise ValueError('Invalid Burner Edition HD game texture ZIP.') from error
+    info = dict(version=1, input=selected or previous.get('input'),
+                manifest=worker.sha(TOOLS / 'runtime-manifest.json'))
+    if migrating or previous.get('migrated_from'):
+        info['migrated_from'] = migrating or previous['migrated_from']
+    tmp = marker.with_name('.ready-' + uuid.uuid4().hex)
+    try:
+        with tmp.open('x', encoding='utf-8') as stream:
+            json.dump(info, stream)
+        os.replace(tmp, marker)
+    finally:
+        tmp.unlink(missing_ok=True)
+    if not migrating:
+        print('progress 1 Ready to play', flush=True)
+
+
+def current_install(data):
+    marker = data / 'native-linux-ready.json'
+    return (marker.exists() and worker.read_record(marker, data).get('manifest') ==
+            worker.sha(TOOLS / 'runtime-manifest.json') and worker.ready(data) and
+            worker.source_record(data).get('source_mode') != 'iso')
+
+
+def private_entry(runtime, path, *, directory=False):
+    worker.unlinked_path(path, root=runtime)
+    if not path.exists():
+        return None
+    info = path.lstat()
+    valid = stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+    if info.st_uid != os.geteuid() or not valid:
+        raise ValueError('An online file is linked or belongs to a different user. Your profile was preserved.')
+    mode = 0o700 if directory else 0o600
+    if stat.S_IMODE(info.st_mode) != mode:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            if not os.path.samestat(info, os.fstat(fd)):
+                raise ValueError('An online file changed during setup.')
+            os.fchmod(fd, mode)
+            if stat.S_IMODE(os.fstat(fd).st_mode) != mode:
+                raise ValueError('Use a Linux data folder that supports private file permissions.')
+        finally:
+            os.close(fd)
+    return info.st_dev, info.st_ino
+
+
+def prepare_console(runtime, env, resume=False):
+    folder = runtime / 'online'
+    worker.unlinked_path(folder, root=runtime)
+    folder.mkdir(mode=0o700, exist_ok=True)
+    private_entry(runtime, folder, directory=True)
+    for filename in ('console.txt', 'account.json', 'transaction.json'):
+        private_entry(runtime, folder / filename)
+    if (folder / 'account.json').exists() or (folder / 'transaction.json').exists():
+        if not (folder / 'console.txt').is_file():
+            raise ValueError('The console identity is missing. Existing account data was preserved.')
+        private_entry(runtime, runtime / 'hdd/Partition0.img')
+    online_setup.prepare(runtime, env, resume)  # Also recovers any interrupted transaction.
+    return private_entry(runtime, folder / 'pending.json')
+
+
+def play(data, program, args):
+    if not current_install(data):
+        # An update can leave RecompLauncher's done files in place. Revalidate
+        # and rebuild changed resources from the imported copy in that case.
+        if not worker.ready(data) or worker.source_record(data).get('source_mode') == 'iso':
+            raise ValueError('Run Easy Setup, or use --prepare --game=/path/to/your/disc.iso first.')
+        prepare(data, None)
+    runtime = data / 'xbe-runtime'
+    for path in (runtime, runtime / 'settings.toml', runtime / 'hdd', runtime / 'xboxrecomp.ini'):
+        worker.unlinked_path(path, root=data)
+    runtime.mkdir(exist_ok=True)
+    custom_translations.discover(data, prepare=True)
+    assets = str(data / 'installed/game_files')
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(('UCRR_', 'XBE_', 'XBOX_LOG_')) and k != 'BURNER_AIM_LOG'}
+    env.update(UCRR_GAME_ASSETS=assets, UCRR_GAME_ROOT=assets, UCRR_RUNTIME_ROOT=str(runtime),
+               UCRR_PACKAGE_ROOT=str(ROOT))
+    if args.skip_startup:
+        env['UCRR_SKIP_STARTUP'] = '1'
+    pending = runtime / 'online/pending.json'
+    previous = prepare_console(runtime, env)
+    status = run_game(runtime, program, env, args.diagnostics)
+    if status != GUIDE_RESTART:
+        return status
+    current = private_entry(runtime, pending)
+    if current is None or current == previous:
+        raise ValueError('The Guide did not create a new activation request. Your profile was preserved.')
+    online_setup.activate(runtime)
+    prepare_console(runtime, env, resume=True)
+    status = run_game(runtime, program, env, args.diagnostics)
+    if status == GUIDE_RESTART:
+        raise RuntimeError('The Guide requested a second restart. Reopen the game to retry.')
+    return status
+
+
+def run_game(runtime, program, env, enabled):
+    if not enabled:
+        return subprocess.run([program], cwd=runtime, env=env).returncode
+    env['UCRR_SESSION_LOG'] = '1'
+    log = diagnostics.Session(runtime.parents[1], 'game', diagnostics.GAME_LIMIT, opt_in=True)
+    try:
+        log.append('Native Linux runtime SHA256: ' + worker.sha(program) + '\n')
+        with subprocess.Popen([program], cwd=runtime, env=env, stderr=subprocess.PIPE) as process:
+            while chunk := process.stderr.read1(4096):
+                sys.stderr.buffer.write(chunk)
+                log.append(chunk)
+            return process.wait()
+    finally:
+        log.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--prepare', action='store_true')
+    mode.add_argument('--play', action='store_true')
+    parser.add_argument('--game', help='Xbox ISO/XISO, extracted folder or previous Proton installation')
+    parser.add_argument('--migrate-from', help='Previous package or GameData folder when supplying a replacement ISO')
+    parser.add_argument('--world-textures', help='Optional local HD game texture ZIP')
+    for edition in CONVERTED:
+        parser.add_argument('--roll-call-' + edition, help='Optional prototype ISO or converted edition folder')
+    parser.add_argument('--diagnostics', action='store_true')
+    parser.add_argument('--skip-startup', action='store_true')
+    args = parser.parse_args()
+    editions = [(edition, getattr(args, 'roll_call_' + edition)) for edition in CONVERTED]
+    if (args.game or args.migrate_from or args.world_textures or any(source for _, source in editions)) and not args.prepare:
+        parser.error('Selecting a game, DLC or texture pack requires --prepare')
+    desktop = (len(sys.argv) == 1 and os.environ.get('RECOMPLAUNCHER') != '1'
+               and not os.environ.get('RECOMPLAUNCHER_DATA'))
+    dialog = next((name for name in ('kdialog', 'zenity') if desktop and shutil.which(name)), None)
+    try:
+        data = data_directory()
+        worker.progress = progress
+        program = check_game()
+        with worker.setup_lock(data):
+            if args.prepare:
+                prepare(data, args.game, editions=editions, textures=args.world_textures, migrate_from=args.migrate_from)
+                return 0
+            if desktop and not current_install(data):
+                if worker.ready(data):
+                    prepare(data, None)
+                elif dialog:
+                    source = choose_source(dialog)
+                    if not source:
+                        return 0
+                    prepare(data, source)
+            return play(data, program, args)
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
+        print(str(error), file=sys.stderr, flush=True)
+        if dialog:
+            flags = ['--error'] if dialog == 'kdialog' else ['--error', '--no-markup', '--text']
+            subprocess.run([dialog, *flags, str(error)])
+        return 1
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    raise SystemExit(main())

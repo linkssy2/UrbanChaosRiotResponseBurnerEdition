@@ -1,8 +1,9 @@
 # URBAN CHAOS: RIOT RESPONSE - YOUR XBOX DISC IMAGE
 
 Place ONE supported original Xbox ISO or XISO in this assets folder, then open
-Burner Edition Setup.exe or Play Burner Edition.exe. On Linux/Proton, use the
-normal Steam launch command in README-linux.md.
+Burner Edition Setup.exe or Play Burner Edition.exe. For the legacy Proton
+package, use the Steam launch command in [the Proton guide](README-linux.md).
+For native Linux, open the Linux x64 AppImage and choose your game in Easy Setup.
 
 With no installation selected, setup verifies the image and prepares the files
 the port needs. Original game files are read from the ISO during play. Keep the
@@ -33,4 +34,4 @@ Extract ISO/XISO files from ZIP/RAR archives before selecting them. Renaming a
 different game or unsupported revision does not make it compatible. No game
 disc image or other original game payload is included with this package.
 
-See README.md for Windows setup and README-linux.md for Linux/Proton commands.
+See [Windows setup](README.md) or [Moving from Proton](README-linux.md#moving-from-proton).

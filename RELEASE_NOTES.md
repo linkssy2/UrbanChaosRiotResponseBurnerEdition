@@ -1,33 +1,48 @@
-# Urban Chaos Riot Response – Burner Edition 0.5.3
+# Urban Chaos Riot Response — Burner Edition 0.5.4
 
-**Choose each player's input device on the co-op character screen.** You can use two controllers or give either player the controller while the other uses the keyboard and mouse. This fixes [issue #45](https://github.com/linkssy2/UrbanChaosRiotResponseBurnerEdition/issues/45) on Windows and Linux through Proton.
+**Burner Edition now runs natively on x86-64 Linux.** The AppImage uses SDL3
+and Vulkan. It runs without Wine or Proton. Windows keeps the 0.5.3 game
+runtime and gets the matching launcher update. Both builds include the same
+HD interface artwork, translations and co-op character resources.
 
-## Set up split-screen co-op
+## Updating and keeping your saves
 
-1. Connect one or two controllers. Open **Co-op** from the main menu.
-2. Change **Input device** beneath each character. Click the device name or arrows, scroll over the row, press **F1** for Player 1 or **F2** for Player 2, or press **X** on an assigned controller to cycle its player's device.
-3. Choose a character with the arrow keys, D-pad or left stick. Each player presses **Enter** or **A** to ready up. Player 1 presses **Enter** or **A** again to continue. You can also click **Ready** for each player, then **Continue**.
-4. Choose a campaign mission. Player 1 gets the upper view and Player 2 gets the lower view.
+Close the game first. Keep a backup of your GameData folder until you have
+loaded your profile in the new build.
 
-**One controller and you want Player 1 to use it?** Press **F1** once. Player 2 takes the keyboard and mouse with your existing keyboard bindings.
+* **Windows** — In Burner Edition Setup, choose **Manage → Updates → Check for updates**.
+  Version 0.5.3 updates in one step. Keep your existing installation folder.
+* **RecompLauncher** — Use its own updater. If your entry uses the Windows
+  build through Proton, select **Manage → Change Build** and choose the Linux
+  AppImage when offered. If it isn't listed yet, add the AppImage as a local
+  game and follow the import steps below.
+* **Standalone Proton** — To stay on Proton, use `./burner.sh update` or the
+  existing setup launcher. The Linux-Proton archive is for this legacy path.
+  To switch to native Linux, use the AppImage and import your existing folder.
 
-With two controllers, the first defaults to Player 1 and the second to Player 2. Selecting a device already in use swaps the players' devices. Changing devices clears both Ready selections. Return to character select to change assignments.
+## Moving to native Linux
 
-## Known limits
+1. Add the **Linux-x64.AppImage** to RecompLauncher and press **Play**.
+   For standalone use, make the AppImage executable and run it directly.
+   In Steam, disable forced Proton compatibility for the new native shortcut.
+2. In setup, select your old **GameData** folder. Look beside `burner.sh`,
+   under `recompdata/GameData`, or at the install location you chose.
+3. Finish setup and load your profile. A separate install copies local saves,
+   supported settings and controls. Allow space for a second copy of the
+   game. Sign in again for online play and reselect any optional add-ons.
 
-At very low frame rates, the game can miss short trigger taps. Hold the trigger a little longer if this happens. Testing with a pair of physical controllers and on Steam Deck is still pending.
+An extracted installation needs **no ISO**. If you chose **Use ISO directly**,
+keep that image connected for the first import. The native installer creates a
+complete local extraction. New players must supply their own supported Xbox copy.
 
-**Roll Call DLC remains an optional early preview.** Some missions, events and effects are incomplete. Neither prototype is required for the main game.
-
-## Updating
-
-- From **0.5.2, 0.5.1, 0.5 or 0.4.3**, choose **Manage > Updates > Check for updates** or run `./burner.sh update` on Linux. RecompLauncher installations use RecompLauncher's updater.
-- From **0.3.1 through 0.4.2**, install the 0.4.3 compatibility update first, then reopen the launcher and check again. From 0.3, start with 0.3.1.
-- For a new installation, extract the Windows ZIP or Linux/Proton tarball and supply your own supported Xbox game files. The existing optional HD texture pack still works.
+**Roll Call DLC remains an optional early preview.** Some events, missions and
+effects are incomplete. Steam Deck hardware and live online play on native
+Linux still need verification.
 
 ## SHA-256 checksums
 
-| Archive | SHA-256 |
+| Download | SHA-256 |
 |---|---|
-| `UrbanChaos-BurnerEdition-0.5.3-Windows-x64.zip` | `e03dbd19fe9769289282a0aa8877762be7db031deeda8a1c7fa14e2514250369` |
-| `UrbanChaos-BurnerEdition-0.5.3-Linux-Proton.tar.gz` | `cdb34d1618cd6ed9e6a6376b0b351192dfa67ea00fa50075049ea20cb22db73a` |
+| `UrbanChaos-BurnerEdition-0.5.4-Windows-x64.zip` | `7c637b93bbd09f6e996107953d9ec5d4ae14a2a970a9c18a1ffe0417ef6d6cc3` |
+| `UrbanChaos-BurnerEdition-0.5.4-Linux-x64.AppImage` | `2006295b9b0271e9a6d48b8c90e73c6a761df0623d9df7b985e3e189d9b3b4c2` |
+| `UrbanChaos-BurnerEdition-0.5.4-Linux-Proton.tar.gz` | `7c6d850c073a1b47793057c7de22b315dc79e4d14b28cdcfdf17c51ffc5d0bad` |

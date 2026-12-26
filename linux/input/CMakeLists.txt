@@ -1,0 +1,7 @@
+add_executable(uc_linux_input_test test.cpp input.cpp "${STAGE}/sdl_input.cpp" "${SDK}/core/pad_setup.cpp")
+target_include_directories(uc_linux_input_test PRIVATE "${STAGE}" "${IMGUI}")
+target_link_libraries(uc_linux_input_test PRIVATE uc_config uc_ui)
+target_compile_options(uc_linux_input_test PRIVATE -UNDEBUG -ffunction-sections -fdata-sections)
+target_link_options(uc_linux_input_test PRIVATE -fuse-ld=lld -Wl,--gc-sections)
+add_test(NAME native_input COMMAND uc_linux_input_test)
+set_tests_properties(native_input PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy" SKIP_RETURN_CODE 77)

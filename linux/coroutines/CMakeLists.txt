@@ -1,0 +1,16 @@
+# Exercise the same guest fixture and assertions as the Windows coroutine bridge.
+set(fixture "${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/test_xbe_coroutines.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${fixture}")
+file(READ "${fixture}" source)
+string(REPLACE "#include \"../common/xbe_trial_coroutines.cpp\"" "#include \"fixture.h\"" source "${source}")
+string(REPLACE "g_ucrr_coroutines == NULL" "g_ucrr_coroutines.empty()" source "${source}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/test_coroutines.cpp" "${source}")
+add_executable(uc_test_coroutines "${CMAKE_CURRENT_BINARY_DIR}/test_coroutines.cpp")
+target_include_directories(uc_test_coroutines PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(uc_test_coroutines PRIVATE uc_config)
+add_test(NAME linux_coroutines COMMAND uc_test_coroutines)
+
+find_package(Threads REQUIRED)
+add_executable(uc_test_contexts test_contexts.cpp xbe_trial_coroutines.cpp)
+target_link_libraries(uc_test_contexts PRIVATE uc_config Threads::Threads)
+add_test(NAME linux_contexts COMMAND uc_test_contexts)
