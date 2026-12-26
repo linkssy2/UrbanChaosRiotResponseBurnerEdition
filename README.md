@@ -2,17 +2,16 @@
 
 [Download 0.5.4](https://github.com/linkssy2/UrbanChaosRiotResponseBurnerEdition/releases/tag/v0.5.4)
 and supply your own supported original Xbox copy. Choose the Windows ZIP or
-the native Linux AppImage. The Linux-Proton archive keeps existing Proton
-installations on their current runtime.
+the native Linux AppImage.
 
 ## Native Linux
 
-The x86-64 Linux build uses SDL3 and Vulkan. It runs without Wine or Proton.
+The x86-64 Linux build uses SDL3 and Vulkan.
 Add the AppImage to RecompLauncher and press **Play**, or mark the file
-executable and run it directly. For Steam, disable forced Proton compatibility
+executable and run it directly. For Steam, disable forced compatibility
 on the new native shortcut.
 
-**Moving from Proton?** Close the game. In Easy Setup choose **Choose Folder**
+**Moving an existing install?** Close the game. In Easy Setup choose **Choose Folder**
 and select your existing `GameData` directory. Look beside `burner.sh`, in
 `recompdata/GameData`, or at the location you chose during setup. An extracted
 install needs no ISO. If you chose **Use ISO directly**, reconnect the image
@@ -34,13 +33,14 @@ to continue. Changing devices clears both ready selections.
 ## Updates
 
 In the standalone Windows launcher, choose **Manage → Updates → Check for
-updates**. For legacy Proton, use `./burner.sh update`. From 0.3.1 through
+updates**. From 0.3.1 through
 0.4.2, install the 0.4.3 compatibility update first and check again. From
 0.3, begin with 0.3.1.
 
-RecompLauncher manages its own updates. If it still shows the Windows build
-on Proton, use **Manage → Change Build** when native Linux appears. You can
-also add the AppImage locally and import the previous folder.
+RecompLauncher manages its own updates. Use **Manage → Change Build** to
+select the Linux AppImage when offered. You can also add the AppImage
+locally and import the previous folder. The old standalone Linux updater
+cannot switch to native Linux automatically.
 
 For community translations, see the [translation guide](launcher/burner-xbe/README-release.md#custom-game-translations).
 Supply your own language pack.

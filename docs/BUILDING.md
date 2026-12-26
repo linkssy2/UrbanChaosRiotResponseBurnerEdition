@@ -34,17 +34,10 @@ original-failure witnesses with their corresponding helpers.
 
 `launcher/burner-xbe/package.py` requires a verified runtime SHA-256 and fresh
 output directory. Compile Setup/Play with its `build.ps1`, run all setup tests
-and `test_setup.py --package`, then audit the exact allowlist. Legacy Proton adds
-`launcher/burner-linux/burner.sh` and its README to the identical shared payload.
-Keep Windows as `Windows-x64.zip` and Linux/Proton as `Linux-Proton.tar.gz`;
-the published updater selects those exact suffixes. Preserve executable mode
-0755 for `burner.sh`. Full instructions are Markdown under `tools/`; retain
-`README.txt`, `assets/README.txt` and `README-linux.txt` as compatibility pointers.
-Test the published 0.5.3 updaters against both final archives, including a native
-Linux replay for permissions and unchanged user state.
-
-Use the same Steam shortcut and prefix for setup/play. The terminal wrapper is
-an advanced direct-Proton route; it does not provide Steam's Linux Runtime.
+and `test_setup.py --package`, then audit the exact allowlist. Use the suffix
+`Windows-x64.zip` for Windows so that the standalone updater can discover it.
+Retain `README.txt` and `assets/README.txt` as compatibility pointers to the
+Markdown instructions. Verify the published Windows updater against the final ZIP.
 
 The source archive contains no ISO, XBE, original fonts/textures/movies/audio,
 generated title code, saves, diagnostic captures or compiled runtime. Approved
@@ -61,12 +54,13 @@ Follow the [Linux build guide](../linux/README.md) for the separate Linux
 host, dependency revisions and AppImage packaging. Both hosts use the same
 prepared Xbox translation. The standalone native installer extracts the
 supported game into the player's data directory. It can import an existing
-Proton installation, including its local profiles.
+installation, including its local profiles. Publish the native build with the
+`Linux-x64.AppImage` suffix.
 
 ## RecompLauncher
 
-Each package contains its own `recomplauncher.json`. Windows and legacy
-Proton use the Python entry point under `tools`. The native AppImage includes
+Each package contains its own `recomplauncher.json`. Windows uses the
+Python entry point under `tools`. The native AppImage includes
 its Linux manifest and `AppRun`. RecompLauncher handles updates and supplies
 `RECOMPLAUNCHER_DATA`. Keep its `GameData` directory out of the package.
 Verify both a fresh setup and an upgrade with the source disconnected.
