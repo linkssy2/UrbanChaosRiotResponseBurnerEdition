@@ -644,7 +644,9 @@ int main(){uint32_t r=0;if(uc_ds_ref(r,false)!=0||uc_ds_ref(r,true)!=1||uc_ds_re
  prepare_cheat_policy(AREA)
  from prepare_xbe_release import prepare_support_progress
  prepare_support_progress(AREA)
- zlib_dll=Path(os.environ.get('UCRR_ZLIB_DLL','C:/Users/Administrator/.cache/codex-runtimes/codex-primary-runtime/dependencies/native/git/mingw64/bin/zlib1.dll'))
+ zlib_dll=Path(os.environ['UCRR_ZLIB_DLL']).resolve()
+ zlib_include=Path(os.environ['UCRR_ZLIB_INCLUDE']).resolve()
+ assert (zlib_include/'zlib.h').is_file(),f'Missing zlib headers: {zlib_include}'
  assert zlib_dll.is_file(),f'Missing zlib dependency: {zlib_dll}'
  (AREA/'CMakeLists.txt').write_text('''cmake_minimum_required(VERSION 3.25)
 project(UrbanChaosXbeTrial LANGUAGES C CXX RC)
@@ -652,7 +654,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include("'''+SDK.as_posix()+'''/cmake/XbeRecomp.cmake")
 set(UC_ZLIB_DLL "'''+zlib_dll.as_posix()+'''")
-set(UC_ZLIB_INCLUDE "C:/Users/Administrator/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/Lib/site-packages/lxml/includes/extlibs")
+set(UC_ZLIB_INCLUDE "'''+zlib_include.as_posix()+'''")
 # The pinned runtime uses clang's GNU frontend/llvm-ar; the existing archive
 # target expects cl/lib flags. Reuse its C sources with this toolchain instead.
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/zlib.def" "LIBRARY zlib1.dll\\nEXPORTS\\n uncompress2\\n zlibVersion\\n")

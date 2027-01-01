@@ -98,7 +98,7 @@ class DownloadTests(unittest.TestCase):
 
     def test_official_metadata_matches_verified_release(self):
         self.assertEqual(textures.OFFICIAL_PACK, {
-            'asset_url': 'https://github.com/linkssy2/UrbanChaosRiotResponseBurnerEdition/releases/download/v0.09/UrbanChaos-BurnerEdition-0.09-HD-Game-Textures.zip',
+            'asset_url': 'https://gitlab.com/linkssy4/urban-chaos-riot-response-burner-edition/-/raw/release-assets/v0.5.6/UrbanChaos-BurnerEdition-0.09-HD-Game-Textures.zip?inline=false',
             'asset_size': 207636056,
             'asset_digest': 'sha256:0fb97f18e36e547925a0569522f53419886bb13705e38c73f54a0a2af5650e09',
         })
@@ -139,7 +139,7 @@ class DownloadTests(unittest.TestCase):
     def test_untrusted_response_and_read_failure_leave_no_partial(self):
         with network(self.body) as opener:
             opener.open.return_value.url = 'https://example.org/pack.zip'
-            with self.assertRaisesRegex(ValueError, 'trusted HTTPS'):
+            with self.assertRaisesRegex(ValueError, 'Unexpected release download URL'):
                 textures.download_install(self.data, self.cancel)
         self.unchanged()
         reads = 0
@@ -149,8 +149,9 @@ class DownloadTests(unittest.TestCase):
             if reads == 2:
                 raise TimeoutError('read interrupted')
         with network(self.body, response_fields={'on_read': fail_read}), patch.object(release_download, 'CHUNK', 64):
-            with self.assertRaises(TimeoutError):
+            with self.assertRaises(release_download.InterruptedTransfer) as interrupted:
                 textures.download_install(self.data, self.cancel)
+        self.assertIsInstance(interrupted.exception.__cause__, TimeoutError)
         self.assertGreater(reads, 1)
         self.unchanged()
 

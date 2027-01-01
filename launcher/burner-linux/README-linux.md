@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.5.5
+# Urban Chaos: Riot Response - Burner Edition 0.5.7
 
 ## Moving from Proton
 
@@ -26,7 +26,7 @@ installation, separate from standalone launcher data. This integration has
 automated checks; live RecompLauncher/Proton gameplay remains unverified.
 
 The rest of this guide covers the Windows x64 game running through Proton.
-For 0.5.5, use the native Linux AppImage. The instructions below apply to earlier releases.
+For 0.5.7, use the native Linux AppImage. The instructions below apply to earlier releases.
 
 ## Included in 0.5.3
 
@@ -58,12 +58,10 @@ See the [shared release guide](README.md#this-update) for details.
 
 ## Updating
 
-From 0.4.3 through 0.5.3, check for available Proton updates. From 0.3.1 through 0.4.2,
-install the **0.4.3 launcher compatibility update** first, then reopen
-the launcher and check again. From 0.3, start with 0.3.1.
-For a new installation, download the current package directly.
+The current Linux download is the native AppImage. Follow the migration steps
+above to move from a previous Proton release. The old launcher cannot perform
+the switch automatically. Download the optional HD pack manually from GitLab.
 
-Use the standalone launcher's update action or `./burner.sh update`.
 RecompLauncher-managed installations use RecompLauncher's updater.
 Generated multiplayer level pictures, online icons and HUD artwork are bundled
 with the matching runtime in this normal update. Your HD HUD and menus setting
@@ -309,8 +307,7 @@ last only for the current map session.
 ## Optional Hd Game Textures
 Set up your Xbox game first and close the game. Running Burner Edition Setup
 through Proton offers the same MANAGE > Add-ons > DOWNLOAD HD TEXTURE PACK button
-as Windows. It downloads and installs the compatible pack from the project's
-official GitHub releases. Then enable Graphics > HD game textures > Apply.
+as Windows. On older builds, use the local ZIP option with the HD pack from GitLab. Then enable Graphics > HD game textures > Apply.
 
 For offline installation, use INSTALL HD TEXTURE PACK in Setup and select a
 previously downloaded compatible ZIP without extracting it. The existing Steam

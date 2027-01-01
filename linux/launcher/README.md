@@ -5,6 +5,21 @@ Vulkan, Cairo, libpng16, zlib, OpenSSL 3, libcurl.so.4 and a C/C++ runtime compa
 Ubuntu 22.04. Supply your original Xbox disc image or extracted game directory.
 Game data and player profiles are never downloaded.
 
+## Check for updates
+
+If you're using a standalone 0.5.5 or 0.5.6 AppImage, download the new
+AppImage from the project's release page first. Make it executable and
+open it with the same Linux user. Keep your existing installation folder
+and any microSD card mounted. Your saves stay in `GameData`.
+
+In Desktop Mode, choose **Check for updates** in the standalone launcher.
+It checks GitHub and GitLab for the newest compatible AppImage. If one
+service is down, the other still works. Use **Open release page** to
+download the indicated file. Check its SHA-256, close the game, make
+the new AppImage executable and keep the previous copy until you verify
+your saves. Leave `GameData` in place. For a terminal check without starting
+the game, use `--check-updates`. RecompLauncher manages its own updates.
+
 ## RecompLauncher
 
 Select your original Xbox ISO/XISO or the directory containing `Default.xbe`.

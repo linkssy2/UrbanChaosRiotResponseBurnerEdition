@@ -161,7 +161,7 @@ class BurnerLauncher : Form {
         manageAddons.Padding=manageSettings.Padding;
         Add(manageAddons,TextLabel("OPTIONAL ADD-ONS",12),34);
         downloadTextures=MakeButton("DOWNLOAD HD TEXTURE PACK",async(s,e)=>await Operation("download-textures",""));Add(manageAddons,downloadTextures,48);
-        Add(manageAddons,TextLabel("Download and install from official GitHub releases. Then enable HD game textures in Graphics.",9),62);
+        Add(manageAddons,TextLabel("Download and install from official GitLab releases. Then enable HD game textures in Graphics.",9),62);
         textures=MakeButton("INSTALL HD TEXTURE PACK",async(s,e)=>await SelectAddon(false));Add(manageAddons,textures,48);
         Add(manageAddons,TextLabel("Select your downloaded HD texture ZIP.",9),38);
         voices=MakeButton("IMPORT SPANISH VOICES",async(s,e)=>await SelectAddon(true));Add(manageAddons,voices,48);
@@ -191,7 +191,7 @@ class BurnerLauncher : Form {
         var feedback=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Margin=new Padding(0,10,0,4)};feedback.RowStyles.Add(new RowStyle(SizeType.Absolute,20));feedback.RowStyles.Add(new RowStyle(SizeType.Percent,100));feedback.RowStyles.Add(new RowStyle(SizeType.Absolute,8));
         feedback.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         var statusTitle=TextLabel("STATUS",8);statusTitle.ForeColor=Color.FromArgb(172,183,144);feedback.Controls.Add(statusTitle,0,0);status.Text="Checking game data...";status.Dock=DockStyle.Fill;status.Font=new Font("Segoe UI",9);status.Margin=Padding.Empty;feedback.Controls.Add(status,0,1);progress.Dock=DockStyle.Fill;progress.Visible=false;progress.Margin=Padding.Empty;feedback.Controls.Add(progress,0,2);layout.Controls.Add(feedback,0,2);
-        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,122));footer.Controls.Add(TextLabel("v0.5.5  /  WINDOWS\nOriginal disc files are not included.",9),0,0);
+        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,122));footer.Controls.Add(TextLabel("v0.5.7  /  WINDOWS\nOriginal disc files are not included.",9),0,0);
         cancel=MakeButton("QUIT",(s,e)=>{if(busy&&!running&&cancelPath!=null){File.WriteAllText(cancelPath,"");status.Text="Cancelling safely...";cancel.Enabled=false;}else if(!busy)Close();});footer.Controls.Add(cancel,1,0);layout.Controls.Add(footer,0,3);
         ApplyStatus(new Dictionary<string,object>{{"ready",false}});ShowPage(home);
 #if !LAUNCHER_PREVIEW
@@ -268,7 +268,7 @@ class BurnerLauncher : Form {
     }
     async Task UpdateRelease(){
         if(RecompManaged){status.Text="RecompLauncher manages updates for this installation.";return;}
-        if(busy)return;busy=true;running=false;updatePrepared=false;SetEnabled();status.Text="Checking GitHub for a newer release...";
+        if(busy)return;busy=true;running=false;updatePrepared=false;SetEnabled();status.Text="Checking GitHub and GitLab for a newer release...";
         try{
             var result=await ReadWorker("check-updates");var row=Row(result.Item2);status.Text=Field(row,"message","Could not check for updates. You can keep playing.");
             if(result.Item1!=0||Field(row,"status")!="available")return;

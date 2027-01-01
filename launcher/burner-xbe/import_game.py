@@ -419,7 +419,7 @@ def import_iso(iso_path, data, cancel, *, direct=False, extracted=False):
             raise ValueError('Keep the source ISO outside the managed installed folder before selecting it.')
         source = iso_path.stat()
         marker = {'version': 1, 'disc_manifest': sha(ROOT / 'tools/disc-manifest.json'),
-                  'files': len(required), 'importer': 'burner-xbe-0.5.5',
+                  'files': len(required), 'importer': 'burner-xbe-0.5.7',
                   'source_mode': 'iso' if direct else 'extracted'}
         if direct:
             marker.update(iso_path=str(iso_path), iso_size=source.st_size,
@@ -1156,7 +1156,7 @@ def main():
         data = state_root() / 'GameData' if action in ('use-installation', 'startup') else selected_data(args.data)
         if args.interactive and action in ('import', 'import-folder', 'use-iso', 'textures', 'download-textures', 'voices', 'roll-call'):
             setup_feedback.notify('Press OK to start ' + {'import': 'ISO import.', 'import-folder': 'extracted game folder import.', 'use-iso': 'direct ISO setup. Keep the ISO in place for future play.',
-                'textures': 'HD texture installation.', 'download-textures': 'HD texture download and installation from GitHub.', 'voices': 'Spanish voice installation.',
+                'textures': 'HD texture installation.', 'download-textures': 'HD texture download and installation from GitLab.', 'voices': 'Spanish voice installation.',
                 'roll-call': 'Roll Call DLC (early preview). Some missions are incomplete and bugs remain.'}[action] +
                 '\n\nThis can take several minutes. Leave Steam running; another message will confirm success or explain any error.')
         read_only = (action == 'status' or (action == 'language' and args.language is None and not args.open_folder) or

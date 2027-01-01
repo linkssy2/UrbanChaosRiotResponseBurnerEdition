@@ -289,6 +289,26 @@ def copy_installation(source, data):
             staged.rename(data)
 
 
+def check_updates(dialog=None):
+    if os.environ.get('RECOMPLAUNCHER') == '1' or os.environ.get('RECOMPLAUNCHER_DATA'):
+        return {'status': 'managed', 'message': 'RecompLauncher manages updates.'}
+    import release_check
+    with working(dialog, 'Checking GitHub and GitLab for updates…'):
+        version = json.loads((TOOLS / 'runtime-manifest.json').read_text())['version']
+        info = release_check.check(version, 'appimage')
+    if dialog:
+        actions = {'back': 'Back'}
+        message = info['message']
+        if info['status'] == 'available':
+            message += f"\n\n{info['asset_name']}\n{info['asset_digest']}\nReplace the AppImage manually. Keep your GameData folder."
+            actions['open'] = 'Open release page'
+        if choose_action(dialog, 'Urban Chaos · Updates', message, actions) == 'open':
+            import webbrowser
+            if not webbrowser.open(info['release_url']):
+                choose_action(dialog, 'Open this page in a browser', info['release_url'], {'back': 'Back'})
+    return info
+
+
 def standalone_location(dialog, install_dir):
     """Return the resolved data tree and an optional location to commit after setup."""
     pointer = location_file()
@@ -320,7 +340,12 @@ def standalone_location(dialog, install_dir):
             options = {'default': 'Install in the default folder', 'custom': 'Choose install folder…'}
             prompt = f'Default location\n{data}\nChoose a folder on another drive to store the game and saves there.'
         options['existing'] = 'Use an existing installation…'
-        action = choose_action(dialog, 'Urban Chaos · Install location', prompt, options)
+        options['updates'] = 'Check for updates…'
+        while True:
+            action = choose_action(dialog, 'Urban Chaos · Install location', prompt, options)
+            if action != 'updates':
+                break
+            check_updates(dialog)
         if not action:
             return None, None
         if action in ('play', 'default'):
@@ -730,6 +755,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--prepare', action='store_true')
     mode.add_argument('--play', action='store_true')
+    mode.add_argument('--check-updates', action='store_true', help='Print standalone AppImage update information as JSON')
     parser.add_argument('--install-dir', help='Standalone setup folder for GameData')
     parser.add_argument('--game', help='Xbox ISO/XISO, extracted folder or previous Proton installation')
     parser.add_argument('--migrate-from', help='Previous package or GameData folder when supplying a replacement ISO')
@@ -748,6 +774,10 @@ def main():
     desktop = len(sys.argv) == 1 and standalone
     dialog = next((name for name in ('kdialog', 'zenity') if desktop and shutil.which(name)), None)
     try:
+        if args.check_updates:
+            info = check_updates()
+            print(json.dumps(info))
+            return int(info['status'] == 'unavailable')
         worker.progress = progress
         program = check_game()
         data, remember = standalone_location(dialog, args.install_dir) if standalone else (data_directory(), None)
@@ -759,6 +789,11 @@ def main():
                 return 0
             args.game = source
         with worker.setup_lock(data):
+            if not standalone:
+                import managed_saves
+                hdd = data / 'xbe-runtime/hdd'
+                worker.unlinked_path(hdd, root=data)
+                managed_saves.recover(hdd)
             if args.prepare or (desktop and not current_install(data)):
                 with working(dialog, 'Preparing your game. Keep the installation drive connected.'):
                     prepare(data, args.game, editions=editions, textures=args.world_textures, migrate_from=args.migrate_from)

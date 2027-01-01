@@ -59,7 +59,7 @@ def manifest():
                                  help='Select a local Burner Edition HD game texture ZIP. Enable it in Graphics.',
                                  formats=[dict(type='file', extensions=['zip'])]))
     programs = [IMAGE, 'AppRun']
-    config['start'] = dict(program=programs, args=['--play'])
+    config['start'].update(program=programs, args=['--play'])
     args = ['--prepare', '--game={input:game}'] + [
         f'--roll-call-{edition}={{input:roll_call_{edition}}}' for edition in dlc]
     args.append('--world-textures={input:world_textures}')
@@ -71,8 +71,6 @@ def manifest():
                                    '{data}/GameData/installed/game_files/1-01.ent'])
     config['config'][0]['new'] = {key: value for option in config['settings']
                                   for key, value in option.get('defaults', {}).items()}
-    # Keep the console account disk (hdd/Partition0.img) outside cloud save backups.
-    config['saves'] = [path + '/E' if path.endswith('/hdd') else path for path in config['saves']]
     return config
 
 
@@ -120,8 +118,8 @@ def stage(directory):
     textures = (SHARED / 'world_textures.py').read_text()
     (tools / 'world_textures.py').write_text(textures[:textures.index('# Pin the compatible official pack')] +
                                              textures[textures.index('def records('):])
-    for name in ('spanish_text.py', 'custom_translations.py', 'diagnostics.py',
-                 'ps2_audio.py', 'online_setup.py'):
+    for name in ('spanish_text.py', 'custom_translations.py', 'diagnostics.py', 'release_check.py',
+                 'ps2_audio.py', 'online_setup.py', 'managed_saves.py'):
         shutil.copyfile(SHARED / name, tools / name)
     for module in ('dlc', 'frontend', 'music', 'entities', 'events', 'actors', 'ai', 'cinematics',
                    'dialogue', 'deaths', 'hud', 'weapons', 'ape', 'october', 'textures'):

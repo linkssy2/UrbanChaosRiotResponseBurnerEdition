@@ -74,6 +74,29 @@ int main(void) {
         self.assertEqual(result.returncode, expected, result.stderr or result.stdout)
         return result
 
+    def test_standalone_update_check(self):
+        self.assertEqual(json.loads(self.launch('--check-updates').stdout)['status'], 'managed')
+        self.assertFalse(self.data.exists())
+        self.app = Path(shutil.copytree(self.app, self.base / 'Standalone'))
+        tools = self.app / 'tools'
+        self.assertTrue((tools / 'release_check.py').is_file())
+        (tools / 'runtime-manifest.json').write_text(json.dumps(dict(version=self.staged_version)))
+        (tools / 'release_check.py').write_text(
+            "def check(version, platform):\n"
+            f"    assert (version, platform) == ({shared.VERSION!r}, 'appimage')\n"
+            "    return dict(status='current', message='No update')\n")
+        history = self.desktop_dialog()
+        self.assertEqual(json.loads(self.launch('--check-updates').stdout)['status'], 'current')
+        self.env['ACTION'] = 'updates'
+        (self.base / 'kdialog').write_text(
+            '#!/bin/sh\ncase " $* " in\n'
+            '   *" updates "*) if [ ! -f "$HISTORY" ]; then echo updates > "$HISTORY"; echo updates; fi ;;\n'
+            '   *" No update "*) echo result >> "$HISTORY"; echo back ;;\n'
+            'esac\n')
+        self.launch()
+        self.assertEqual(history.read_text().splitlines(), ['updates', 'result'])
+        self.assertFalse(self.data.exists())
+
     def test_native_version_and_previous_local_install(self):
         self.assertEqual(self.staged_version, shared.VERSION)
         self.assertEqual(IMAGE.replace('-' + shared.VERSION, ''), 'UrbanChaos-BurnerEdition-Linux-x64.AppImage')
@@ -95,11 +118,28 @@ int main(void) {
         self.assertNotEqual(json.loads(marker.read_text())['manifest'], prior)
         self.assertEqual(save.read_bytes(), b'previous local profile')
 
+    def test_restore_previous_windows_hdd_slot(self):
+        self.launch('--prepare', '--game', self.iso)
+        hdd = self.data / 'xbe-runtime/hdd'
+        save = hdd / 'E/UDATA/534300f7/1/save.dat'
+        restored = hdd / 'E/E/UDATA/534300F7/1/save.dat'
+        for path, blob in [(save, b'current'), (restored, b'old'), (hdd / 'E/Partition0.img', b'foreign')]:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(blob)
+        self.launch('--play')
+        self.assertFalse((hdd / 'E/Partition0.img').exists())
+        self.assertFalse((hdd / 'Partition0.img').exists())
+        self.assertEqual(save.read_bytes(), b'current')
+        self.assertCountEqual([p.read_bytes() for p in hdd.glob('preserved-restore-*/**/*') if p.is_file()],
+                              [b'foreign', b'old'])
+
     def test_unpacked_launcher(self):
         config = json.loads((self.app / 'recomplauncher.json').read_text())
         for key in ('prepare', 'start'):
             self.assertEqual(config[key]['program'], [IMAGE, 'AppRun'])
         self.assertTrue(config['prepare']['keeps_copy'])
+        self.assertNotIn('repo', config)
+        self.assertEqual(config['start']['opens'], 'game')
         self.assertEqual(config['start']['args'], ['--play'])
         self.assertEqual(config['config'][0]['new']['fps_cap'], '60')
         self.assertIn('{data}/GameData/xbe-runtime/hdd/E', config['saves'])

@@ -1,4 +1,4 @@
-# Urban Chaos: Riot Response - Burner Edition 0.5.5
+# Urban Chaos: Riot Response - Burner Edition 0.5.7
 
 HD HUD is still a work in progress and has known prompt/display issues.
 Turn HD UI Off to use the original HUD, which works normally.
@@ -10,7 +10,8 @@ XboxXBERecomp: https://github.com/TGP482/XboxXBERecomp
 
 ## This Update
 
-Windows keeps the 0.5.4 game runtime, saves, settings and HD artwork.
+Version 0.5.7 updates the launcher and save handling. It keeps the existing
+game runtime and HD artwork. Standalone updates check GitHub and GitLab.
 For native Linux, choose the **Linux x64 AppImage**. If you played through
 Proton, follow [Moving from Proton](README-linux.md#moving-from-proton) to
 import your installation. The standalone updater keeps your current platform.
@@ -108,7 +109,7 @@ The No HUD scope fix, dead-enemy blood pools with ledge clipping, TV electrocuti
 audio correction and updated launcher cover remain included. Knocked-out enemies
 do not receive blood pools. Missions start normally.
 See the release page for the complete change list:
-https://github.com/linkssy2/UrbanChaosRiotResponseBurnerEdition/releases
+https://gitlab.com/linkssy4/urban-chaos-riot-response-burner-edition/-/releases
 
 Co-op is experimental. Full-campaign progression, all character/action combinations,
 helicopter sections and Proton co-op still need gameplay testing. The reported
@@ -207,12 +208,23 @@ The prototype ISOs are only needed for installation or reimport. For Linux, see
 
 ## Updating
 
-From 0.4.3 through 0.5.4, check once for **0.5.5** on Windows. From 0.3.1 through 0.4.2,
-install the **0.4.3 launcher compatibility update** first, then reopen
-the launcher and check again. From 0.3, start with 0.3.1.
-For a new installation, download the current package directly.
+**RecompLauncher users** should update from the existing library entry. Play
+starts the game directly. The standalone update checker stays off while
+RecompLauncher manages the installation.
 
-In the standalone Windows launcher, use Manage > Check for updates.
+**Standalone Windows users** can open **Manage → Updates → Check for updates**.
+The 0.5.5 launcher checks GitHub and the original 0.5.6 launcher checks GitLab.
+Starting with 0.5.7, the launcher checks both hosts. It verifies the file size
+and SHA-256 before installing. If both hosts offer the same version with
+different checksums, the update stops.
+
+If your old launcher cannot reach its host, download the full Windows ZIP
+from the other official release page. Close Setup and the game, back up your
+saves, and extract the ZIP into a new folder. In **Burner Edition Setup.exe**,
+choose **Manage → Game files → Select game / Repair → Use existing install**.
+Select your old package folder or GameData. Keep the old folder until you
+have checked your profile and saves.
+
 RecompLauncher-managed installations
 use RecompLauncher's updater. The next launch synchronizes the bundled HD artwork
 into your selected game installation while keeping saves, settings and add-ons.
@@ -489,7 +501,7 @@ or network details before sharing.
 ## Optional Hd Game Textures
 Set up your Xbox game first and close the game. In Burner Edition Setup, choose
 MANAGE > Add-ons > DOWNLOAD HD TEXTURE PACK to download and install the compatible
-pack from the project's official GitHub releases. Windows and Proton use the
+pack from the project's official GitLab releases. Windows and Proton use the
 same Setup button.
 For offline installation, choose INSTALL HD TEXTURE PACK and select a previously
 downloaded compatible ZIP (do not extract it).

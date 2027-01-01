@@ -27,9 +27,17 @@ class RecompLauncherTests(unittest.TestCase):
                 self.assertFalse((data/'xbe-runtime'/worker.RUNTIME_NAME).exists())
                 state=data/'xbe-runtime';(state/'hdd').mkdir();(state/'hdd/profile').write_bytes(b'save')
                 (state/'settings.toml').write_text('first_person_body = false\niron_sights = true\nunknown = 7\n')
+                legacy = state / 'hdd/E/E/UDATA/534300f7/1/save.dat'
+                legacy.parent.mkdir(parents=True)
+                legacy.write_bytes(b'restored')
+                (state/'hdd/E/Partition0.img').write_bytes(b'foreign')
+                (state/'hdd/Partition0.img').write_bytes(b'private')
                 iso.unlink() # updates must work without the disc
                 self.assertEqual(entry.main(['prepare']),0)
                 self.assertEqual((state/'hdd/profile').read_bytes(),b'save')
+                self.assertEqual((state/'hdd/E/UDATA/534300f7/1/save.dat').read_bytes(),b'restored')
+                self.assertEqual((state/'hdd/Partition0.img').read_bytes(),b'private')
+                self.assertFalse((state/'hdd/E/Partition0.img').exists())
                 self.assertIn('unknown = 7',(state/'settings.toml').read_text())
                 self.assertIn('iron_sights = true',(state/'settings.toml').read_text())
                 # Killed publication: preceding complete assets stay recoverable.
@@ -101,11 +109,15 @@ class RecompLauncherTests(unittest.TestCase):
         bundled = package.sources(Path('runtime.exe'))
         self.assertEqual(bundled['recomplauncher.json'], package.REPO / 'recomplauncher.json')
         self.assertIn('tools/recomplauncher.py', bundled)
+        self.assertIn('tools/managed_saves.py', bundled)
         with patch.dict(os.environ,{'RECOMPLAUNCHER':'1','RECOMPLAUNCHER_DATA':'relative'}):
             with self.assertRaises(ValueError):worker.selected_data()
         root=Path(__file__).resolve().parents[2]
         manifest=json.loads((root/'recomplauncher.json').read_text())
-        self.assertEqual(manifest['repo'],'linkssy2/UrbanChaosRiotResponseBurnerEdition')
+        self.assertNotIn('repo',manifest)
+        self.assertEqual(manifest['saves'][0],'{data}/GameData/xbe-runtime/hdd/E')
+        self.assertEqual(manifest['start']['opens'],'game')
+        self.assertEqual(manifest['start']['args'][-1],'play')
         self.assertEqual(manifest['start']['program'],manifest['prepare']['program'])
         self.assertNotIn('{input:game}',' '.join(manifest['start']['args']))
         for p in manifest['saves']:self.assertTrue(p.startswith('{data}/GameData/xbe-runtime/'))

@@ -1,31 +1,28 @@
 # Launcher updates
 
-Burner Edition 0.09 adds manual official-release updates, adapted from the
-neighboring Darkwatch launcher's `release_check`, `release_download`,
-`release_update` and independent Windows recovery bootstrap. No Darkwatch game
-assets or runtime code are involved.
+RecompLauncher manages its own updates. In a standalone Windows installation,
+open **Manage → Updates → Check for updates**, review the version and confirm.
+The launcher verifies the download, exits for its independent updater and
+then reopens. Play updates the selected runtime through the installation worker.
 
-Windows: **Manage > Updates > Check for updates**, review the offered version, confirm.
-The launcher downloads in the background with Cancel available, verifies the
-archive, exits for its independent updater, then reopens. Play updates the
-existing selected runtime through the normal installation worker.
+On native Linux, **Check for updates** opens the release page when an update
+is available. Replace the AppImage manually and keep the same data folder.
+See [updating an older installation](../README.md#updates) and
+[moving from Proton](../README.md#native-linux).
 
-Linux/Proton: stop the game and Steam setup shortcut, then run
-`./burner.sh check-updates` and `./burner.sh update` in the package folder.
-Native Python 3.10+ handles package replacement to preserve Unix permissions;
-Steam continues to use the same bundled Windows worker and prefix for playing.
-This follows Darkwatch's native update route, not a new native game port.
-
-Only newer, published, non-prerelease assets with the exact project, tag and
-platform naming are selected. Requests are anonymous and bounded. Downloads
-require GitHub's SHA-256 digest, HTTPS on GitHub's release hosts, exact length,
-safe archive paths and a complete package manifest. Symlinks, device paths,
-duplicate/case-colliding paths and installed user data are rejected. Offline
-checks report unavailable; they do not prevent playing or claim up-to-date.
+The standalone launcher checks GitHub and GitLab for stable releases matching
+the project, tag, platform and expected filename. GitHub supplies a release
+asset digest. GitLab links use a pinned commit and its Git LFS pointer.
+Windows can retry a failed download on the other host when the name, size
+and digest agree. Conflicting metadata blocks the update. The optional texture
+ZIP has its own pinned digest and length. Offline checks leave Play available.
+The Windows updater requires matching bytes, safe archive paths and a complete
+manifest. It rejects symlinks, device paths, duplicate or case-colliding paths
+and installed user data.
 
 `package-manifest.json` records every shared managed file, including the
-launcher and HTTPS-capable embedded Python. Linux adds two wrapper files,
-authenticated by the full archive digest. Both packages share the same manifest.
+launcher and HTTPS-capable embedded Python. Legacy Proton packages include two
+wrapper files authenticated by the full archive digest.
 `build.ps1` writes it after both launchers compile; the final package audit checks
 it against the complete allowlist. Never ship personal data in this manifest.
 
@@ -39,17 +36,3 @@ ISOs, external installations, settings, saves, caches and optional installed
 packs are outside the operation set. Unrecognized destination collisions fail.
 
 Windows entry points recover before invoking the normal embedded interpreter.
-Linux shell entry points use the saved helper; Steam reports recovery guidance
-if an update is pending. Run `./burner.sh recover-update` after an interruption.
-Do not delete its backup until recovery finishes. A later successful worker
-launch removes completed transaction files. Linux interpreter-changing updates
-require a complete manual package replacement until Steam has an independent
-interpreter recovery entry point. No auto-update on startup, prerelease channel,
-or separate HD download is added.
-
-Checks: release selection/network and archive fixtures, interruption at every
-replacement, rollback and full-disk failure, user-state preservation, locking,
-native Linux file modes and shell routing, and a real Windows independent-helper
-handoff/restart with synthetic content. Native Linux fixtures are not Proton
-gameplay or a live Steam update test. An update from a future published release
-cannot be accepted before that release exists.

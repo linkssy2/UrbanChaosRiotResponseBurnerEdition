@@ -11,7 +11,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-VERSION = '0.5.5'
+VERSION = '0.5.7'
 SDK = REPO / 'build/upstream-review-xboxxbe-20261014'
 RUNTIME_NAME = 'UrbanChaosXbeTrial.exe'
 CRT_FILES = ('msvcp140.dll', 'msvcp140_atomic_wait.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
@@ -240,6 +240,7 @@ def sources(runtime):
         'tools/setup_feedback.py': HERE / 'setup_feedback.py',
         'tools/diagnostics.py': HERE / 'diagnostics.py',
         'tools/release_check.py': HERE / 'release_check.py',
+        'tools/managed_saves.py': HERE / 'managed_saves.py',
         'tools/release_download.py': HERE / 'release_download.py',
         'tools/release_update.py': HERE / 'release_update.py',
         'tools/disc.py': HERE / 'disc.py',

@@ -65,6 +65,10 @@ def main(argv=None):
         worker.progress = progress
         # OS-backed locks are released even if RecompLauncher cancels the process tree.
         with worker.setup_lock(worker.ROOT), worker.setup_lock(data):
+            import managed_saves
+            hdd = data / 'xbe-runtime/hdd'
+            worker.unlinked_path(hdd, root=data)
+            managed_saves.recover(hdd)
             if args.action == 'prepare':
                 prepare(data, args.game)
             else:

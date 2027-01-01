@@ -1,4 +1,4 @@
-# Burner Edition 0.5.5 build requirements
+# Burner Edition 0.5.7 build requirements
 
 This snapshot includes the maintained source for inspection and contributions. The current builder still requires qualified
 title inputs under `build/xbe-full-integration-20261014`, including private
@@ -11,12 +11,12 @@ The Windows build uses the XboxXBERecomp checkout pinned in
 the explicit order in `scripts/build_xbe_game_trial.py`. The root CMake target
 invokes that guarded builder.
 
+Set `UCRR_ZLIB_DLL` to the verified runtime DLL used by your local installation
+and `UCRR_ZLIB_INCLUDE` to the matching directory containing `zlib.h`.
 With qualified inputs present, close the game, set `UCRR_XBE_RELEASE=1`, clear
 `UCRR_XBE_BUILD_ONLY`, and run
 `scripts/run_animation_resume.ps1 -Script scripts/build_xbe_game_trial.py`.
-If the workstation's default zlib DLL path is unavailable, set `UCRR_ZLIB_DLL`
-to the verified runtime DLL used by the local installation. Restore the previous
-environment afterward. The driver builds the optimized runtime and executes its
+Restore the previous environment afterward. The driver builds the optimized runtime and executes its
 production-derived fixtures. Repeated preparation is checked separately.
 Development diagnostics are compiled out. Bounded failure reports, setup
 progress, saves and normal shader caches remain available.
